@@ -66,17 +66,42 @@ it too, together with the desktop release outputs, and so needs a desktop releas
 
 ### 3.2 Host
 
-Any static host that serves over HTTPS works (Netlify, Vercel, Cloudflare Pages, S3 and
-CloudFront, nginx). Routes are hash-based (`#/tasks`), so no rewrite rules are needed. Then set
-up Supabase Auth for that address:
+Any static host that serves over HTTPS works. Routes are hash-based (`#/tasks`), so no rewrite
+rules are needed.
+
+For the pilot, [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/)
+can deploy the GitHub repository's `main` branch. Import `FutureVickyX/Studio-Pulse` under
+**Workers & Pages** and authorize the Cloudflare GitHub App for that repository. Set the Worker
+name to `studio-pulse-pilot`, matching `wrangler.jsonc`. Configure the build as follows.
+
+| Setting | Value |
+| --- | --- |
+| Production branch | `main` |
+| Root directory | Repository root (leave blank) |
+| Build command | `npm run build:web && npm run check:secrets:web` |
+| Deploy command | `npx --yes wrangler@4.171.0 deploy` |
+| Build variable `VITE_SUPABASE_URL` | The pilot's Supabase project URL |
+| Build variable `VITE_SUPABASE_PUBLISHABLE_KEY` | That project's publishable key |
+
+Workers serves `apps/web/dist` using the repository's static assets configuration. Use
+[build variables](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/#build-variables-and-secrets)
+for the two public Supabase values. The Cloudflare build fails before publishing if the values
+are missing or invalid. Keep preview builds disabled for the pilot unless they have their own
+approved Auth URLs.
+
+After the first successful deploy, use the actual HTTPS origin shown by Cloudflare to set up
+[Supabase Auth URL configuration](https://supabase.com/docs/guides/auth/redirect-urls):
 
 - **Authentication › URL Configuration › Site URL**: the workspace's address, for example
   `https://workspace.example.com`. Sign-up confirmation links lead there.
-- **Redirect URLs**: add the same address, plus `http://127.0.0.1:5180` for local development
+- **Redirect URLs**: add the exact same address and preserve existing entries. Add `http://127.0.0.1:5180` for local development
   if you want confirmation links to work locally. Sign-up asks Supabase to send the confirmation
   link back to the address the page was opened from; Supabase honours that only for addresses on
   this list and otherwise falls back to the Site URL.
 - Keep **Confirm email** on ([supabase.md §1](supabase.md#1-set-up-a-project)).
+
+Confirm Cloudflare built the intended `main` commit, then verify that the deployed site loads
+and a pilot test account can sign in and open its workspace.
 
 ### 3.3 Link the desktop app to it
 

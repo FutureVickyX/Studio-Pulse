@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 // A relative import, so Vite bundles it into the config (workspace packages are TS source).
-import { classifySupabaseKey } from '../../packages/database/src/config';
+import { classifySupabaseKey, validateSupabaseConfig } from '../../packages/database/src/config';
 
 /**
  * The workspace is a static app: everything it embeds is public. Like the desktop's build.rs,
@@ -14,7 +14,7 @@ const POSTGRES_URL = /postgres(?:ql)?:\/\//i;
 // classifySupabaseKey looks at the whole value; this also catches a secret key inside one.
 const SECRET_KEY = /sb_secret_/i;
 
-function refuseSecretKeys(mode: string) {
+function checkBuildEnvironment(mode: string, requireHostedConfig: boolean) {
   // The .env files next to this config (whatever directory Vite was started from).
   const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'VITE_');
   for (const [name, value] of Object.entries(env)) {
@@ -30,10 +30,16 @@ function refuseSecretKeys(mode: string) {
       );
     }
   }
+  if (requireHostedConfig) {
+    const config = validateSupabaseConfig(env.VITE_SUPABASE_URL ?? '', env.VITE_SUPABASE_PUBLISHABLE_KEY ?? '');
+    if (!config.url.startsWith('https://')) {
+      throw new Error('VITE_SUPABASE_URL must use HTTPS for Cloudflare builds.');
+    }
+  }
 }
 
-export default defineConfig(({ mode }) => {
-  refuseSecretKeys(mode);
+export default defineConfig(({ mode, command }) => {
+  checkBuildEnvironment(mode, command === 'build' && process.env.WORKERS_CI === '1');
   return {
     plugins: [react()],
     clearScreen: false,
