@@ -72,7 +72,7 @@ rules are needed.
 For the pilot, [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/)
 can deploy the GitHub repository's `main` branch. Import `FutureVickyX/Studio-Pulse` under
 **Workers & Pages** and authorize the Cloudflare GitHub App for that repository. Set the Worker
-name to `studio-pulse-pilot`, matching `wrangler.jsonc`. Configure the build as follows.
+name to `studio-pulse`, matching `wrangler.jsonc`. Configure the build as follows.
 
 | Setting | Value |
 | --- | --- |
