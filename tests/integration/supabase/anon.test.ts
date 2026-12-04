@@ -1,6 +1,7 @@
 /**
- * The anonymous key (no user session) can read or write nothing in `public` and call no RPC,
- * and a request that carries the `authenticated` role without a user id cannot act either.
+ * The anonymous key (no user session) can read or write nothing in `public` and call no RPC
+ * except `read_shared_project_report`, which returns null for a token that is not a live share
+ * link; a request that carries the `authenticated` role without a user id cannot act either.
  */
 
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -28,6 +29,15 @@ const TABLES = [
   'notifications', 'notification_preferences', 'workspace_automation_settings',
   'notes',
   'profiles',
+  'project_activity',
+  'project_deliverable_items',
+  'project_deliverable_tasks',
+  'project_deliverables',
+  'project_milestone_tasks',
+  'project_milestones',
+  'project_report_links',
+  'project_reports',
+  'project_resources',
   'projects',
   'task_comments',
   'task_subtasks',
@@ -81,6 +91,19 @@ const RPC_CALLS: ReadonlyArray<[string, string, (world: World) => unknown[]]> = 
     `select * from public.analytics_time_summary($1, '2026-10-16', 'UTC')`,
     (w) => [w.wsA],
   ],
+  ['reorder_project_milestones', 'select public.reorder_project_milestones($1, $2::uuid[])', () => [DEVICE_ID, []]],
+  ['preview_project_report', "select public.preview_project_report($1, '{}'::jsonb)", () => [DEVICE_ID]],
+  [
+    'publish_project_report',
+    "select public.publish_project_report($1, '{}'::jsonb, '{}'::jsonb)",
+    () => [DEVICE_ID],
+  ],
+  [
+    'create_project_report_link',
+    "select * from public.create_project_report_link($1, now() + interval '1 day')",
+    () => [DEVICE_ID],
+  ],
+  ['revoke_project_report_link', 'select public.revoke_project_report_link($1)', () => [DEVICE_ID]],
   // The RLS helpers live in `private` (migration 5/5); anon has no USAGE on that schema.
   ['is_workspace_member', `select private.is_workspace_member($1)`, (w) => [w.wsA]],
   [
@@ -90,6 +113,8 @@ const RPC_CALLS: ReadonlyArray<[string, string, (world: World) => unknown[]]> = 
   ],
   ['is_active_member', `select private.is_active_member($1, $2)`, (w) => [w.wsA, w.alice.id]],
   ['shares_workspace_with', `select private.shares_workspace_with($1)`, (w) => [w.alice.id]],
+  ['can_edit_project', `select private.can_edit_project($1)`, () => [DEVICE_ID]],
+  ['build_project_report', `select private.build_project_report($1, '{}'::jsonb)`, () => [DEVICE_ID]],
 ];
 
 let world: World;
@@ -120,7 +145,14 @@ describe('anon key', () => {
       '42501',
       PERMISSION_DENIED,
     );
-    const column = table === 'workspace_members' ? 'role' : table === 'notification_preferences' || table === 'workspace_automation_settings' ? 'workspace_id' : 'id';
+    const column =
+      table === 'workspace_members'
+        ? 'role'
+        : table === 'notification_preferences' || table === 'workspace_automation_settings'
+          ? 'workspace_id'
+          : table === 'project_milestone_tasks' || table === 'project_deliverable_tasks'
+            ? 'task_id'
+            : 'id';
     fails(
       await db().query('anon', `update public.${table} set ${column} = ${column}`),
       '42501',
@@ -132,6 +164,15 @@ describe('anon key', () => {
 
   it.each(RPC_CALLS)('cannot call %s', async (_name, sql, args) => {
     fails(await db().query('anon', sql, args(world)), '42501', PERMISSION_DENIED);
+  });
+
+  it('reads nothing through the share-link reader without a live token', async () => {
+    for (const token of ['', 'x', '0'.repeat(64), 'f'.repeat(64), "' or 1=1 --"]) {
+      expect(ok(await db().query('anon', `select public.read_shared_project_report($1) as r`, [token])), token).toEqual([
+        { r: null },
+      ]);
+    }
+    expect(ok(await db().query('anon', `select public.read_shared_project_report(null) as r`))).toEqual([{ r: null }]);
   });
 
   it('cannot read auth.users', async () => {
@@ -179,7 +220,8 @@ describe('the authenticated role without a user id (no sub claim)', () => {
 
   it('sees no rows and no workspaces', async () => {
     for (const table of TABLES) {
-      if (table === 'workspace_invitations') continue; // `select *` is denied by column grants
+      // `select *` is denied by column grants that withhold the token hash.
+      if (table === 'workspace_invitations' || table === 'project_report_links') continue;
       const rows = ok(await asNoSub(`select * from public.${table}`));
       expect(rows, table).toEqual([]);
     }

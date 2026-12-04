@@ -16,6 +16,7 @@ export type {
   FunctionArgs,
   FunctionReturns,
   Json,
+  ProjectActivityKind,
   Tables,
   TablesInsert,
   TablesUpdate,
@@ -25,6 +26,7 @@ export type {
 export {
   Constants,
   FUNCTIONS,
+  PROJECT_ACTIVITY_KINDS,
   SYNC_ENTRY_STATUSES,
   TABLE_COLUMNS,
   TABLE_RELATIONSHIPS,

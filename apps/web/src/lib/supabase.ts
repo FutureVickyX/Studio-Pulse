@@ -43,3 +43,37 @@ export function setUpClient(env: WorkspaceEnv): ClientSetup {
     return { ok: false, reason: describeConfigError(error) };
   }
 }
+
+/**
+ * A client for the public client-report page: the publishable key and no session, ever. It never
+ * reads or stores a sign-in, so a share link is opened as the anonymous role even in a browser
+ * that is signed in to the workspace, and the viewer's identity never travels with the request.
+ */
+export function setUpPublicClient(env: WorkspaceEnv): ClientSetup {
+  try {
+    const config = readSupabaseConfig({
+      SUPABASE_URL: env.VITE_SUPABASE_URL,
+      SUPABASE_PUBLISHABLE_KEY: env.VITE_SUPABASE_PUBLISHABLE_KEY,
+    });
+    return {
+      ok: true,
+      client: createStudioPulseClient(config, { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storage: memoryStorage() }),
+    };
+  } catch (error) {
+    return { ok: false, reason: describeConfigError(error) };
+  }
+}
+
+/** Storage that forgets everything: nothing of a share-link visit is written to the browser. */
+function memoryStorage(): { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void } {
+  const values = new Map<string, string>();
+  return {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => {
+      values.set(key, value);
+    },
+    removeItem: (key) => {
+      values.delete(key);
+    },
+  };
+}
