@@ -1,14 +1,16 @@
 /**
  * Saving a generated file from the page: a Blob, an object URL and a temporary `<a download>`,
  * revoked afterwards. The file is built in this tab from data already loaded; nothing is sent
- * anywhere. Used by the Analytics exports (the CSV and JSON text comes from lib/analytics.ts).
+ * anywhere. Used by the Analytics exports (the CSV and JSON text comes from lib/analytics.ts)
+ * and the client report exports (JSON and Markdown, lib/projectModel.ts).
  */
 
-export type DownloadFormat = 'csv' | 'json';
+export type DownloadFormat = 'csv' | 'json' | 'markdown';
 
 export const DOWNLOAD_MIME_TYPE: Readonly<Record<DownloadFormat, string>> = {
   csv: 'text/csv;charset=utf-8',
   json: 'application/json;charset=utf-8',
+  markdown: 'text/markdown;charset=utf-8',
 };
 
 export interface DownloadFile {

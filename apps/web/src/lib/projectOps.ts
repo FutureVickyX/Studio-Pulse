@@ -279,6 +279,23 @@ export async function listActivity(client: StudioPulseClient, projectId: string,
   return list(rows);
 }
 
+/**
+ * Every event about one milestone, deliverable or resource, oldest first (a deliverable's
+ * completion history). Read within the project so the project's activity index serves it.
+ */
+export async function listSubjectActivity(client: StudioPulseClient, projectId: string, subjectId: string): Promise<ProjectActivity[]> {
+  return listAll((from, to) =>
+    client
+      .from('project_activity')
+      .select('*')
+      .eq('project_id', projectId)
+      .eq('subject_id', subjectId)
+      .order('created_at')
+      .order('id')
+      .range(from, to),
+  );
+}
+
 // ---------------------------------------------------------------------------------------------
 // Client reports and share links
 // ---------------------------------------------------------------------------------------------

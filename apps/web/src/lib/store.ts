@@ -129,13 +129,20 @@ export function readQueryData<T>(key: string): T | undefined {
   return (queries.get(key) as Query<T> | undefined)?.state.data;
 }
 
-/** Whether a cached query under `prefix` holds a row with this id (in a list, or on its own). */
+/**
+ * Whether a cached query under `prefix` holds a row with this id: in a list, on its own, or in a
+ * list one level inside a cached object (a project's plan: `{ milestones: [...], taskLinks: [...] }`).
+ */
 export function holdsRow(prefix: string, id: string): boolean {
+  const isRow = (row: unknown) => typeof row === 'object' && row !== null && (row as { id?: unknown }).id === id;
   for (const [key, query] of queries) {
     if (!key.startsWith(prefix)) continue;
     const data: unknown = query.state.data;
     const rows: unknown[] = Array.isArray(data) ? data : [data];
-    if (rows.some((row) => typeof row === 'object' && row !== null && (row as { id?: unknown }).id === id)) return true;
+    if (rows.some(isRow)) return true;
+    if (typeof data === 'object' && data !== null && !Array.isArray(data)) {
+      for (const value of Object.values(data)) if (Array.isArray(value) && value.some(isRow)) return true;
+    }
   }
   return false;
 }

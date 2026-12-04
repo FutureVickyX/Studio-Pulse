@@ -58,20 +58,65 @@ export const keys = {
   projectTime: (ws: string, projectId: string) => `ws:${ws}:time:project:${projectId}`,
   taskTime: (ws: string, taskId: string) => `ws:${ws}:time:task:${taskId}`,
   profiles: (ws: string, ids: string) => `ws:${ws}:profiles:${ids}`,
+  // Project operations (Phase 4A): all under `ops:`, one prefix per table family.
+  milestonePlan: (ws: string, projectId: string) => `ws:${ws}:ops:milestones:${projectId}`,
+  deliverablePlan: (ws: string, projectId: string) => `ws:${ws}:ops:deliverables:${projectId}`,
+  resources: (ws: string, projectId: string) => `ws:${ws}:ops:resources:${projectId}`,
+  activity: (ws: string, projectId: string, limit: number) => `ws:${ws}:ops:activity:${projectId}:${limit}`,
+  subjectActivity: (ws: string, projectId: string, subjectId: string) => `ws:${ws}:ops:activity:${projectId}:subject:${subjectId}`,
+  reports: (ws: string, projectId: string) => `ws:${ws}:ops:reports:${projectId}`,
+  report: (ws: string, reportId: string) => `ws:${ws}:ops:report:${reportId}`,
+  reportLinks: (ws: string, reportId: string) => `ws:${ws}:ops:links:${reportId}`,
 };
 
+/** What `refreshTable` takes: a watched table, a local-only one, or a broader refresh. */
+export type RefreshScope = WatchedTable | 'project_report_links' | 'time' | 'members' | 'all';
+
 /** After a change (ours or a teammate's): refetch what shows that table. */
-export function refreshTable(workspaceId: string, table: WatchedTable | 'time' | 'members' | 'all'): void {
+export function refreshTable(workspaceId: string, table: RefreshScope): void {
   const ws = `ws:${workspaceId}:`;
   switch (table) {
     case 'projects':
       invalidate(`${ws}projects`);
+      // A status change is recorded in the project's activity.
+      invalidate(`${ws}ops:activity:`);
       break;
     case 'tasks':
       invalidate(`${ws}tasks`);
       // Moving a task to another project moves its tracked time with it (tasks_move_time), so
       // project time and analytics totals (`time:analytics:…`) can change too.
       invalidate(`${ws}time:`);
+      // …and unlinks it from the old project's milestones and deliverables (tasks_unlink_moved);
+      // completing one is recorded in the activity.
+      invalidate(`${ws}ops:milestones:`);
+      invalidate(`${ws}ops:deliverables:`);
+      invalidate(`${ws}ops:activity:`);
+      break;
+    case 'project_milestones':
+    case 'project_milestone_tasks':
+      invalidate(`${ws}ops:milestones:`);
+      invalidate(`${ws}ops:activity:`);
+      break;
+    case 'project_deliverables':
+    case 'project_deliverable_tasks':
+    case 'project_deliverable_items':
+      invalidate(`${ws}ops:deliverables:`);
+      invalidate(`${ws}ops:activity:`);
+      break;
+    case 'project_resources':
+      invalidate(`${ws}ops:resources:`);
+      invalidate(`${ws}ops:activity:`);
+      break;
+    case 'project_activity':
+      invalidate(`${ws}ops:activity:`);
+      break;
+    case 'project_reports':
+      invalidate(`${ws}ops:reports:`);
+      invalidate(`${ws}ops:activity:`);
+      break;
+    case 'project_report_links':
+      invalidate(`${ws}ops:links:`);
+      invalidate(`${ws}ops:activity:`);
       break;
     case 'task_subtasks':
     case 'task_comments':
@@ -163,7 +208,7 @@ export function useFormerNames(ids: readonly string[]): QueryResult<Map<string, 
 }
 
 /** Run a mutation, then refresh what it touched. */
-export function useRefresh(): (table: WatchedTable | 'time' | 'members' | 'all') => void {
+export function useRefresh(): (table: RefreshScope) => void {
   const { workspace } = useWorkspace();
   return useCallback((table) => refreshTable(workspace.id, table), [workspace.id]);
 }

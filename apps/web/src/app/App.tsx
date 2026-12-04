@@ -1,6 +1,10 @@
 /**
  * Gates, in order: a configured build → a Supabase session → a workspace membership → the
  * workspace. Nothing here holds data of its own: every screen reads the user's RLS-checked rows.
+ *
+ * A client report's share link (`#/r/<token>`) is answered before all of them, by a page with its
+ * own session-less client: the workspace client (and with it any stored sign-in) is not even
+ * created for it.
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -11,9 +15,11 @@ import { Banner, BrandMark, SkeletonLines } from '@studio-pulse/ui';
 
 import * as api from '../lib/api';
 import type { WorkspaceInfo } from '../lib/model';
-import { useNavigation } from '../lib/router';
+import { useNavigation, useShareToken } from '../lib/router';
 import { clearQueries, useQuery } from '../lib/store';
-import { setUpClient } from '../lib/supabase';
+import { setUpClient, setUpPublicClient } from '../lib/supabase';
+import type { ClientSetup, WorkspaceEnv } from '../lib/supabase';
+import { SharedReportPage } from '../views/project/SharedReportPage';
 import { ProblemBanner } from '../components/common';
 import { Notices } from '../components/notices';
 import { AuthLayout } from './AuthLayout';
@@ -25,15 +31,30 @@ import type { WorkspaceContextValue } from './workspace';
 
 // Only these two fields: Vite inlines a bare `import.meta.env` as an object literal holding every
 // VITE_* value it loaded, read by the app or not.
-const setup = setUpClient({
+const env: WorkspaceEnv = {
   VITE_SUPABASE_URL: import.meta.env.VITE_SUPABASE_URL,
   VITE_SUPABASE_PUBLISHABLE_KEY: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,
-});
+};
+
+// Each client is created the first time it is needed, once.
+let workspaceSetup: ClientSetup | null = null;
+let publicSetup: ClientSetup | null = null;
 
 export function App() {
+  const shareToken = useShareToken();
+  if (shareToken !== null) {
+    publicSetup ??= setUpPublicClient(env);
+    return (
+      <>
+        {publicSetup.ok ? <SharedReportPage key={shareToken} client={publicSetup.client} token={shareToken} /> : <NotConfigured reason={publicSetup.reason} />}
+        <Notices />
+      </>
+    );
+  }
+  workspaceSetup ??= setUpClient(env);
   return (
     <>
-      {setup.ok ? <SessionGate client={setup.client} /> : <NotConfigured reason={setup.reason} />}
+      {workspaceSetup.ok ? <SessionGate client={workspaceSetup.client} /> : <NotConfigured reason={workspaceSetup.reason} />}
       <Notices />
     </>
   );
