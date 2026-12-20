@@ -104,6 +104,22 @@ concurrent claims. The hosted schedule needs an actual cron run, HTTP success an
 notification. See [automation.md](automation.md#verify-hosting-then-enable-summaries) for the
 hosted checklist and [handoff-phase-3b.md](handoff-phase-3b.md) for results, not assumed passes.
 
+## Phase 4A project operations checks
+
+| What | Where | Needs network |
+| --- | --- | --- |
+| Milestones (CRUD, status and `completed_at`, nothing completing on a date, reorder incl. stale lists and archived projects), task links (same project only, unlinked when a task moves), deliverables (five statuses, `delivered_at`, the responsible member's limits), checklists, resources (URL rule: `javascript:`, credentials, control characters refused), archived projects read-only (incl. link deletes, a deleted member, and moving or deleting a linked task), archived milestones and deliverables read-only until restored (incl. their links and checklists), the activity feed (kinds, payload contents, no writes), client reports (privacy of internal notes, private notes, comments, checklists, task titles, time, ids, names and e-mails, archived milestone titles; `40001` on change, tampering or a missing preview; oversized selections refused before expansion; idempotent publish per report id; immutability), share links (hash = sha256(token), anon read, view counts incl. saturation, revoke, expiry, bounds and the 91-day clamp, permissions, the 10-link cap, no direct writes), project and workspace deletion | `tests/integration/supabase/project-operations.test.ts` | No |
+| Grants, policies, function inventories (incl. the single `anon` function), `token_hash` not selectable, non-updatable columns | `tests/integration/supabase/privileges.test.ts`, `anon.test.ts`, `tests/unit/database/schema.test.ts` | No |
+| Pure rules (URLs, kinds, progress, deadlines, ordering, activity sentences, snapshot parsing, Markdown export, share links incl. mangled ones, expiry), routes and tabs, realtime delete keys, the data layer against a fake client (no `token_hash` read, the report id, the UTC fallback), the composer's decisions (listed selections, stale previews, publish failures, report selection, Retry, cache ownership), the dialogs' decisions (changed fields only, the responsible member's limits, task-link changes, newest row, activity paging, the tab bar), static rendering of the report (escaped content, only snapshot fields), safe links, the task picker and read-only archived dialogs | `tests/unit/web/project-*.test.ts` | No |
+
+```powershell
+node node_modules/vitest/vitest.mjs run tests/integration/supabase/project-operations.test.ts
+node node_modules/vitest/vitest.mjs run tests/unit/web
+```
+
+The signed-in tabs and the share-link page against a hosted project are a manual check once
+migration 15 is applied: [handoff-phase-4a.md](handoff-phase-4a.md) lists the steps.
+
 ## 2. Live Windows tests (real desktop session)
 
 ```bash

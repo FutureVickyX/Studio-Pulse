@@ -13,7 +13,9 @@ application name and timing is collected.
 > sync), Phase 2B (the team workspace: projects, tasks, notes and time attribution, in
 > `apps/web`) and Phase 3A (analytics in the workspace: an Analytics page and project
 > Insights), plus Phase 3B (notifications, reminders and personal summaries; the development
-> scheduler is deployed and verified).** The desktop app runs on Windows
+> scheduler is deployed and verified). Phase 4A (project delivery: milestones, deliverables,
+> resource links, project activity and client reports) is on its feature branch; its migration is
+> not applied to a hosted project yet.** The desktop app runs on Windows
 > 10/11; the workspace runs in any modern browser.
 > Quick capture, manual time entries and billable time are not built yet. macOS and Linux
 > desktops are not supported.
@@ -87,6 +89,21 @@ Notes and Projects entries open the workspace when the build links to one. See
 See [deployment and limits](docs/automation.md) and [the verification report](docs/handoff-phase-3b.md).
 The scheduler runs on Supabase after deployment; Windows tracking and offline sync are unchanged.
 
+## What Phase 4A adds: project delivery
+
+- Project pages with tabs: Overview, Tasks, Milestones, Resources, Deliverables, Time and
+  analytics, Activity and Client reports, each with its own address.
+- Milestones and deliverables with responsible members, dates, linked tasks, an internal
+  delivery checklist and progress counted from real rows (nothing completes when a date passes).
+- Resource links (Figma, Framer, Drive, GitHub, references): web links only, nothing fetched or
+  uploaded, no accounts connected.
+- A low-noise activity feed written only by the database.
+- Optional client reports: previewed, approved and published as immutable snapshots, exported
+  as JSON, Markdown or PDF, and shareable through expiring, revocable read-only links.
+
+See [docs/project-operations.md](docs/project-operations.md) and the
+[handoff](docs/handoff-phase-4a.md). It needs migration 15 (`20261204090000_project_operations.sql`).
+
 ## Quick start (development)
 
 Prerequisites: Windows 10/11, Node.js ≥ 22, Rust (stable, MSVC), Visual Studio Build Tools with
@@ -146,14 +163,14 @@ run the installer, sign out/in or reboot with launch at login enabled, and check
 | Path | What |
 | --- | --- |
 | `apps/desktop` | Tauri 2 app: React UI (`src/`) and Rust core (`src-tauri/`) |
-| `apps/web` | Team workspace (Phases 2B, 3A and 3B): React + Vite static app on Supabase, including Analytics, Notifications and Automation settings — see [docs/workspace.md](docs/workspace.md) |
+| `apps/web` | Team workspace (Phases 2B, 3A, 3B and 4A): React + Vite static app on Supabase, including Analytics, Notifications, Automation settings and project operations — see [docs/workspace.md](docs/workspace.md) and [docs/project-operations.md](docs/project-operations.md) |
 | `packages/shared-types` | Rust⇄UI contract types + built-in application registry JSON |
 | `packages/validation` | zod schemas for settings, applications and inputs |
 | `packages/time-engine` | Reporting maths: ranges, time zones, day splitting, aggregation, and the analytics reconciliation (`reconcileIntervals`, `summarizeReport`) |
 | `packages/ui` | Design tokens, React primitives, SVG charts |
 | `packages/database` | Typed Supabase client factory, `Database` types matching the migrations, publishable-key-only config validation |
 | `server/automation` | Scheduled automation worker (Phase 3B), bundled by `npm run build:automation` into the gitignored `supabase/functions/automation-worker/index.ts` — see [docs/automation.md](docs/automation.md) |
-| `supabase/` | Fourteen ordered Postgres migrations with RLS and RPCs (Phases 2A–3C), the scheduler installer and checks (`supabase/automation/`) and the Edge function config — see [docs/supabase.md](docs/supabase.md) |
+| `supabase/` | Fifteen ordered Postgres migrations with RLS and RPCs (Phases 2A–4A), the scheduler installer and checks (`supabase/automation/`) and the Edge function config — see [docs/supabase.md](docs/supabase.md) |
 | `tests/` | TS unit and integration tests, live tests against a real project (`tests/live`), and shared tracking scenario fixtures |
 | `docs/` | [Architecture](docs/architecture.md), [installation](docs/installation.md), [privacy](docs/privacy.md), [Supabase](docs/supabase.md), [workspace](docs/workspace.md), [automation](docs/automation.md), [testing](docs/testing.md) |
 

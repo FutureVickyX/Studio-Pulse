@@ -1,4 +1,4 @@
-# Studio Pulse — Team workspace (Phases 2B, 3A and 3B)
+# Studio Pulse — Team workspace (Phases 2B, 3A, 3B and 4A)
 
 The team workspace (`apps/web`) is where a studio plans and shares work: projects, tasks with
 checklists and comments, personal and shared notes, attribution of synced desktop time to
@@ -18,7 +18,8 @@ the desktop build links to a workspace (§3.3).
 | --- | --- |
 | **Overview** | Your work in progress (open tasks assigned to you, in progress, in review, overdue), your open tasks most urgent first, the team's open tasks that are overdue or due in the next 14 days, and recently updated projects and notes. A new, empty workspace gets a getting-started state; every list has its own empty state. The sidebar shows the workspace, you and your role. |
 | **Projects** | Projects with lead, start date, last update, task progress (done / total), due date and status. Views: Current, Completed, Archived and All; search. Owners and admins create projects. |
-| **Project** (`#/projects/<id>`) | Details, edit (version-checked), archive / restore, delete (only while nothing is attached). Its tasks, its notes and **Insights** on the time attributed to it (§8.3). |
+| **Project** (`#/projects/<id>`) | Details, edit (version-checked), archive / restore, delete (only while nothing is attached). Tabs (Phase 4A), each with its own address `#/projects/<id>/<tab>`: **Overview** (status, task progress, current milestone, next deadline, who is responsible, recent activity, latest notes and links), **Tasks**, **Milestones**, **Resources**, **Deliverables**, **Time and analytics** (Insights on the time attributed to it, §8.3), **Activity** and **Client reports**. See [project-operations.md](project-operations.md). |
+| **Shared client report** (`#/r/<token>`) | The read-only page a client report's share link opens, for anyone with the link and without signing in. It shows the approved snapshot only, uses a client that never reads or stores a session, and says the same thing for an unknown, expired or revoked link. |
 | **Tasks** | *My tasks* (assigned to you) and *All tasks*, grouped by status. Filters: status, project, assignee and priority; search by title. A project's tasks are on its page. A task opens as a panel over any page (`?task=<id>`). |
 | **Task panel** | Title, description, status, priority, assignee (active members only), project, start and due dates. Checklist (subtasks), comments, archive / restore, delete (only without tracked time), and the time attributed to the task. |
 | **Notes** | Personal (private) and shared notes, filtered by scope, project and archived; search by title and text. The editor autosaves (§5.2). Owners share or unshare, move to a project, pin, archive and delete. |
@@ -137,6 +138,18 @@ link to a workspace. Debug builds also read the variable at runtime.
   subject to RLS. Known gap: a teammate's change made while the page is opening may not appear until
   the next refresh trigger (§6). The window is longer, a few seconds, when Realtime has been idle
   for about 10 minutes (docs/handoff-phase-3c.md, H7).
+  Phase 4A adds `project_milestones`, `project_milestone_tasks`, `project_deliverables`,
+  `project_deliverable_tasks`, `project_deliverable_items`, `project_resources`,
+  `project_activity` and `project_reports` with the same rules. A deleted task link has no `id`:
+  its key names the milestone or deliverable, which is what the page checks. Share links
+  (`project_report_links`) are not broadcast at all; a link created or revoked elsewhere shows on
+  the next refresh.
+- **Shared client reports.** `#/r/<token>` is handled before any sign-in, with a second Supabase
+  client that has no session and memory-only storage, so opening a share link never reads, uses
+  or stores the workspace sign-in. The workspace client isn't created on that page. Any address
+  under `#/r/` is a share link (trailing punctuation added by mail or chat apps is ignored; a
+  malformed token shows the "isn't available" state without a request), and opening one clears the
+  tab's cached workspace data, which is also cleared whenever the signed-in user changes.
 
 Who may do what, enforced in the database (`supabase/migrations`, tests in
 `tests/integration/supabase`):
@@ -150,6 +163,7 @@ Who may do what, enforced in the database (`supabase/migrations`, tests in
 | `notes` (private) | the owner | the owner | the owner | the owner |
 | `notes` (shared) | members | the owner | members edit title and text; only the owner changes sharing, project, pin or archive | the owner, or owners/admins |
 | `time_entries` | the owner (plus owners/admins if the workspace allows) | the owner, as themselves, while an active member (the desktop does this through `sync_time_entries`; the workspace never creates sessions) | the owner, `project_id` and `task_id` only | the owner |
+| Phase 4A tables | members | see [project-operations.md §2](project-operations.md#2-who-may-do-what) | | |
 
 "Members" means active members of that workspace. Removed members lose access to everything except
 their own time entries, as in Phase 2A. A project or task that still names a former member as

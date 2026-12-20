@@ -134,6 +134,30 @@ still assigned to you when the summary is generated. Private notes are never inc
 late offline uploads appear in later reports. In-app delivery is the only supported channel.
 See [automation.md](automation.md) for scheduling, quiet hours and data retention.
 
+## Project activity and client reports (Phase 4A)
+
+- **Project activity** records who changed a project's status, completed a task, changed a
+  milestone's or deliverable's status or date, archived or restored one, added or removed a link,
+  or published or shared a client report, with the item's title. It never records note content,
+  tracked time, applications or e-mail addresses, and skips text edits and checklist ticks. Every
+  member of the workspace can read a project's activity, as they can read the project itself.
+- **Client reports contain only what a project editor chose and approved**: the project's name,
+  status and dates; the selected milestones and deliverables (titles, statuses, dates, and
+  descriptions only if chosen); and selected **shared** notes. They never contain internal
+  milestone notes, private notes, comments, checklists, task titles, anyone's name or e-mail
+  address, tracked time, applications, analytics or financial figures, nor the title of an archived
+  milestone. The database builds the report, so the page can't add anything else, and a published
+  report never changes: a shared note it included stays in it even if the note is later made
+  private.
+- **Share links** are read-only, expire within 90 days and can be revoked. Only a fingerprint
+  (SHA-256) of a link is stored; the link itself is shown once to the person who creates it.
+  Opening one needs no account and gives no access to the workspace. The page counts how many
+  times each link was opened and when last; it records no address, browser or other detail about
+  the viewer. Anyone who has an active link can read that report, so share it like the document.
+  Opening a share link in a browser tab clears that tab's cached workspace data.
+- **Resource links** are stored as typed. Nothing is fetched from them, so linking a file tells the
+  linked service nothing; opening one is an ordinary visit from your browser, without a referrer.
+
 ## Principles
 
 - **No hidden monitoring.** Tracking is always visible and can always be paused.
