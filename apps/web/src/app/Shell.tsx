@@ -70,7 +70,8 @@ export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Prob
 
   // The mobile menu closes on any navigation. A page (or the current one picked again) starts at
   // the top, but opening or closing the task panel, which only changes ?task=, keeps the scroll,
-  // and so does switching a project's tabs (the same page, see `pageKey`).
+  // and so does switching a project's tabs (the same page, see `pageKey`; ProjectDetailView brings
+  // its tab bar back into view when the scroll has left it above).
   // Compared as strings: every hashchange parses a new route object.
   useEffect(() => {
     setMenuOpen(false);

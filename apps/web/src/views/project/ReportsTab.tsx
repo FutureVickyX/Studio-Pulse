@@ -7,11 +7,14 @@
  * 2. Preview: the database builds exactly what publishing would store.
  * 3. Approve and publish: the database rebuilds it and refuses (40001) if anything changed since
  *    the preview, so what is published is what the approver saw. A published report never changes.
+ *    Each approved preview carries its own report id, so publishing it again after a lost
+ *    response returns the report already stored rather than a second one; so does a preview that
+ *    comes back identical after one (`previewReportId`). The form is locked while publishing.
  * 4. Export (JSON, Markdown, print to PDF) inside the workspace, and optionally share: a link that
  *    expires (7 to 90 days), can be revoked, and shows that one snapshot and nothing else.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Json } from '@studio-pulse/database';
 import {
@@ -30,6 +33,7 @@ import {
   TextInput,
 } from '@studio-pulse/ui';
 
+import { newId } from '../../lib/api';
 import { asProblem } from '../../lib/errors';
 import { noteTitle } from '../../lib/model';
 import type { Note, Project } from '../../lib/model';
@@ -39,19 +43,26 @@ import {
   LINK_EXPIRY_DAYS,
   MILESTONE_STATUS_LABEL,
   REPORT_LIMITS,
+  arrivedPreview,
   compareDeliverables,
   compareMilestones,
   linkExpiry,
   linkState,
+  listedDraft,
   parseReportSnapshot,
+  pickReport,
+  previewReportId,
+  publishFailure,
   reportFileName,
   reportOptions,
+  reportTimeZone,
   reportToMarkdown,
   shareUrl,
   validateReportDraft,
 } from '../../lib/projectModel';
-import type { LinkExpiryDays, ReportDraft, ReportLink, ReportSnapshot, ReportSummary } from '../../lib/projectModel';
+import type { LinkExpiryDays, ReportDraft, ReportLink, ReportSnapshot, ReportSummary, UnconfirmedPublish } from '../../lib/projectModel';
 import { downloadFile } from '../../lib/download';
+import type { QueryResult } from '../../lib/store';
 import { TIME_ZONE, formatLongDate, formatLongDay, formatRelative, formatWhen } from '../../lib/format';
 import { ConfirmDialog, LoadingRows, ProblemBanner, useAction } from '../../components/common';
 import { notifyProblem, notifySuccess } from '../../components/notices';
@@ -68,7 +79,11 @@ export function ReportsTab({ project }: { project: Project }) {
   const [composing, setComposing] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const rows = reports.data ?? [];
-  const selected = rows.find((r) => r.id === selectedId) ?? rows[0] ?? null;
+  const { report: selected, waiting, pin } = pickReport(rows, selectedId, reports.loading);
+  // The newest, shown while none is picked, stays shown when a teammate publishes another.
+  useEffect(() => {
+    if (pin !== null) setSelectedId(pin);
+  }, [pin]);
 
   return (
     <div className="web-stack">
@@ -127,6 +142,10 @@ export function ReportsTab({ project }: { project: Project }) {
         />
       ) : selected ? (
         <PublishedReport key={selected.id} report={selected} editor={access.editor} />
+      ) : waiting ? (
+        <Card>
+          <LoadingRows rows={4} label="Loading the report" />
+        </Card>
       ) : null}
     </div>
   );
@@ -137,10 +156,21 @@ export function ReportsTab({ project }: { project: Project }) {
 // ---------------------------------------------------------------------------------------------
 
 interface Preview {
+  /** As the preview was built (its time zone may have fallen back to UTC): publishing sends the same. */
   readonly options: Record<string, unknown>;
   /** Exactly what the database returned: sent back on publish to prove it is unchanged. */
   readonly snapshot: Json;
   readonly report: ReportSnapshot;
+  /** Chosen with the preview: every attempt to publish it sends the same id (idempotent). */
+  readonly reportId: string;
+}
+
+/**
+ * Reloads the queries that failed, or every one. Without a retry a plan or notes list that failed
+ * to load would keep Preview disabled for good.
+ */
+export function reloadQueries(queries: readonly Pick<QueryResult<unknown>, 'problem' | 'reload'>[], onlyFailed: boolean): void {
+  for (const query of queries) if (!onlyFailed || query.problem) void query.reload();
 }
 
 /** Shared notes of the project the report may include (the database accepts no others). */
@@ -184,21 +214,47 @@ function ReportComposer({ project, onCancel, onPublished }: { project: Project; 
     setSeeded(true);
   }, [seeded, milestones.data, deliverables.data, activeMilestones, activeDeliverables]);
 
+  // What is selected and still listed: counted, checked and sent (see `listedDraft`).
+  const listed = useMemo(
+    () =>
+      listedDraft(draft, {
+        milestoneIds: activeMilestones.map((m) => m.id),
+        deliverableIds: activeDeliverables.map((x) => x.id),
+        noteIds: noteRows.map((n) => n.id),
+      }),
+    [draft, activeMilestones, activeDeliverables, noteRows],
+  );
+
   const [preview, setPreview] = useState<Preview | null>(null);
   const [approved, setApproved] = useState(false);
   const [touched, setTouched] = useState(false);
-  const error = validateReportDraft(draft);
+  // The browser's zone, until the database says it doesn't know it: then UTC for this composer.
+  const [zoneRefused, setZoneRefused] = useState(false);
+  // Until its outcome is known, nothing may change the draft or build another preview.
+  const [publishing, setPublishing] = useState(false);
+  // A publish whose response was lost: an identical preview reuses its report id.
+  const unconfirmed = useRef<UnconfirmedPublish | null>(null);
+  // Bumped by every edit: a preview requested before the latest edit is out of date when it arrives.
+  const edits = useRef(0);
+  const error = validateReportDraft(listed);
 
   // Any change after a preview withdraws it: only a previewed report can be approved.
   function setDraft(update: (current: ReportDraft) => ReportDraft) {
+    edits.current += 1;
     setDraftState(update);
     setPreview(null);
     setApproved(false);
   }
 
+  /** Reads the plan and notes again: the ones that failed (Retry), or all (after a refused selection). */
+  function reloadChoices(onlyFailed: boolean) {
+    reloadQueries([milestones, deliverables, notes], onlyFailed);
+  }
+
   function toggle(field: 'milestoneIds' | 'deliverableIds' | 'noteIds', id: string, on: boolean) {
     setDraft((d) => {
-      // Kept in the order of the lists on screen, which is the order of the report.
+      // Kept in the order of the lists on screen. (The report orders milestones by the plan and
+      // deliverables by date; notes follow this order.)
       const order = field === 'milestoneIds' ? activeMilestones.map((m) => m.id) : field === 'deliverableIds' ? activeDeliverables.map((x) => x.id) : noteRows.map((n) => n.id);
       const chosen = new Set(d[field]);
       if (on) chosen.add(id);
@@ -211,35 +267,57 @@ function ReportComposer({ project, onCancel, onPublished }: { project: Project; 
     event?.preventDefault();
     setTouched(true);
     if (error) return;
-    const options = reportOptions(draft, TIME_ZONE);
-    const snapshot = await action.run(() => ops.previewReport(client, project.id, options), undefined, 'Couldn’t build the preview:');
-    if (snapshot === undefined) return;
-    const report = parseReportSnapshot(snapshot);
-    if (!report) {
+    const edit = edits.current;
+    const options = reportOptions(listed, zoneRefused ? 'UTC' : TIME_ZONE);
+    const result = await action.run(
+      () =>
+        ops.previewReportInZone(client, project.id, options).catch((caught: unknown) => {
+          // A refused selection (archived, unshared): read the lists again so the next preview can succeed.
+          if (asProblem(caught).kind === 'invalid') reloadChoices(false);
+          throw caught;
+        }),
+      undefined,
+      'Couldn’t build the preview:',
+    );
+    if (result === undefined) return;
+    if (result.options.timeZone !== options.timeZone) setZoneRefused(true);
+    // Edited while it was being built: it shows a selection that is no longer the draft.
+    const arrived = arrivedPreview(edit, edits.current, result.snapshot);
+    if (arrived.status === 'stale') return;
+    if (arrived.status === 'unreadable') {
       notifyProblem({ kind: 'unknown', message: 'The preview came back in a format this page doesn’t know. Reload and try again.' });
       return;
     }
-    setPreview({ options, snapshot, report });
+    // A new id with every preview (retrying this one returns its report, a new one is another
+    // report), unless it is the one a lost publish response may have stored.
+    const reportId = previewReportId(unconfirmed.current, result.options, result.snapshot, newId);
+    setPreview({ options: result.options, snapshot: result.snapshot, report: arrived.report, reportId });
     setApproved(false);
   }
 
   async function publish() {
     if (!preview || !approved) return;
+    setPublishing(true);
     try {
-      const id = await ops.publishReport(client, project.id, preview.options, preview.snapshot);
+      const id = await ops.publishReport(client, project.id, preview.options, preview.snapshot, preview.reportId);
+      unconfirmed.current = null;
       notifySuccess('Report published.');
       refresh('project_reports');
       onPublished(id);
     } catch (caught) {
-      const problem = asProblem(caught);
-      if (problem.kind === 'conflict') {
-        // Something in the selection changed since the preview: show the new one before anything is published.
+      const failure = publishFailure(asProblem(caught));
+      if (failure.maybeStored) unconfirmed.current = { reportId: preview.reportId, options: preview.options, snapshot: preview.snapshot };
+      if (failure.withdraw) {
+        // Refused, so nothing is stored under its id (the database looks for the id first).
+        if (unconfirmed.current?.reportId === preview.reportId) unconfirmed.current = null;
+        // It can never be published as it is: show the current version before anything is.
         setPreview(null);
         setApproved(false);
-        notifyProblem({ kind: 'conflict', message: 'The project changed since this preview, so nothing was published. Preview it again to see the current version.' });
-      } else {
-        notifyProblem(problem, 'Couldn’t publish:');
+        reloadChoices(false);
       }
+      notifyProblem(failure.problem);
+    } finally {
+      setPublishing(false);
     }
   }
 
@@ -248,10 +326,10 @@ function ReportComposer({ project, onCancel, onPublished }: { project: Project; 
 
   return (
     <Card title="New client report" description="Choose what the client sees. Nothing is published until you approve the preview.">
-      {problem ? <ProblemBanner problem={problem} /> : null}
+      {problem ? <ProblemBanner problem={problem} onRetry={() => reloadChoices(true)} title="Couldn’t load what the report can include" /> : null}
       <form className="web-form web-report-compose" onSubmit={(e) => void makePreview(e)} noValidate>
         <Field label="Title" htmlFor="report-title" error={touched && error?.includes('title') ? error : null}>
-          <TextInput id="report-title" value={draft.title} maxLength={REPORT_LIMITS.title} onChange={(e) => {
+          <TextInput id="report-title" value={draft.title} maxLength={REPORT_LIMITS.title} disabled={publishing} onChange={(e) => {
             const value = e.currentTarget.value;
             setDraft((d) => ({ ...d, title: value }));
           }} />
@@ -263,6 +341,7 @@ function ReportComposer({ project, onCancel, onPublished }: { project: Project; 
             rows={4}
             maxLength={REPORT_LIMITS.message}
             value={draft.message}
+            disabled={publishing}
             onChange={(e) => {
               const value = e.currentTarget.value;
               setDraft((d) => ({ ...d, message: value }));
@@ -276,14 +355,15 @@ function ReportComposer({ project, onCancel, onPublished }: { project: Project; 
           <div className="web-report-compose__choices">
             <fieldset className="web-fieldset">
               <legend className="web-section__title">
-                Milestones <span className="web-section__count">{`${draft.milestoneIds.length}/${activeMilestones.length}`}</span>
+                Milestones <span className="web-section__count">{`${listed.milestoneIds.length}/${activeMilestones.length}`}</span>
               </legend>
               {activeMilestones.length === 0 ? <p className="web-muted">No active milestones.</p> : null}
               <ul className="web-checklist">
                 {activeMilestones.map((m) => (
                   <li key={m.id} className="web-checklist__item">
                     <Checkbox
-                      checked={draft.milestoneIds.includes(m.id)}
+                      checked={listed.milestoneIds.includes(m.id)}
+                      disabled={publishing}
                       onChange={(on) => toggle('milestoneIds', m.id, on)}
                       label={m.title}
                       description={MILESTONE_STATUS_LABEL[m.status]}
@@ -294,14 +374,15 @@ function ReportComposer({ project, onCancel, onPublished }: { project: Project; 
             </fieldset>
             <fieldset className="web-fieldset">
               <legend className="web-section__title">
-                Deliverables <span className="web-section__count">{`${draft.deliverableIds.length}/${activeDeliverables.length}`}</span>
+                Deliverables <span className="web-section__count">{`${listed.deliverableIds.length}/${activeDeliverables.length}`}</span>
               </legend>
               {activeDeliverables.length === 0 ? <p className="web-muted">No active deliverables.</p> : null}
               <ul className="web-checklist">
                 {activeDeliverables.map((d) => (
                   <li key={d.id} className="web-checklist__item">
                     <Checkbox
-                      checked={draft.deliverableIds.includes(d.id)}
+                      checked={listed.deliverableIds.includes(d.id)}
+                      disabled={publishing}
                       onChange={(on) => toggle('deliverableIds', d.id, on)}
                       label={d.title}
                       description={DELIVERABLE_STATUS_LABEL[d.status]}
@@ -312,7 +393,7 @@ function ReportComposer({ project, onCancel, onPublished }: { project: Project; 
             </fieldset>
             <fieldset className="web-fieldset">
               <legend className="web-section__title">
-                Shared notes <span className="web-section__count">{`${draft.noteIds.length}/${REPORT_LIMITS.notes} at most`}</span>
+                Shared notes <span className="web-section__count">{`${listed.noteIds.length}/${REPORT_LIMITS.notes} at most`}</span>
               </legend>
               <p className="sp-field__hint">Only notes shared with the workspace can be included, in full. Private notes never are.</p>
               {noteRows.length === 0 ? <p className="web-muted">This project has no shared notes.</p> : null}
@@ -320,8 +401,8 @@ function ReportComposer({ project, onCancel, onPublished }: { project: Project; 
                 {noteRows.map((n) => (
                   <li key={n.id} className="web-checklist__item">
                     <Checkbox
-                      checked={draft.noteIds.includes(n.id)}
-                      disabled={!draft.noteIds.includes(n.id) && draft.noteIds.length >= REPORT_LIMITS.notes}
+                      checked={listed.noteIds.includes(n.id)}
+                      disabled={publishing || (!listed.noteIds.includes(n.id) && listed.noteIds.length >= REPORT_LIMITS.notes)}
                       onChange={(on) => toggle('noteIds', n.id, on)}
                       label={noteTitle(n)}
                       description={`Updated ${formatRelative(n.updated_at)}`}
@@ -334,6 +415,7 @@ function ReportComposer({ project, onCancel, onPublished }: { project: Project; 
         )}
         <Checkbox
           checked={draft.includeDescriptions}
+          disabled={publishing}
           onChange={(on) => setDraft((d) => ({ ...d, includeDescriptions: on }))}
           label="Include descriptions"
           description="The description of each milestone and deliverable (never their internal notes)."
@@ -343,7 +425,7 @@ function ReportComposer({ project, onCancel, onPublished }: { project: Project; 
           <Button onClick={onCancel} disabled={action.pending}>
             Cancel
           </Button>
-          <Button type="submit" variant={preview ? 'secondary' : 'primary'} pending={action.pending} disabled={loading}>
+          <Button type="submit" variant={preview ? 'secondary' : 'primary'} pending={action.pending && !publishing} disabled={loading || publishing}>
             {preview ? 'Preview again' : 'Preview'}
           </Button>
         </div>
@@ -354,10 +436,13 @@ function ReportComposer({ project, onCancel, onPublished }: { project: Project; 
           <Banner tone="neutral" title="Preview">
             This is exactly what will be published and what anyone with a share link will see. After publishing it can’t be edited; publish a new report instead.
           </Banner>
+          {preview.options.timeZone !== reportTimeZone(TIME_ZONE) ? (
+            <p className="web-muted">{`Dates are in UTC: this database doesn’t know the time zone ${TIME_ZONE}.`}</p>
+          ) : null}
           <div className="web-report-frame">
             <ReportDocument report={preview.report} label="Report preview" />
           </div>
-          <Checkbox checked={approved} onChange={setApproved} label="I’ve checked this preview and approve it for the client" />
+          <Checkbox checked={approved} disabled={publishing} onChange={setApproved} label="I’ve checked this preview and approve it for the client" />
           <div className="web-actions">
             <Button variant="primary" disabled={!approved} onClick={() => void action.run(publish)} pending={action.pending}>
               Publish report

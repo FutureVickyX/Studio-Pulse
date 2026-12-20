@@ -12,6 +12,7 @@ import type { Json, StudioPulseClient, TablesInsert, TablesUpdate } from '@studi
 
 import { PAGE_ROWS, fail, insertOnce, list, listAll, must, newId, settleUnmatched } from './api';
 import type { Versioned } from './api';
+import { asProblem, isTimeZoneProblem } from './errors';
 import { compareDeliverables, compareItems, compareMilestones } from './projectModel';
 import type {
   Deliverable,
@@ -327,16 +328,40 @@ export async function previewReport(client: StudioPulseClient, projectId: string
 }
 
 /**
+ * `previewReport` in the options' time zone, or once more in UTC when the database doesn't know
+ * that zone (its zone data can be older than the browser's). Returns the options the preview was
+ * built with: publishing must send exactly those.
+ */
+export async function previewReportInZone(
+  client: StudioPulseClient,
+  projectId: string,
+  options: Record<string, unknown>,
+): Promise<{ options: Record<string, unknown>; snapshot: Json }> {
+  try {
+    return { options, snapshot: await previewReport(client, projectId, options) };
+  } catch (caught) {
+    if (options.timeZone === 'UTC' || !isTimeZoneProblem(asProblem(caught))) throw caught;
+    const utc = { ...options, timeZone: 'UTC' };
+    return { options: utc, snapshot: await previewReport(client, projectId, utc) };
+  }
+}
+
+/**
  * Store exactly the previewed snapshot. The database rebuilds it and refuses (40001) when the
  * project changed since the preview, so what is published is always what the approver saw.
+ * `reportId` is chosen once per approved preview: sent again after a lost response, it returns
+ * the report already stored instead of publishing a second one.
  */
 export async function publishReport(
   client: StudioPulseClient,
   projectId: string,
   options: Record<string, unknown>,
   expected: Json,
+  reportId: string,
 ): Promise<string> {
-  return must(await client.rpc('publish_project_report', { p_project_id: projectId, p_options: options as Json, p_expected: expected }));
+  return must(
+    await client.rpc('publish_project_report', { p_project_id: projectId, p_options: options as Json, p_expected: expected, p_report_id: reportId }),
+  );
 }
 
 export async function listReportLinks(client: StudioPulseClient, reportId: string): Promise<ReportLink[]> {

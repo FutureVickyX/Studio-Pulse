@@ -3,12 +3,13 @@
  * `parseRoute` / `formatRoute` are pure (unit-tested); `useRoute` follows `hashchange`.
  * A task opens as a panel over any page: `?task=<id>`. A project's sections are a third segment
  * (`#/projects/<id>/milestones`); its overview has none, so older links still open it.
- * A client report's share link (`#/r/<token>`) is not a route: App renders it before any sign-in.
+ * A client report's share link (anything under `#/r/`) is not a route: App renders it before any sign-in.
  */
 
 import { useCallback, useEffect, useState } from 'react';
 
-import { parseShareToken } from './projectModel';
+import { parseShareLink } from './projectModel';
+import type { ShareLink } from './projectModel';
 
 export type Section = 'overview' | 'projects' | 'tasks' | 'notes' | 'time' | 'analytics' | 'notifications' | 'automation';
 
@@ -71,10 +72,22 @@ export function sectionOf(route: Route): Section {
   }
 }
 
+/**
+ * A path segment, decoded. Malformed percent-encoding (`%E0%A4%A`) is kept as typed: it then
+ * matches no id or tab, rather than throwing while the app starts (which would leave it blank).
+ */
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 export function parseLocation(hash: string): Location {
   const raw = hash.replace(/^#/, '');
   const [path = '', query = ''] = raw.split('?', 2);
-  const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
+  const parts = path.split('/').filter(Boolean).map(decodeSegment);
   const task = new URLSearchParams(query).get('task');
   const taskId = task && ID.test(task) ? task.toLowerCase() : null;
   return { route: parseParts(parts), taskId };
@@ -169,13 +182,13 @@ export function useNavigation(): Navigation {
   return { location, navigate, openTask };
 }
 
-/** The token of the share link this tab shows (`#/r/<token>`), following hash changes; null otherwise. */
-export function useShareToken(): string | null {
-  const [token, setToken] = useState<string | null>(() => parseShareToken(window.location.hash));
+/** The share link this tab shows (`#/r/…`, see `parseShareLink`), following hash changes; null otherwise. */
+export function useShareLink(): ShareLink | null {
+  const [link, setLink] = useState<ShareLink | null>(() => parseShareLink(window.location.hash));
   useEffect(() => {
-    const onChange = () => setToken(parseShareToken(window.location.hash));
+    const onChange = () => setLink(parseShareLink(window.location.hash));
     window.addEventListener('hashchange', onChange);
     return () => window.removeEventListener('hashchange', onChange);
   }, []);
-  return token;
+  return link;
 }

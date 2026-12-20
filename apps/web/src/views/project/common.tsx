@@ -1,9 +1,10 @@
 /** Pieces the project tabs share: the tab bar, access rules, safe links, progress and task pickers. */
 
 import { useId } from 'react';
-import type { MouseEvent, ReactNode } from 'react';
+import type { MouseEvent, ReactNode, Ref } from 'react';
 import { Badge, Checkbox, IconExternal } from '@studio-pulse/ui';
 
+import type { Problem } from '../../lib/errors';
 import { canEditProject, isOpenTask, sortTasks } from '../../lib/model';
 import type { Project, Task } from '../../lib/model';
 import {
@@ -17,6 +18,7 @@ import {
 import type { DeliverableStatus, MilestoneStatus, Progress } from '../../lib/projectModel';
 import { PROJECT_TABS, PROJECT_TAB_LABEL, formatRoute } from '../../lib/router';
 import type { ProjectTab, Route } from '../../lib/router';
+import { LoadingRows, ProblemBanner } from '../../components/common';
 import { useWorkspace } from '../../app/workspace';
 
 export function tabRoute(projectId: string, tab: ProjectTab): Route {
@@ -31,10 +33,10 @@ export function followLink(event: MouseEvent<HTMLAnchorElement>, go: () => void)
 }
 
 /** The project's sections, as links (each tab has its own address). */
-export function ProjectTabs({ projectId, tab }: { projectId: string; tab: ProjectTab }) {
+export function ProjectTabs({ projectId, tab, ref }: { projectId: string; tab: ProjectTab; ref?: Ref<HTMLElement> }) {
   const { nav } = useWorkspace();
   return (
-    <nav className="web-tabs" aria-label="Project sections">
+    <nav ref={ref} className="web-tabs" aria-label="Project sections">
       <ul>
         {PROJECT_TABS.map((item) => {
           const route = tabRoute(projectId, item);
@@ -127,32 +129,52 @@ export function ProgressBar({ progress, label }: { progress: Progress; label: st
 
 /**
  * Choose tasks of the project to link: open ones first, finished ones after; archived tasks are
- * offered only when already linked. Linking never changes the task.
+ * offered only when already linked. Linking never changes the task. Until the task list arrives
+ * nothing is offered (and nothing can change), so "no tasks" is never said of a list not loaded.
  */
 export function TaskPicker({
   tasks,
+  problem,
+  onRetry,
   projectId,
   value,
   onChange,
   disabled,
 }: {
-  tasks: readonly Task[];
+  /** The workspace's tasks: undefined until they load. */
+  tasks: readonly Task[] | undefined;
+  problem: Problem | null;
+  onRetry: () => void;
   projectId: string;
   value: readonly string[];
   onChange: (next: string[]) => void;
   disabled?: boolean;
 }) {
   const hintId = useId();
+  const banner = problem ? <ProblemBanner problem={problem} onRetry={onRetry} title="Couldn’t load the tasks" /> : null;
+  if (tasks === undefined) return banner ?? <LoadingRows rows={2} label="Loading tasks" />;
   const selected = new Set(value);
   const offered = sortTasks(tasks.filter((t) => t.project_id === projectId && (t.status !== 'archived' || selected.has(t.id))));
   const open = offered.filter(isOpenTask);
   const finished = offered.filter((t) => !isOpenTask(t));
-  if (offered.length === 0) return <p className="web-muted">This project has no tasks to link yet.</p>;
+  if (offered.length === 0) {
+    return (
+      <>
+        {banner}
+        <p className="web-muted">This project has no tasks to link yet.</p>
+      </>
+    );
+  }
   const toggle = (id: string, next: boolean) => onChange(next ? [...value, id] : value.filter((v) => v !== id));
+  // Counted from what is offered: a ticked task moved to another project meanwhile is not shown,
+  // and a save never links it (the database refuses it).
+  const ticked = offered.filter((t) => selected.has(t.id)).length;
+  const gone = selected.size - ticked;
   return (
     <div className="web-task-picker" role="group" aria-describedby={hintId}>
+      {banner}
       <p className="sp-field__hint" id={hintId}>
-        {`${value.length} linked. Linked tasks count towards progress when done.`}
+        {`${ticked} linked. Linked tasks count towards progress when done.${gone > 0 ? ` ${gone === 1 ? 'One ticked task is' : `${gone} ticked tasks are`} no longer in this project.` : ''}`}
       </p>
       <ul className="web-checklist">
         {[...open, ...finished].map((task) => (

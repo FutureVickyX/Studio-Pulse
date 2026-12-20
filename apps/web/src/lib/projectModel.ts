@@ -8,6 +8,7 @@
 import { Constants } from '@studio-pulse/database';
 import type { Enums, Tables } from '@studio-pulse/database';
 
+import type { Problem } from './errors';
 import { PROJECT_STATUS_LABEL } from './model';
 import type { Project, ProjectStatus, Task, Tone } from './model';
 
@@ -295,8 +296,13 @@ function text(value: unknown): string | null {
   return typeof value === 'string' && value !== '' ? value : null;
 }
 
+/** The label of a known value; null for anything else (an own key only: not "constructor" or "toString"). */
+function known<T extends string>(labels: Readonly<Record<T, string>>, value: unknown): string | null {
+  return typeof value === 'string' && Object.hasOwn(labels, value) ? labels[value as T] : null;
+}
+
 function label<T extends string>(labels: Readonly<Record<T, string>>, value: unknown): string {
-  return typeof value === 'string' && value in labels ? labels[value as T] : 'another status';
+  return known(labels, value) ?? 'another status';
 }
 
 /**
@@ -333,8 +339,11 @@ export function describeActivity(activity: Pick<ProjectActivity, 'kind' | 'paylo
       return `archived the deliverable ${title}`;
     case 'deliverable_restored':
       return `restored the deliverable ${title}`;
-    case 'resource_added':
-      return `added the ${label(RESOURCE_KIND_LABEL, p.kind)} link ${title}`;
+    case 'resource_added': {
+      // "the Figma link"; a plain or unknown kind is just "the link" (not "the Link link").
+      const kind = p.kind === 'other' ? null : known(RESOURCE_KIND_LABEL, p.kind);
+      return `added the ${kind ? `${kind} ` : ''}link ${title}`;
+    }
     case 'resource_removed':
       return `removed the link ${title}`;
     case 'report_published':
@@ -520,6 +529,127 @@ export function reportTimeZone(zone: string): string {
   return /^(UTC|[A-Za-z]+(\/[A-Za-z0-9_+-]+)+)$/.test(zone) ? zone : 'UTC';
 }
 
+/**
+ * The draft limited to what the composer lists now. A selected milestone or deliverable a teammate
+ * archives, or a note that stops being shared, loses its checkbox: it must not be counted or sent
+ * (the database would refuse the whole preview), and can't be cleared by hand any more.
+ */
+export function listedDraft(
+  draft: ReportDraft,
+  listed: { readonly milestoneIds: readonly string[]; readonly deliverableIds: readonly string[]; readonly noteIds: readonly string[] },
+): ReportDraft {
+  const within = (ids: readonly string[], allowed: readonly string[]) => {
+    const set = new Set(allowed);
+    return ids.filter((id) => set.has(id));
+  };
+  return {
+    ...draft,
+    milestoneIds: within(draft.milestoneIds, listed.milestoneIds),
+    deliverableIds: within(draft.deliverableIds, listed.deliverableIds),
+    noteIds: within(draft.noteIds, listed.noteIds),
+  };
+}
+
+/**
+ * What a failed publish means for the approved preview. A changed project (40001) or a selection
+ * the database no longer accepts (22023: archived, unshared) withdraws it: it can never be
+ * published, so preview again. A lost connection keeps it: the report may have been stored
+ * (`maybeStored`), and publishing again sends the same report id, which returns that report
+ * instead of a second one (as does an identical preview after it: `previewReportId`).
+ */
+export function publishFailure(problem: Problem): { readonly withdraw: boolean; readonly maybeStored: boolean; readonly problem: Problem } {
+  switch (problem.kind) {
+    case 'conflict':
+      return {
+        withdraw: true,
+        maybeStored: false,
+        problem: { ...problem, message: 'The project changed since this preview, so nothing was published. Preview it again to see the current version.' },
+      };
+    case 'invalid':
+      return { withdraw: true, maybeStored: false, problem: { ...problem, message: `${problem.message} Nothing was published. Preview the report again.` } };
+    case 'network':
+      return {
+        withdraw: false,
+        maybeStored: true,
+        problem: {
+          ...problem,
+          message: 'Couldn’t reach Supabase, so the report may not have been published. It’s safe to publish again: if it was, you get that same report, not a copy.',
+        },
+      };
+    default:
+      return { withdraw: false, maybeStored: false, problem: { ...problem, message: `Couldn’t publish: ${problem.message}` } };
+  }
+}
+
+/** A publish whose response was lost: the database may have stored its report under `reportId`. */
+export interface UnconfirmedPublish {
+  readonly reportId: string;
+  readonly options: Record<string, unknown>;
+  readonly snapshot: unknown;
+}
+
+/**
+ * The report id of a new preview: a new one from `mint`, except after a publish whose response
+ * was lost. A preview of the same options that comes back identical is that report again, so it
+ * keeps its id: publishing it returns the report if it was stored, instead of storing a copy.
+ */
+export function previewReportId(
+  unconfirmed: UnconfirmedPublish | null,
+  options: Record<string, unknown>,
+  snapshot: unknown,
+  mint: () => string,
+): string {
+  return unconfirmed !== null && sameJson(unconfirmed.options, options) && sameJson(unconfirmed.snapshot, snapshot) ? unconfirmed.reportId : mint();
+}
+
+/** Equal JSON values, whatever the order of object keys (as the database compares `jsonb`). */
+function sameJson(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => sameJson(x, b[i]));
+  }
+  const left = obj(a);
+  const right = obj(b);
+  if (!left || !right) return false;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every((k) => Object.hasOwn(right, k) && sameJson(left[k], right[k]));
+}
+
+/**
+ * The published report to show: the one picked, or the newest when none is. One picked but not
+ * listed yet (just published: the list is reloading) is awaited, never replaced by another, so
+ * a share link can't be created for the wrong report meanwhile. The newest, shown while none is
+ * picked, comes back as `pin` for the tab to pick: a teammate publishing another report then
+ * doesn't replace it (with the one-time address of a link just created, and where the next goes).
+ */
+export function pickReport<T extends { readonly id: string }>(
+  rows: readonly T[],
+  selectedId: string | null,
+  listLoading: boolean,
+): { readonly report: T | null; readonly waiting: boolean; readonly pin: string | null } {
+  if (selectedId === null) {
+    const newest = rows[0] ?? null;
+    return { report: newest, waiting: false, pin: newest?.id ?? null };
+  }
+  const report = rows.find((r) => r.id === selectedId) ?? null;
+  return { report, waiting: report === null && listLoading, pin: null };
+}
+
+/**
+ * A preview that has come back. `askedAt` is the composer's edit count when it was requested and
+ * `editsNow` the count now: one asked for before the latest edit shows a selection that is no
+ * longer the draft, so it is dropped (the edit already withdrew the preview before it).
+ */
+export function arrivedPreview(
+  askedAt: number,
+  editsNow: number,
+  snapshot: unknown,
+): { readonly status: 'stale' } | { readonly status: 'unreadable' } | { readonly status: 'ready'; readonly report: ReportSnapshot } {
+  if (askedAt !== editsNow) return { status: 'stale' };
+  const report = parseReportSnapshot(snapshot);
+  return report ? { status: 'ready', report } : { status: 'unreadable' };
+}
+
 /** The options `preview_project_report` and `publish_project_report` take. */
 export function reportOptions(draft: ReportDraft, timeZone: string): Record<string, unknown> {
   return {
@@ -533,8 +663,21 @@ export function reportOptions(draft: ReportDraft, timeZone: string): Record<stri
   };
 }
 
+/**
+ * Plain text that Markdown shows as written, without changing the export's structure:
+ * - Leading spaces and tabs are dropped from every line (the words stay, the indentation goes),
+ *   so no line becomes indented code or a nested list item.
+ * - Inline markers are escaped wherever they are: code, emphasis, strikethrough and `~~~` fences,
+ *   links, HTML, tables.
+ * - A line-leading heading, quote, list or setext (`===`, `---`) marker is escaped; a list number
+ *   at its dot or parenthesis ("1\."): a backslash only escapes punctuation, so "\1." would show it.
+ */
 function mdText(value: string): string {
-  return value.replace(/([\\`*_[\]<>|])/g, '\\$1').replace(/^(#|>|-|\+|\d+\.)/gm, '\\$1');
+  return value
+    .replace(/^[ \t]+/gm, '')
+    .replace(/([\\`*_~[\]<>|])/g, '\\$1')
+    .replace(/^([#>+=-])/gm, '\\$1')
+    .replace(/^(\d+)([.)])/gm, '$1\\$2');
 }
 
 /** The report as Markdown, for the internal export. Note bodies are kept as written. */
@@ -610,23 +753,42 @@ export const LINK_EXPIRY_DAYS = [7, 30, 90] as const;
 export type LinkExpiryDays = (typeof LINK_EXPIRY_DAYS)[number];
 
 /**
- * When a new link expires. A minute is taken off so a browser clock slightly ahead of the
- * database's never asks for more than the 90 days it allows.
+ * When a new link expires: exactly the chosen days. The database tolerates a day of clock skew
+ * and keeps a link to 90 days, so a browser clock a little ahead can't make "90 days" fail.
  */
 export function linkExpiry(now: number, days: LinkExpiryDays): string {
-  return new Date(now + days * 86_400_000 - 60_000).toISOString();
+  return new Date(now + days * 86_400_000).toISOString();
 }
 
 const TOKEN = /^[0-9a-f]{64}$/;
+/** What a mail or chat client may stick to the end of a link: punctuation, quotes, brackets, spaces. */
+const TRAILING = /[\s\p{P}\p{S}\p{Cf}]+$/u;
 
 /** The page a share link opens: the token travels in the fragment, so it never reaches a server log. */
 export function shareUrl(base: string, token: string): string {
   return `${base.replace(/#.*$/, '')}#/r/${token}`;
 }
 
-/** The token of a share-link address (`#/r/<64 hex>`), or null for every other address. */
-export function parseShareToken(hash: string): string | null {
-  const match = /^#?\/r\/([0-9a-fA-F]{64})\/?$/.exec(hash);
-  const token = match?.[1]?.toLowerCase() ?? null;
-  return token !== null && TOKEN.test(token) ? token : null;
+/** A share-link address; `token` is null when it is malformed. */
+export interface ShareLink {
+  readonly token: string | null;
+}
+
+/**
+ * Every address under `#/r/` is a share link, so one cut short or mangled in a message opens the
+ * share page ("isn't available") rather than the workspace sign-in. Trailing punctuation a mail or
+ * chat client added (`…#/r/<token>).`) is ignored; what is left must be the 64 hex characters,
+ * otherwise `token` is null and nothing is asked of the database. Null for every other address.
+ */
+export function parseShareLink(hash: string): ShareLink | null {
+  const path = hash.startsWith('#') ? hash.slice(1) : hash;
+  if (!path.startsWith('/r/')) return null;
+  let rest = path.slice(3);
+  try {
+    rest = decodeURIComponent(rest); // the browser percent-encodes a trailing quote or space
+  } catch {
+    // Not valid percent-encoding: then it is not a token either.
+  }
+  const candidate = rest.replace(TRAILING, '').toLowerCase();
+  return { token: TOKEN.test(candidate) ? candidate : null };
 }

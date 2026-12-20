@@ -643,7 +643,7 @@ export const FUNCTIONS = {
     securityDefiner: true,
   },
   publish_project_report: {
-    args: { p_project_id: req('uuid'), p_options: req('jsonb'), p_expected: req('jsonb') },
+    args: { p_project_id: req('uuid'), p_options: req('jsonb'), p_expected: req('jsonb'), p_report_id: req('uuid') },
     returns: { kind: 'scalar', type: 'uuid' },
     securityDefiner: true,
   },

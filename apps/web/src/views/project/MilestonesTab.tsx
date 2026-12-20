@@ -31,17 +31,30 @@ import * as ops from '../../lib/projectOps';
 import { MILESTONE_STATUSES, MILESTONE_STATUS_LABEL, compareMilestones, milestoneProgress, moveMilestone } from '../../lib/projectModel';
 import type { Milestone, MilestoneStatus } from '../../lib/projectModel';
 import { formatWhen, todayKey } from '../../lib/format';
+import { setQueryData } from '../../lib/store';
+import type { QueryResult } from '../../lib/store';
 import { ConfirmDialog, DateInput, DueTag, LoadingRows, MemberSelect, ProblemBanner, useAction, useDraftId } from '../../components/common';
 import { notifyProblem, notifySuccess } from '../../components/notices';
-import { useRefresh, useTasks, useWorkspace } from '../../app/workspace';
+import { keys, useRefresh, useTasks, useWorkspace } from '../../app/workspace';
 import { useDeliverablePlan, useMilestonePlan } from '../../app/projectData';
 import type { MilestonePlan } from '../../app/projectData';
 import { ARCHIVED_HINT, MilestoneStatusBadge, ProgressBar, TaskPicker, useProjectAccess } from './common';
+import { afterLinkStep, latestRow, linkChanges, milestonePatch, tasksOfProject, withPlanRow } from './planEdit';
+import type { LinkState, MilestoneFields } from './planEdit';
 
 const TEXT_MAX = 4000;
 
+/**
+ * A milestone the server just returned (saved, added, or the newer copy behind a conflict) goes
+ * into the cached plan at once (`withPlanRow`): reopened before the refetch lands, its dialog
+ * starts from this version. Not loaded: its first load brings the row.
+ */
+function cacheMilestone(workspaceId: string, row: Milestone): void {
+  setQueryData<MilestonePlan>(keys.milestonePlan(workspaceId, row.project_id), (plan) => withPlanRow(plan, 'milestones', row));
+}
+
 export function MilestonesTab({ project }: { project: Project }) {
-  const { client, memberName } = useWorkspace();
+  const { client, workspace, memberName } = useWorkspace();
   const refresh = useRefresh();
   const plan = useMilestonePlan(project.id);
   const deliverables = useDeliverablePlan(project.id);
@@ -62,6 +75,7 @@ export function MilestonesTab({ project }: { project: Project }) {
 
   async function save(milestone: Milestone, patch: ops.MilestonePatch, success?: string): Promise<boolean> {
     const result = await action.run(() => ops.updateMilestone(client, milestone.id, milestone.version, patch), undefined, 'Couldn’t save the milestone:');
+    if (result) cacheMilestone(workspace.id, result.status === 'saved' ? result.row : result.current);
     refresh('project_milestones');
     if (!result) return false;
     if (result.status === 'conflict') {
@@ -200,11 +214,12 @@ export function MilestonesTab({ project }: { project: Project }) {
 
       {editing ? (
         <MilestoneDialog
+          key={editing === 'new' ? 'new' : editing.id}
           project={project}
           milestone={editing === 'new' ? undefined : editing}
           plan={plan.data}
-          tasks={taskRows}
-          readOnly={!access.canPlan}
+          tasks={tasks}
+          canPlan={access.canPlan}
           onClose={() => setEditing(null)}
         />
       ) : null}
@@ -224,37 +239,55 @@ export function MilestonesTab({ project }: { project: Project }) {
   );
 }
 
-function MilestoneDialog({
+/** Exported for the server-render tests; opened only from the tab. */
+export function MilestoneDialog({
   project,
   milestone,
   plan,
   tasks,
-  readOnly,
+  canPlan,
   onClose,
 }: {
   project: Project;
+  /** Absent: a new milestone. */
   milestone?: Milestone;
   plan: MilestonePlan | undefined;
-  tasks: readonly Task[];
-  readOnly: boolean;
+  tasks: QueryResult<Task[]>;
+  /** A project editor on an active project. */
+  canPlan: boolean;
   onClose: () => void;
 }) {
   const { client, workspace, user, members } = useWorkspace();
   const refresh = useRefresh();
   const action = useAction();
   const draftId = useDraftId();
-  const linked = (plan?.taskLinks ?? []).filter((l) => milestone && l.milestone_id === milestone.id).map((l) => l.task_id);
+  // The row the fields were filled from or last saved: a teammate's save meanwhile is reported,
+  // not overwritten. Once a new milestone is added the dialog edits that row, so a retry after a
+  // failed task link updates it instead of adding it again.
+  const [base, setBase] = useState<Milestone | undefined>(milestone);
+  const [conflict, setConflict] = useState<Milestone | null>(null);
+  // The row as it is now (in the plan, or with a conflict): archived meanwhile, it turns read-only.
+  const live = latestRow(base ? plan?.milestones.find((m) => m.id === base.id) : undefined, conflict, base);
+  const archivedRow = live?.archived_at != null;
+  // An archived milestone is read-only until restored (the database refuses any other change, 22023).
+  const readOnly = !canPlan || archivedRow;
   const [title, setTitle] = useState(milestone?.title ?? '');
   const [description, setDescription] = useState(milestone?.description ?? '');
   const [internalNotes, setInternalNotes] = useState(milestone?.internal_notes ?? '');
   const [status, setStatus] = useState<MilestoneStatus>(milestone?.status ?? 'planned');
   const [targetDate, setTargetDate] = useState<string | null>(milestone?.target_date ?? null);
   const [ownerId, setOwnerId] = useState<string | null>(milestone ? milestone.owner_id : null);
-  const [taskIds, setTaskIds] = useState<string[]>(linked);
+  const linkedIn = (id: string) => (plan?.taskLinks ?? []).filter((l) => l.milestone_id === id).map((l) => l.task_id);
+  // What was linked when the dialog opened (or last saved), and what a failed save may have
+  // changed: a save applies only the user's ticks.
+  const [linkState, setLinkState] = useState<LinkState>(() => ({ initial: milestone ? linkedIn(milestone.id) : [], uncertain: [] }));
+  const [taskIds, setTaskIds] = useState<readonly string[]>(linkState.initial);
   const [touched, setTouched] = useState(false);
-  // The version the fields were filled from: a teammate's save meanwhile is reported, not overwritten.
-  const [base, setBase] = useState<Milestone | undefined>(milestone);
-  const [conflict, setConflict] = useState<Milestone | null>(null);
+  // Read-only: the stored values (the list's, or a conflict's), not edits that can no longer be saved.
+  const stored = readOnly ? live : undefined;
+  const shown = stored
+    ? { ...stored, taskIds: plan ? linkedIn(stored.id) : taskIds }
+    : { title, description, internal_notes: internalNotes, status, target_date: targetDate, owner_id: ownerId, taskIds };
 
   const titleError = touched ? validateName(title, 'The title', 200) : null;
   const descriptionError = description.length > TEXT_MAX ? 'The description can be at most 4,000 characters.' : null;
@@ -271,48 +304,93 @@ function MilestoneDialog({
     setConflict(null);
   }
 
+  /** Add the milestone, or send the fields changed since `base`: the saved row, or null when it stopped there. */
+  async function saveFields(fields: MilestoneFields): Promise<{ row: Milestone; wrote: 'added' | 'saved' | null } | null> {
+    let from = base;
+    let wrote: 'added' | 'saved' | null = null;
+    if (!from) {
+      const position = (plan?.milestones ?? []).reduce((max, m) => Math.max(max, m.position), -1) + 1;
+      const created = await action.run(
+        () => ops.createMilestone(client, { workspace_id: workspace.id, project_id: project.id, position, ...fields }, user.id, draftId.id()),
+        undefined,
+        'Couldn’t add the milestone:',
+      );
+      if (!created) return null;
+      draftId.done();
+      cacheMilestone(workspace.id, created);
+      // From here on the dialog edits this row (a retry updates it instead of adding it again);
+      // the form keeps the user's values for the update below.
+      setBase(created);
+      from = created;
+      wrote = 'added';
+    }
+    // After an add: a retry whose first attempt was stored gets that row back (insertOnce), so
+    // edits made since go in as an update instead of being dropped.
+    const patch = milestonePatch(from, fields);
+    if (Object.keys(patch).length === 0) {
+      if (wrote) adopt(from);
+      return { row: from, wrote };
+    }
+    const row = from;
+    // Over a conflict: their version, with only the fields this user changed.
+    const result = await action.run(
+      () => ops.updateMilestone(client, row.id, (conflict ?? row).version, patch),
+      undefined,
+      wrote === 'added' ? 'The milestone was added, but your latest changes couldn’t be saved:' : 'Couldn’t save the milestone:',
+    );
+    if (!result) return null;
+    cacheMilestone(workspace.id, result.status === 'saved' ? result.row : result.current);
+    if (result.status === 'conflict') {
+      setConflict(result.current);
+      notifyProblem({ kind: 'conflict', message: 'Someone else saved this milestone meanwhile. Review their version below.' });
+      return null;
+    }
+    // Moved forward before linking, so a retry after a failed link is not a conflict with this save.
+    adopt(result.row);
+    return { row: result.row, wrote: wrote ?? 'saved' };
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (readOnly) return;
     setTouched(true);
     if (validateName(title, 'The title', 200) || descriptionError || notesError) return;
-    const fields = { title: title.trim(), description, internal_notes: internalNotes, status, target_date: targetDate, owner_id: ownerId };
-    if (!milestone) {
-      const position = (plan?.milestones ?? []).reduce((max, m) => Math.max(max, m.position), -1) + 1;
-      const created = await action.run(
-        async () => {
-          const row = await ops.createMilestone(client, { workspace_id: workspace.id, project_id: project.id, position, ...fields }, user.id, draftId.id());
-          await ops.setLinkedTasks(client, workspace.id, { kind: 'milestone', id: row.id }, [], taskIds);
-          return row;
-        },
-        'Milestone added.',
-        'Couldn’t add the milestone:',
-      );
+    const saved = await saveFields({ title: title.trim(), description, internal_notes: internalNotes, status, target_date: targetDate, owner_id: ownerId });
+    if (!saved) {
       refresh('project_milestones');
-      if (!created) return;
-      draftId.done();
-      onClose();
       return;
     }
-    const against = conflict ?? base ?? milestone;
-    const patch = Object.fromEntries(Object.entries(fields).filter(([key, value]) => against[key as keyof typeof fields] !== value)) as ops.MilestonePatch;
-    const result = await action.run(
-      async () => {
-        const saved = Object.keys(patch).length > 0 ? await ops.updateMilestone(client, milestone.id, against.version, patch) : null;
-        if (saved?.status === 'conflict') return saved;
-        await ops.setLinkedTasks(client, workspace.id, { kind: 'milestone', id: milestone.id }, linked, taskIds);
-        return saved ?? { status: 'saved' as const, row: against };
-      },
+    const links = linkChanges(linkState.initial, taskIds, tasksOfProject(tasks.data, project.id), linkState.uncertain);
+    const linked = await action.run(
+      () => ops.setLinkedTasks(client, workspace.id, { kind: 'milestone', id: saved.row.id }, links.current, links.wanted).then(() => true),
       undefined,
-      'Couldn’t save the milestone:',
+      saved.wrote === 'added'
+        ? 'The milestone was added, but its tasks couldn’t be linked:'
+        : saved.wrote === 'saved'
+          ? 'Saved, but the linked tasks couldn’t be updated:'
+          : 'Couldn’t update the linked tasks:',
     );
+    // A failed step may have applied part of it: the next save sends those tasks again.
+    setLinkState((state) => afterLinkStep(state, links, Boolean(linked)));
+    refresh('project_milestones');
+    if (!linked) return;
+    setTaskIds(links.wanted);
+    // A new milestone, also when a retry finished linking its tasks.
+    if (milestone === undefined) notifySuccess('Milestone added.');
+    onClose();
+  }
+
+  async function restore() {
+    if (!live) return;
+    const result = await action.run(() => ops.updateMilestone(client, live.id, live.version, { archived_at: null }), undefined, 'Couldn’t restore:');
+    if (result) cacheMilestone(workspace.id, result.status === 'saved' ? result.row : result.current);
     refresh('project_milestones');
     if (!result) return;
     if (result.status === 'conflict') {
-      setConflict(result.current);
-      notifyProblem({ kind: 'conflict', message: 'Someone else saved this milestone meanwhile. Review their version below.' });
+      notifyProblem({ kind: 'conflict', message: 'Someone changed this milestone meanwhile. Try again.' });
       return;
     }
+    notifySuccess('Milestone restored.');
     onClose();
   }
 
@@ -320,9 +398,16 @@ function MilestoneDialog({
     <Dialog
       open
       onClose={onClose}
-      title={readOnly ? (milestone?.title ?? 'Milestone') : milestone ? 'Edit milestone' : 'New milestone'}
+      title={readOnly ? (live?.title ?? 'Milestone') : live ? 'Edit milestone' : 'New milestone'}
       size="md"
       dismissible={!action.pending}
+      footerStart={
+        archivedRow && canPlan ? (
+          <Button onClick={() => void restore()} disabled={action.pending}>
+            Restore
+          </Button>
+        ) : undefined
+      }
       footer={
         readOnly ? (
           <Button onClick={onClose}>Close</Button>
@@ -332,14 +417,19 @@ function MilestoneDialog({
               Cancel
             </Button>
             <Button variant="primary" pending={action.pending} onClick={(e) => void submit(e)}>
-              {milestone ? (conflict ? 'Save over their changes' : 'Save') : 'Add milestone'}
+              {live ? (conflict ? 'Save over their changes' : 'Save') : 'Add milestone'}
             </Button>
           </>
         )
       }
     >
       <form className="web-form" onSubmit={(e) => void submit(e)} noValidate>
-        {conflict ? (
+        {archivedRow ? (
+          <Banner tone="neutral" title="Archived">
+            {canPlan ? 'Read-only while archived. Restore it to make changes.' : 'Archived milestones are read-only.'}
+          </Banner>
+        ) : null}
+        {conflict && !readOnly ? (
           <Banner
             tone="warning"
             title="Changed by someone else"
@@ -349,27 +439,27 @@ function MilestoneDialog({
               </Button>
             }
           >
-            {`Current values: “${conflict.title}”, ${MILESTONE_STATUS_LABEL[conflict.status]}. Saving now keeps your values instead.`}
+            {`Current values: “${conflict.title}”, ${MILESTONE_STATUS_LABEL[conflict.status]}. Saving now keeps their version, with the fields you changed.`}
           </Banner>
         ) : null}
         <Field label="Title" htmlFor="milestone-title" error={titleError}>
-          <TextInput id="milestone-title" value={title} autoFocus={!readOnly} readOnly={readOnly} invalid={Boolean(titleError)} onChange={(e) => setTitle(e.currentTarget.value)} />
+          <TextInput id="milestone-title" value={shown.title} autoFocus={!readOnly} readOnly={readOnly} invalid={Boolean(titleError)} onChange={(e) => setTitle(e.currentTarget.value)} />
         </Field>
         <div className="web-form__grid">
           <Field label="Status" htmlFor="milestone-status" hint="Nothing completes on its own when the date passes.">
             <Select
               id="milestone-status"
-              value={status}
+              value={shown.status}
               disabled={readOnly}
               options={MILESTONE_STATUSES.map((s) => ({ value: s, label: MILESTONE_STATUS_LABEL[s] }))}
               onChange={setStatus}
             />
           </Field>
           <Field label="Target date" htmlFor="milestone-target">
-            <DateInput id="milestone-target" value={targetDate} onChange={setTargetDate} disabled={readOnly} />
+            <DateInput id="milestone-target" value={shown.target_date} onChange={setTargetDate} disabled={readOnly} />
           </Field>
           <Field label="Responsible" htmlFor="milestone-owner">
-            <MemberSelect id="milestone-owner" members={members} value={ownerId} onChange={setOwnerId} noneLabel="No one" disabled={readOnly} />
+            <MemberSelect id="milestone-owner" members={members} value={shown.owner_id} onChange={setOwnerId} noneLabel="No one" disabled={readOnly} />
           </Field>
         </div>
         <Field label="Description" htmlFor="milestone-description" error={descriptionError} hint="Can be shown in a client report when you include descriptions.">
@@ -378,7 +468,7 @@ function MilestoneDialog({
             className="sp-input web-textarea"
             rows={3}
             readOnly={readOnly}
-            value={description}
+            value={shown.description}
             onChange={(e) => setDescription(e.currentTarget.value)}
           />
         </Field>
@@ -388,13 +478,21 @@ function MilestoneDialog({
             className="sp-input web-textarea"
             rows={3}
             readOnly={readOnly}
-            value={internalNotes}
+            value={shown.internal_notes}
             onChange={(e) => setInternalNotes(e.currentTarget.value)}
           />
         </Field>
         <fieldset className="web-fieldset">
           <legend className="web-section__title">Linked tasks</legend>
-          <TaskPicker tasks={tasks} projectId={project.id} value={taskIds} onChange={setTaskIds} disabled={readOnly} />
+          <TaskPicker
+            tasks={tasks.data}
+            problem={tasks.problem}
+            onRetry={() => void tasks.reload()}
+            projectId={project.id}
+            value={shown.taskIds}
+            onChange={setTaskIds}
+            disabled={readOnly}
+          />
         </fieldset>
         <button type="submit" hidden />
       </form>

@@ -41,13 +41,26 @@ import type { Deliverable, DeliverableItem, DeliverableStatus, Milestone } from 
 import { formatDay, formatWhen, todayKey } from '../../lib/format';
 import { ConfirmDialog, DateInput, DueTag, LoadingRows, MemberSelect, ProblemBanner, useAction, useDraftId } from '../../components/common';
 import { notifyProblem, notifySuccess } from '../../components/notices';
-import { useRefresh, useTasks, useWorkspace } from '../../app/workspace';
+import { setQueryData } from '../../lib/store';
+import type { QueryResult } from '../../lib/store';
+import { keys, useRefresh, useTasks, useWorkspace } from '../../app/workspace';
 import { useDeliverablePlan, useMilestonePlan, useSubjectActivity } from '../../app/projectData';
 import type { DeliverablePlan } from '../../app/projectData';
 import { ARCHIVED_HINT, DeliverableStatusBadge, ExternalLink, ProgressBar, TaskPicker, useProjectAccess } from './common';
+import { afterLinkStep, deliverablePatch, latestRow, linkChanges, reassignsWithoutRight, tasksOfProject, withPlanRow } from './planEdit';
+import type { DeliverableFields, LinkState } from './planEdit';
 
 type StatusFilter = DeliverableStatus | 'all' | 'open';
 const NO_MILESTONE = '';
+
+/**
+ * A deliverable the server just returned (saved, added, or the newer copy behind a conflict) goes
+ * into the cached plan at once (`withPlanRow`): reopened before the refetch lands, its dialog
+ * starts from this version. Not loaded: its first load brings the row.
+ */
+function cacheDeliverable(workspaceId: string, row: Deliverable): void {
+  setQueryData<DeliverablePlan>(keys.deliverablePlan(workspaceId, row.project_id), (plan) => withPlanRow(plan, 'deliverables', row));
+}
 
 export function DeliverablesTab({ project }: { project: Project }) {
   const { memberName, user } = useWorkspace();
@@ -174,7 +187,7 @@ export function DeliverablesTab({ project }: { project: Project }) {
           project={project}
           plan={plan.data}
           milestones={milestones.data?.milestones ?? []}
-          tasks={tasks.data ?? []}
+          tasks={tasks}
           editor={access.canPlan}
           archivedProject={access.archived}
           onClose={() => setOpen(null)}
@@ -186,7 +199,7 @@ export function DeliverablesTab({ project }: { project: Project }) {
           deliverable={selected}
           plan={plan.data}
           milestones={milestones.data?.milestones ?? []}
-          tasks={tasks.data ?? []}
+          tasks={tasks}
           editor={access.editor}
           archivedProject={access.archived}
           onClose={() => setOpen(null)}
@@ -196,7 +209,8 @@ export function DeliverablesTab({ project }: { project: Project }) {
   );
 }
 
-function DeliverableDialog({
+/** Exported for the server-render tests; opened only from the tab. */
+export function DeliverableDialog({
   project,
   deliverable,
   plan,
@@ -211,7 +225,7 @@ function DeliverableDialog({
   deliverable?: Deliverable;
   plan: DeliverablePlan | undefined;
   milestones: readonly Milestone[];
-  tasks: readonly Task[];
+  tasks: QueryResult<Task[]>;
   /** A project editor (owner, admin or the lead). */
   editor: boolean;
   archivedProject: boolean;
@@ -223,11 +237,19 @@ function DeliverableDialog({
   const draftId = useDraftId();
   const [archiving, setArchiving] = useState(false);
 
-  const archivedRow = deliverable?.archived_at != null;
-  const canWork = !archivedProject && !archivedRow && (deliverable ? canWorkOnDeliverable(deliverable, editor, user.id) : editor);
+  // The row the fields were filled from or last saved: a teammate's save meanwhile is reported,
+  // not overwritten. Once a new deliverable is added the dialog edits that row, so a retry after a
+  // failed task link updates it instead of adding it again.
+  const [base, setBase] = useState<Deliverable | undefined>(deliverable);
+  const [conflict, setConflict] = useState<Deliverable | null>(null);
+  // The row as it is now (teammates' changes arrive in the list, or with a conflict): it decides what may change.
+  const live = latestRow(base ? plan?.deliverables.find((d) => d.id === base.id) : undefined, conflict, base);
+  const archivedRow = live?.archived_at != null;
+  // An archived deliverable is read-only until restored (the database refuses any other change, 22023).
+  const canWork = !archivedProject && !archivedRow && (live ? canWorkOnDeliverable(live, editor, user.id) : editor);
   // Only the project's editors reassign, move or archive (project_deliverables_guard_fields).
   const canManage = editor && !archivedProject;
-  const linked = (plan?.taskLinks ?? []).filter((l) => deliverable && l.deliverable_id === deliverable.id).map((l) => l.task_id);
+  const readOnly = !canWork;
 
   const [title, setTitle] = useState(deliverable?.title ?? '');
   const [description, setDescription] = useState(deliverable?.description ?? '');
@@ -236,10 +258,17 @@ function DeliverableDialog({
   const [ownerId, setOwnerId] = useState<string | null>(deliverable ? deliverable.owner_id : null);
   const [dueDate, setDueDate] = useState<string | null>(deliverable?.due_date ?? null);
   const [link, setLink] = useState(deliverable?.delivery_url ?? '');
-  const [taskIds, setTaskIds] = useState<string[]>(linked);
+  const linkedIn = (id: string) => (plan?.taskLinks ?? []).filter((l) => l.deliverable_id === id).map((l) => l.task_id);
+  // What was linked when the dialog opened (or last saved), and what a failed save may have
+  // changed: a save applies only the user's ticks.
+  const [linkState, setLinkState] = useState<LinkState>(() => ({ initial: deliverable ? linkedIn(deliverable.id) : [], uncertain: [] }));
+  const [taskIds, setTaskIds] = useState<readonly string[]>(linkState.initial);
   const [touched, setTouched] = useState(false);
-  const [base, setBase] = useState<Deliverable | undefined>(deliverable);
-  const [conflict, setConflict] = useState<Deliverable | null>(null);
+  // Read-only: the stored values (the list's, or a conflict's), not edits that can no longer be saved.
+  const stored = readOnly ? live : undefined;
+  const shown = stored
+    ? { ...stored, taskIds: plan ? linkedIn(stored.id) : taskIds }
+    : { title, description, status, due_date: dueDate, milestone_id: milestoneId, owner_id: ownerId, taskIds };
 
   const titleError = touched ? validateName(title, 'The title', 200) : null;
   const descriptionError = description.length > 4000 ? 'The description can be at most 4,000 characters.' : null;
@@ -247,7 +276,7 @@ function DeliverableDialog({
   const linkError = touched && linkCheck && !linkCheck.ok ? linkCheck.message : null;
   // Active milestones, plus the current one if it was archived meanwhile.
   const milestoneOptions = [...milestones]
-    .filter((m) => m.archived_at === null || m.id === milestoneId)
+    .filter((m) => m.archived_at === null || m.id === shown.milestone_id)
     .sort(compareMilestones)
     .map((m) => ({ value: m.id, label: m.archived_at ? `${m.title} (archived)` : m.title }));
 
@@ -263,12 +292,57 @@ function DeliverableDialog({
     setConflict(null);
   }
 
+  /** Add the deliverable, or send the fields changed since `base`: the saved row, or null when it stopped there. */
+  async function saveFields(fields: DeliverableFields): Promise<{ row: Deliverable; wrote: 'added' | 'saved' | null } | null> {
+    let from = base;
+    let wrote: 'added' | 'saved' | null = null;
+    if (!from) {
+      const created = await action.run(
+        () => ops.createDeliverable(client, { workspace_id: workspace.id, project_id: project.id, ...fields }, user.id, draftId.id()),
+        undefined,
+        'Couldn’t add the deliverable:',
+      );
+      if (!created) return null;
+      draftId.done();
+      cacheDeliverable(workspace.id, created);
+      // From here on the dialog edits this row (a retry updates it instead of adding it again);
+      // the form keeps the user's values for the update below.
+      setBase(created);
+      from = created;
+      wrote = 'added';
+    }
+    // After an add: a retry whose first attempt was stored gets that row back (insertOnce), so
+    // edits made since go in as an update instead of being dropped.
+    const patch = deliverablePatch(from, fields, canManage);
+    if (Object.keys(patch).length === 0) {
+      if (wrote) adopt(from);
+      return { row: from, wrote };
+    }
+    const row = from;
+    // Over a conflict: their version, with only the fields this user changed.
+    const result = await action.run(
+      () => ops.updateDeliverable(client, row.id, (conflict ?? row).version, patch),
+      undefined,
+      wrote === 'added' ? 'The deliverable was added, but your latest changes couldn’t be saved:' : 'Couldn’t save the deliverable:',
+    );
+    if (!result) return null;
+    cacheDeliverable(workspace.id, result.status === 'saved' ? result.row : result.current);
+    if (result.status === 'conflict') {
+      setConflict(result.current);
+      notifyProblem({ kind: 'conflict', message: 'Someone else saved this deliverable meanwhile. Review their version below.' });
+      return null;
+    }
+    // Moved forward before linking, so a retry after a failed link is not a conflict with this save.
+    adopt(result.row);
+    return { row: result.row, wrote: wrote ?? 'saved' };
+  }
+
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!canWork) return;
     setTouched(true);
     if (validateName(title, 'The title', 200) || descriptionError || (linkCheck && !linkCheck.ok)) return;
-    const fields: Required<Pick<ops.DeliverablePatch, 'title' | 'description' | 'status' | 'due_date' | 'delivery_url' | 'milestone_id' | 'owner_id'>> = {
+    const fields: DeliverableFields = {
       title: title.trim(),
       description,
       status,
@@ -277,51 +351,50 @@ function DeliverableDialog({
       milestone_id: milestoneId,
       owner_id: ownerId,
     };
-    if (!deliverable) {
-      const created = await action.run(
-        async () => {
-          const row = await ops.createDeliverable(client, { workspace_id: workspace.id, project_id: project.id, ...fields }, user.id, draftId.id());
-          await ops.setLinkedTasks(client, workspace.id, { kind: 'deliverable', id: row.id }, [], taskIds);
-          return row;
-        },
-        'Deliverable added.',
-        'Couldn’t add the deliverable:',
-      );
+    if (base && reassignsWithoutRight(base, fields, canManage)) {
+      // Saved without them, the move would be dropped while the save reports success. Put back as
+      // the dialog found them, a second Save keeps the user's other changes.
+      setMilestoneId(base.milestone_id);
+      setOwnerId(base.owner_id);
+      notifyProblem({
+        kind: 'permission',
+        message: 'You can no longer reassign or move this deliverable, so its milestone and responsible member were put back. Save again to keep your other changes.',
+      });
+      return;
+    }
+    const saved = await saveFields(fields);
+    if (!saved) {
       refresh('project_deliverables');
-      if (!created) return;
-      draftId.done();
-      onClose();
       return;
     }
-    const against = conflict ?? base ?? deliverable;
-    const patch = Object.fromEntries(Object.entries(fields).filter(([key, value]) => against[key as keyof typeof fields] !== value)) as ops.DeliverablePatch;
-    const result = await action.run(
-      async () => {
-        const saved = Object.keys(patch).length > 0 ? await ops.updateDeliverable(client, deliverable.id, against.version, patch) : null;
-        if (saved?.status === 'conflict') return saved;
-        await ops.setLinkedTasks(client, workspace.id, { kind: 'deliverable', id: deliverable.id }, linked, taskIds);
-        return saved ?? { status: 'saved' as const, row: against };
-      },
+    const links = linkChanges(linkState.initial, taskIds, tasksOfProject(tasks.data, project.id), linkState.uncertain);
+    const linked = await action.run(
+      () => ops.setLinkedTasks(client, workspace.id, { kind: 'deliverable', id: saved.row.id }, links.current, links.wanted).then(() => true),
       undefined,
-      'Couldn’t save the deliverable:',
+      saved.wrote === 'added'
+        ? 'The deliverable was added, but its tasks couldn’t be linked:'
+        : saved.wrote === 'saved'
+          ? 'Saved, but the linked tasks couldn’t be updated:'
+          : 'Couldn’t update the linked tasks:',
     );
+    // A failed step may have applied part of it: the next save sends those tasks again.
+    setLinkState((state) => afterLinkStep(state, links, Boolean(linked)));
     refresh('project_deliverables');
-    if (!result) return;
-    if (result.status === 'conflict') {
-      setConflict(result.current);
-      notifyProblem({ kind: 'conflict', message: 'Someone else saved this deliverable meanwhile. Review their version below.' });
-      return;
-    }
+    if (!linked) return;
+    setTaskIds(links.wanted);
+    // Added after a failed link and a retry: still the first save of this deliverable for the user.
+    if (deliverable === undefined) notifySuccess('Deliverable added.');
     onClose();
   }
 
   async function setArchived(next: boolean): Promise<boolean> {
-    if (!deliverable) return false;
+    if (!live) return false;
     const result = await action.run(
-      () => ops.updateDeliverable(client, deliverable.id, deliverable.version, { archived_at: next ? new Date().toISOString() : null }),
+      () => ops.updateDeliverable(client, live.id, live.version, { archived_at: next ? new Date().toISOString() : null }),
       undefined,
       next ? 'Couldn’t archive:' : 'Couldn’t restore:',
     );
+    if (result) cacheDeliverable(workspace.id, result.status === 'saved' ? result.row : result.current);
     refresh('project_deliverables');
     if (!result) return false;
     if (result.status === 'conflict') {
@@ -333,8 +406,7 @@ function DeliverableDialog({
     return true;
   }
 
-  const readOnly = !canWork;
-  const dialogTitle = !deliverable ? 'New deliverable' : readOnly ? deliverable.title : 'Edit deliverable';
+  const dialogTitle = !live ? 'New deliverable' : readOnly ? live.title : 'Edit deliverable';
 
   return (
     <>
@@ -345,7 +417,7 @@ function DeliverableDialog({
       size="lg"
       dismissible={!action.pending}
       footerStart={
-        deliverable && canManage ? (
+        live && canManage ? (
           archivedRow ? (
             <Button onClick={() => void setArchived(false)} disabled={action.pending}>
               Restore
@@ -366,7 +438,7 @@ function DeliverableDialog({
               Cancel
             </Button>
             <Button variant="primary" pending={action.pending} onClick={(e) => void submit(e)}>
-              {deliverable ? (conflict ? 'Save over their changes' : 'Save') : 'Add deliverable'}
+              {live ? (conflict ? 'Save over their changes' : 'Save') : 'Add deliverable'}
             </Button>
           </>
         )
@@ -376,14 +448,14 @@ function DeliverableDialog({
         <form className="web-form" onSubmit={(e) => void submit(e)} noValidate>
           {archivedRow ? (
             <Banner tone="neutral" title="Archived">
-              {canManage ? 'Restore it to make changes.' : 'Archived deliverables are read-only.'}
+              {canManage ? 'Read-only while archived. Restore it to make changes.' : 'Archived deliverables are read-only.'}
             </Banner>
           ) : archivedProject ? (
             <Banner tone="neutral">{ARCHIVED_HINT}</Banner>
-          ) : deliverable && !canWork ? (
+          ) : live && !canWork ? (
             <Banner tone="neutral">Only the responsible member, the project lead or an owner or admin can change this deliverable.</Banner>
           ) : null}
-          {conflict ? (
+          {conflict && !readOnly ? (
             <Banner
               tone="warning"
               title="Changed by someone else"
@@ -393,13 +465,13 @@ function DeliverableDialog({
                 </Button>
               }
             >
-              {`Current values: “${conflict.title}”, ${DELIVERABLE_STATUS_LABEL[conflict.status]}. Saving now keeps your values instead.`}
+              {`Current values: “${conflict.title}”, ${DELIVERABLE_STATUS_LABEL[conflict.status]}. Saving now keeps their version, with the fields you changed.`}
             </Banner>
           ) : null}
           <Field label="Title" htmlFor="deliverable-title" error={titleError}>
             <TextInput
               id="deliverable-title"
-              value={title}
+              value={shown.title}
               autoFocus={!readOnly}
               readOnly={readOnly}
               invalid={Boolean(titleError)}
@@ -410,22 +482,22 @@ function DeliverableDialog({
             <Field label="Status" htmlFor="deliverable-status">
               <Select
                 id="deliverable-status"
-                value={status}
+                value={shown.status}
                 disabled={readOnly}
                 options={DELIVERABLE_STATUSES.map((s) => ({ value: s, label: DELIVERABLE_STATUS_LABEL[s] }))}
                 onChange={setStatus}
               />
             </Field>
             <Field label="Due date" htmlFor="deliverable-due">
-              <DateInput id="deliverable-due" value={dueDate} onChange={setDueDate} disabled={readOnly} />
+              <DateInput id="deliverable-due" value={shown.due_date} onChange={setDueDate} disabled={readOnly} />
             </Field>
             <Field label="Responsible" htmlFor="deliverable-owner" hint={!canManage && !readOnly ? 'The project lead or an owner or admin reassigns it.' : undefined}>
-              <MemberSelect id="deliverable-owner" members={members} value={ownerId} onChange={setOwnerId} noneLabel="No one" disabled={readOnly || !canManage} />
+              <MemberSelect id="deliverable-owner" members={members} value={shown.owner_id} onChange={setOwnerId} noneLabel="No one" disabled={readOnly || !canManage} />
             </Field>
             <Field label="Milestone" htmlFor="deliverable-milestone">
               <Select
                 id="deliverable-milestone"
-                value={milestoneId ?? NO_MILESTONE}
+                value={shown.milestone_id ?? NO_MILESTONE}
                 disabled={readOnly || !canManage}
                 options={[{ value: NO_MILESTONE, label: 'No milestone' }, ...milestoneOptions]}
                 onChange={(next) => setMilestoneId(next === NO_MILESTONE ? null : next)}
@@ -439,8 +511,8 @@ function DeliverableDialog({
             hint={readOnly ? undefined : 'Optional: where the client finds it (a web address). Nothing is uploaded or fetched.'}
           >
             {readOnly ? (
-              deliverable?.delivery_url ? (
-                <ExternalLink url={deliverable.delivery_url} />
+              live?.delivery_url ? (
+                <ExternalLink url={live.delivery_url} />
               ) : (
                 <span className="web-muted">None</span>
               )
@@ -462,20 +534,28 @@ function DeliverableDialog({
               className="sp-input web-textarea"
               rows={3}
               readOnly={readOnly}
-              value={description}
+              value={shown.description}
               onChange={(e) => setDescription(e.currentTarget.value)}
             />
           </Field>
           <fieldset className="web-fieldset">
             <legend className="web-section__title">Linked tasks</legend>
-            <TaskPicker tasks={tasks} projectId={project.id} value={taskIds} onChange={setTaskIds} disabled={readOnly} />
+            <TaskPicker
+              tasks={tasks.data}
+              problem={tasks.problem}
+              onRetry={() => void tasks.reload()}
+              projectId={project.id}
+              value={shown.taskIds}
+              onChange={setTaskIds}
+              disabled={readOnly}
+            />
           </fieldset>
           <button type="submit" hidden />
         </form>
-        {deliverable ? (
+        {live ? (
           <div className="web-deliverable__side">
-            <Checklist deliverable={deliverable} items={(plan?.items ?? []).filter((i) => i.deliverable_id === deliverable.id)} editable={canWork} />
-            <History projectId={project.id} deliverable={deliverable} />
+            <Checklist deliverable={live} items={(plan?.items ?? []).filter((i) => i.deliverable_id === live.id)} editable={canWork} />
+            <History projectId={project.id} deliverable={live} />
           </div>
         ) : null}
       </div>
@@ -483,7 +563,7 @@ function DeliverableDialog({
     {/* A sibling, not a child: the confirmation opens above the deliverable's dialog. */}
     <ConfirmDialog
       open={archiving}
-      title={deliverable ? `Archive “${deliverable.title}”?` : 'Archive deliverable?'}
+      title={live ? `Archive “${live.title}”?` : 'Archive deliverable?'}
       confirmLabel="Archive"
       onClose={() => setArchiving(false)}
       onConfirm={() => setArchived(true)}

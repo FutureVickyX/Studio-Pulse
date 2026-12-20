@@ -332,6 +332,7 @@ const TRIGGER_FUNCTIONS = [
   'set_updated_at',
   'task_comments_mark_edited',
   'tasks_check_assignee',
+  'tasks_guard_archived_links',
   'tasks_guard_delete',
   'tasks_move_time',
   'tasks_track_completion',

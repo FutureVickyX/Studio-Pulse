@@ -1377,9 +1377,13 @@ export type Database = {
         Returns: Json;
       };
       publish_project_report: {
-        /** `p_expected` is the previewed snapshot; a different rebuild is refused (40001). */
-        Args: { p_project_id: string; p_options: Json; p_expected: Json };
-        /** The new report's id. */
+        /**
+         * `p_expected` is the previewed snapshot; a different rebuild is refused (40001).
+         * `p_report_id` is chosen by the client once per approved preview: repeating the call
+         * after a lost response returns the same report instead of publishing it twice.
+         */
+        Args: { p_project_id: string; p_options: Json; p_expected: Json; p_report_id: string };
+        /** The report's id (`p_report_id`). */
         Returns: string;
       };
       create_project_report_link: {

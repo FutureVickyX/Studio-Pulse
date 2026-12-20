@@ -10,7 +10,9 @@
  * - Any member adds a resource link; its creator or a project editor changes or removes it.
  * - Nobody writes the activity feed, reports or links directly; anon reads a report only through
  *   a live share token.
- * - An archived project is read-only for all of the above.
+ * - An archived project is read-only for all of the above, and a linked task cannot leave it. An
+ *   archived milestone or deliverable is read-only, with its task links and checklist, until an
+ *   editor restores it.
  */
 
 import { createHash } from 'node:crypto';
@@ -141,11 +143,13 @@ function preview(who: Who, project: string, options: unknown) {
   ]);
 }
 
-function publish(who: Who, project: string, options: unknown, expected: unknown) {
-  return db().query<{ id: string }>(who, `select public.publish_project_report($1, $2::jsonb, $3::jsonb) as id`, [
+/** A fresh report id per call unless the test repeats one (the client's idempotency key). */
+function publish(who: Who, project: string, options: unknown, expected: unknown, reportId: string | null = crypto.randomUUID()) {
+  return db().query<{ id: string }>(who, `select public.publish_project_report($1, $2::jsonb, $3::jsonb, $4) as id`, [
     project,
     JSON.stringify(options),
     expected === null ? null : JSON.stringify(expected),
+    reportId,
   ]);
 }
 
@@ -350,6 +354,21 @@ describe('milestones', () => {
     expect(ok(await update(w.dave, 'project_milestones', id, `archived_at = null`))).toBe(0);
     expect(ok(await update(w.carol, 'project_milestones', id, `archived_at = null`))).toBe(1);
   });
+
+  it('an archived milestone is read-only until an editor restores it (22023)', async () => {
+    const id = await milestone(w.alice, w.wsA, project, { title: 'Shelved' });
+    ok(await update(w.carol, 'project_milestones', id, 'archived_at = now()'));
+    for (const assignment of [`title = 'x'`, `status = 'completed'`, `target_date = '2027-01-01'`, 'position = 3', 'archived_at = now()']) {
+      fails(await update(w.carol, 'project_milestones', id, assignment), '22023', /this milestone is archived; restore it/);
+    }
+    expect(await row('project_milestones', id, 'title, status::text, target_date')).toEqual({
+      title: 'Shelved',
+      status: 'planned',
+      target_date: null,
+    });
+    expect(ok(await update(w.carol, 'project_milestones', id, 'archived_at = null'))).toBe(1);
+    expect(ok(await update(w.carol, 'project_milestones', id, `title = 'Back'`))).toBe(1);
+  });
 });
 
 describe('reordering milestones', () => {
@@ -478,6 +497,104 @@ describe('task links', () => {
     expect(await db().admin(`select 1 from public.project_milestone_tasks where task_id = $1`, [kept])).toHaveLength(1);
     expect(ok(await db().affected(w.alice, `delete from public.tasks where id = $1`, [kept]))).toBe(1);
     expect(await db().admin(`select 1 from public.project_milestone_tasks where task_id = $1`, [kept])).toEqual([]);
+  });
+
+  it('the task links of an archived milestone or deliverable are read-only (22023)', async () => {
+    const m = await milestone(w.alice, w.wsA, project);
+    const d = await deliverable(w.alice, w.wsA, project);
+    const linked = await createTask(db(), w.alice, w.wsA, { projectId: project });
+    const spare = await createTask(db(), w.alice, w.wsA, { projectId: project });
+    ok(await insertRow(w.alice, 'project_milestone_tasks', { workspace_id: w.wsA, milestone_id: m, task_id: linked }));
+    ok(await insertRow(w.alice, 'project_deliverable_tasks', { workspace_id: w.wsA, deliverable_id: d, task_id: linked }));
+    ok(await update(w.carol, 'project_milestones', m, 'archived_at = now()'));
+    ok(await update(w.carol, 'project_deliverables', d, 'archived_at = now()'));
+    fails(
+      await insertRow(w.carol, 'project_milestone_tasks', { workspace_id: w.wsA, milestone_id: m, task_id: spare }),
+      '22023',
+      /this milestone is archived/,
+    );
+    fails(
+      await db().affected(w.carol, `delete from public.project_milestone_tasks where milestone_id = $1`, [m]),
+      '22023',
+      /this milestone is archived/,
+    );
+    fails(
+      await insertRow(w.carol, 'project_deliverable_tasks', { workspace_id: w.wsA, deliverable_id: d, task_id: spare }),
+      '22023',
+      /this deliverable is archived/,
+    );
+    fails(
+      await db().affected(w.carol, `delete from public.project_deliverable_tasks where deliverable_id = $1`, [d]),
+      '22023',
+      /this deliverable is archived/,
+    );
+    expect(await db().admin(`select 1 from public.project_milestone_tasks where task_id = $1`, [linked])).toHaveLength(1);
+    // A task moving between active projects still leaves them (tasks_unlink_moved writes at depth 2).
+    expect(ok(await update(w.alice, 'tasks', linked, 'project_id = $2', [otherProject]))).toBe(1);
+    expect(await db().admin(`select 1 from public.project_milestone_tasks where task_id = $1`, [linked])).toEqual([]);
+    expect(await db().admin(`select 1 from public.project_deliverable_tasks where task_id = $1`, [linked])).toEqual([]);
+  });
+});
+
+describe('tasks linked to an archived project', () => {
+  let w: World;
+  let project: string;
+  let elsewhere: string;
+  let linked: string;
+  let moved: string;
+  let deleted: string;
+
+  beforeAll(async () => {
+    w = await buildWorld(db());
+    project = await ledProject(w);
+    elsewhere = await createProject(db(), w.alice, w.wsA, 'Elsewhere');
+    const m = await milestone(w.carol, w.wsA, project);
+    const d = await deliverable(w.carol, w.wsA, project);
+    // dave, a plain member, creates the tasks and so may move or delete them.
+    linked = await createTask(db(), w.dave, w.wsA, { projectId: project });
+    moved = await createTask(db(), w.dave, w.wsA, { projectId: project });
+    deleted = await createTask(db(), w.dave, w.wsA, { projectId: project });
+    ok(await insertRow(w.carol, 'project_milestone_tasks', { workspace_id: w.wsA, milestone_id: m, task_id: linked }));
+    ok(await insertRow(w.carol, 'project_deliverable_tasks', { workspace_id: w.wsA, deliverable_id: d, task_id: linked }));
+    await setProjectStatus(w.alice, project, 'archived');
+  });
+
+  async function linkCount(task: string): Promise<number> {
+    return only(
+      await db().admin<{ n: number }>(
+        `select (select count(*) from public.project_milestone_tasks where task_id = $1)::int
+              + (select count(*) from public.project_deliverable_tasks where task_id = $1)::int as n`,
+        [task],
+      ),
+    ).n;
+  }
+
+  it('a linked task cannot be moved out or deleted while its project is archived (22023)', async () => {
+    for (const user of [w.dave, w.alice]) {
+      for (const attempt of [
+        () => update(user, 'tasks', linked, 'project_id = $2', [elsewhere]),
+        () => update(user, 'tasks', linked, 'project_id = null'),
+        () => db().affected(user, `delete from public.tasks where id = $1`, [linked]),
+      ]) {
+        fails(await attempt(), '22023', /this project is archived; restore it/);
+      }
+    }
+    expect(await linkCount(linked)).toBe(2);
+    expect((await row<{ project_id: string }>('tasks', linked)).project_id).toBe(project);
+    // Other edits, and naming the same project again, still work.
+    expect(ok(await update(w.dave, 'tasks', linked, `title = 'Still here', project_id = $2`, [project]))).toBe(1);
+    expect(await linkCount(linked)).toBe(2);
+  });
+
+  it('an unlinked task of an archived project still moves and deletes', async () => {
+    expect(ok(await update(w.dave, 'tasks', moved, 'project_id = $2', [elsewhere]))).toBe(1);
+    expect(ok(await db().affected(w.dave, `delete from public.tasks where id = $1`, [deleted]))).toBe(1);
+  });
+
+  it('once the project is restored, the task moves and leaves its links', async () => {
+    await setProjectStatus(w.alice, project, 'active');
+    expect(ok(await update(w.dave, 'tasks', linked, 'project_id = $2', [elsewhere]))).toBe(1);
+    expect(await linkCount(linked)).toBe(0);
   });
 });
 
@@ -633,6 +750,31 @@ describe('deliverables', () => {
     expect(await visibleIds(db(), w.gina, 'project_deliverable_items', 'deliverable_id = $1', [d])).toHaveLength(2);
     expect(await visibleIds(db(), w.erin, 'project_deliverable_items')).toEqual([]);
     expect(ok(await db().affected(w.dave, `delete from public.project_deliverable_items where id = $1`, [item]))).toBe(1);
+  });
+
+  it('an archived deliverable and its checklist are read-only until an editor restores it (22023)', async () => {
+    const d = await deliverable(w.alice, w.wsA, project, { owner_id: w.dave.id });
+    const item = only(ok(await insertRow(w.dave, 'project_deliverable_items', { workspace_id: w.wsA, deliverable_id: d, title: 'Item' }))).id;
+    ok(await update(w.carol, 'project_deliverables', d, 'archived_at = now()'));
+    for (const attempt of [
+      () => update(w.carol, 'project_deliverables', d, `status = 'delivered'`),
+      () => update(w.dave, 'project_deliverables', d, `status = 'in_progress'`),
+      () => update(w.dave, 'project_deliverables', d, `title = 'x'`),
+      () => update(w.alice, 'project_deliverables', d, 'archived_at = now()'),
+      () => insertRow(w.dave, 'project_deliverable_items', { workspace_id: w.wsA, deliverable_id: d, title: 'x' }),
+      () => update(w.dave, 'project_deliverable_items', item, 'done = true'),
+      () => update(w.carol, 'project_deliverable_items', item, `title = 'x'`),
+      () => db().affected(w.carol, `delete from public.project_deliverable_items where id = $1`, [item]),
+    ]) {
+      fails(await attempt(), '22023', /this deliverable is archived; restore it/);
+    }
+    expect(await row('project_deliverables', d, 'title, status::text')).toEqual({ title: 'Deliverable', status: 'planned' });
+    expect(await row('project_deliverable_items', item, 'title, done')).toEqual({ title: 'Item', done: false });
+    // The responsible member still cannot restore it; an editor can, and then it is editable again.
+    fails(await update(w.dave, 'project_deliverables', d, 'archived_at = null'), '42501');
+    expect(ok(await update(w.carol, 'project_deliverables', d, 'archived_at = null'))).toBe(1);
+    expect(ok(await update(w.dave, 'project_deliverable_items', item, 'done = true'))).toBe(1);
+    expect(ok(await update(w.dave, 'project_deliverables', d, `status = 'in_progress'`))).toBe(1);
   });
 });
 
@@ -1025,6 +1167,26 @@ describe('client reports', () => {
       fails(await preview(w.carol, project, bad), '22023');
     }
     fails(await preview(w.carol, project, { ...options, noteIds: Array.from({ length: 11 }, () => crypto.randomUUID()) }), '54000');
+    // A list's length is checked before it is read: an oversized list is refused whatever it holds.
+    const many = Array.from({ length: 201 }, () => crypto.randomUUID());
+    fails(await preview(w.carol, project, { ...options, milestoneIds: many }), '54000', /too many items selected/);
+    fails(await preview(w.carol, project, { ...options, deliverableIds: many }), '54000', /too many items selected/);
+    fails(await preview(w.carol, project, { ...options, deliverableIds: Array.from({ length: 201 }, () => 'x') }), '54000');
+    fails(await preview(w.carol, project, { ...options, milestoneIds: many.slice(0, 200) }), '22023');
+  });
+
+  it("an archived milestone's title never reaches the report through a selected deliverable", async () => {
+    const shelved = await milestone(w.carol, w.wsA, project, { title: 'SHELVED-MILESTONE' });
+    const early = await deliverable(w.carol, w.wsA, project, { title: 'Moodboard', milestone_id: shelved });
+    const late = await deliverable(w.carol, w.wsA, project, { title: 'Style guide', milestone_id: shelved });
+    ok(await update(w.carol, 'project_deliverables', early, `status = 'delivered'`));
+    ok(await update(w.carol, 'project_milestones', shelved, 'archived_at = now()'));
+    const snapshot = only(ok(await preview(w.carol, project, { title: 'Update', deliverableIds: [early, late] }))).r;
+    expect(snapshot.deliverables).toEqual({
+      completed: [{ title: 'Moodboard', deliveredOn: expect.any(String) }],
+      pending: [{ title: 'Style guide', status: 'planned' }],
+    });
+    expect(JSON.stringify(snapshot)).not.toContain('SHELVED-MILESTONE');
   });
 
   it('only project editors preview or publish (42501); signed-out callers get 28000', async () => {
@@ -1062,6 +1224,30 @@ describe('client reports', () => {
     const tampered = { ...snapshot, message: 'Invoice attached' };
     fails(await publish(w.carol, project, options, tampered), '40001');
     expect(await db().admin(`select id from public.project_reports where project_id = $1`, [project])).toEqual(before);
+  });
+
+  it('a repeat with the same report id returns that report without publishing or recording it again', async () => {
+    const opts = { title: 'Retried', milestoneIds: [next] };
+    const snapshot = only(ok(await preview(w.carol, project, opts))).r;
+    const reportId = crypto.randomUUID();
+    expect(only(ok(await publish(w.carol, project, opts, snapshot, reportId))).id).toBe(reportId);
+    // The response was lost and the project changed meanwhile: the repeat neither rebuilds nor fails.
+    ok(await update(w.carol, 'project_milestones', next, `title = 'Changed meanwhile'`));
+    expect(only(ok(await publish(w.carol, project, opts, snapshot, reportId))).id).toBe(reportId);
+    expect(await db().admin(`select 1 from public.project_reports where id = $1`, [reportId])).toHaveLength(1);
+    expect((await row<{ snapshot: unknown }>('project_reports', reportId)).snapshot).toEqual(snapshot);
+    const published = (await activity(project)).filter((a) => a.kind === 'report_published' && a.subject_id === reportId);
+    expect(published).toHaveLength(1);
+    // The id belongs to its publisher and project: another editor, or another project, is refused.
+    const fresh = only(ok(await preview(w.alice, project, opts))).r;
+    fails(await publish(w.alice, project, opts, fresh, reportId), '22023', /this report id is already used/);
+    const elsewhere = await ledProject(w, 'Elsewhere');
+    const other = only(ok(await preview(w.carol, elsewhere, { title: 'Other' }))).r;
+    fails(await publish(w.carol, elsewhere, { title: 'Other' }, other, reportId), '22023', /this report id is already used/);
+    expect(await db().admin(`select 1 from public.project_reports where project_id = $1`, [elsewhere])).toEqual([]);
+    // An id is required; checked after who may publish.
+    fails(await publish(w.carol, project, opts, fresh, null), '22023', /a report id is required/);
+    fails(await publish(w.dave, project, opts, fresh, null), '42501');
   });
 
   it('approved reports are immutable and only members read them', async () => {
@@ -1153,11 +1339,32 @@ describe('share links', () => {
     expect((await row<{ view_count: number }>('project_report_links', link.link_id)).view_count).toBe(0);
   });
 
-  it('expiry is required and at most 90 days away', async () => {
-    for (const expires of ['null', 'now()', "now() + interval '1 minute'", "now() - interval '1 day'", "now() + interval '91 days'"]) {
+  it('the view count stops at its maximum instead of breaking the link', async () => {
+    const link = only(ok(await createLink(w.carol, report)));
+    await db().admin(`update public.project_report_links set view_count = 2147483647 where id = $1`, [link.link_id]);
+    expect(only(ok(await readShared('anon', link.token))).r).not.toBeNull();
+    expect((await row<{ view_count: number }>('project_report_links', link.link_id)).view_count).toBe(2147483647);
+  });
+
+  it('expiry is required and at most 90 days away; a client clock up to a day ahead is clamped', async () => {
+    for (const expires of ['null', 'now()', "now() + interval '1 minute'", "now() - interval '1 day'", "now() + interval '92 days'"]) {
       fails(await createLink(w.carol, report, expires), '22023');
     }
     ok(await createLink(w.carol, report, "now() + interval '90 days'"));
+    const skewed = only(ok(await createLink(w.carol, report, "now() + interval '90 days 12 hours'")));
+    const stored = only(
+      await db().admin<{ expires_at: Date; clamped: boolean; within: boolean; logged: boolean }>(
+        `select l.expires_at,
+                l.expires_at = l.created_at + interval '90 days' as clamped,
+                l.expires_at <= now() + interval '90 days 1 second' as within,
+                (select (a.payload ->> 'expiresAt')::timestamptz = l.expires_at from public.project_activity a
+                  where a.subject_id = l.id and a.kind = 'report_link_created') as logged
+           from public.project_report_links l where l.id = $1`,
+        [skewed.link_id],
+      ),
+    );
+    expect(stored).toMatchObject({ clamped: true, within: true, logged: true });
+    expect(skewed.expires_at.getTime()).toBe(stored.expires_at.getTime());
   });
 
   it('only project editors create or revoke links; outsiders learn nothing (P0002)', async () => {
@@ -1241,9 +1448,13 @@ describe('deleting projects and workspaces', () => {
     ok(await insertRow(member, 'project_deliverable_items', { workspace_id: ws, deliverable_id: d, title: 'x' }));
     const task = await createTask(db(), owner, ws, { projectId: p });
     ok(await insertRow(owner, 'project_milestone_tasks', { workspace_id: ws, milestone_id: m, task_id: task }));
+    ok(await insertRow(owner, 'project_deliverable_tasks', { workspace_id: ws, deliverable_id: d, task_id: task }));
     await resource(member, ws, p);
     const report = await previewAndPublish(owner, p, { title: 'Final', milestoneIds: [m] });
     const link = only(ok(await createLink(owner, report)));
+    // Archived records and a linked task of an archived project still go with the workspace.
+    ok(await update(owner, 'project_milestones', m, 'archived_at = now()'));
+    ok(await update(owner, 'project_deliverables', d, 'archived_at = now()'));
     await setProjectStatus(owner, p, 'archived');
 
     expect(ok(await db().affected(owner, `delete from public.workspaces where id = $1`, [ws]))).toBe(1);
@@ -1251,6 +1462,7 @@ describe('deleting projects and workspaces', () => {
       'project_milestones',
       'project_milestone_tasks',
       'project_deliverables',
+      'project_deliverable_tasks',
       'project_deliverable_items',
       'project_resources',
       'project_activity',
@@ -1259,6 +1471,7 @@ describe('deleting projects and workspaces', () => {
     ]) {
       expect(await db().admin(`select 1 from public.${table} where workspace_id = $1`, [ws]), table).toEqual([]);
     }
+    expect(await db().admin(`select 1 from public.tasks where id = $1`, [task])).toEqual([]);
     expect(only(ok(await readShared('anon', link.token))).r).toBeNull();
   });
 });

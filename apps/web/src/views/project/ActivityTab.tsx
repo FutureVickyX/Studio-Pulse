@@ -16,6 +16,7 @@ import { formatDay, formatWhen } from '../../lib/format';
 import { Avatar, LoadingRows, ProblemBanner } from '../../components/common';
 import { useWorkspace } from '../../app/workspace';
 import { useProjectActivity } from '../../app/projectData';
+import { activityPage } from './planEdit';
 
 const STEP = 50;
 
@@ -44,11 +45,11 @@ export function ActivityList({ events }: { events: readonly ProjectActivity[] })
 export function ActivityTab({ project }: { project: Project }) {
   const [limit, setLimit] = useState(STEP);
   const activity = useProjectActivity(project.id, limit);
-  // A larger limit is a new query: keep the shorter list on screen while it loads.
+  // A larger limit is a new query: keep the shorter list, and the button (pending, so it keeps
+  // focus), on screen while it loads.
   const last = useRef<ProjectActivity[] | undefined>(undefined);
   if (activity.data !== undefined) last.current = activity.data;
-  const events = activity.data ?? last.current;
-  const more = events !== undefined && events.length >= limit && limit < PAGE_ROWS;
+  const { events, waiting, more } = activityPage(activity.data, last.current, limit, PAGE_ROWS);
 
   return (
     <div className="web-stack">
@@ -63,7 +64,12 @@ export function ActivityTab({ project }: { project: Project }) {
             <ActivityList events={events} />
             {more ? (
               <div className="web-activity__more">
-                <Button size="sm" pending={activity.loading} onClick={() => setLimit((n) => Math.min(PAGE_ROWS, n + STEP))}>
+                <Button
+                  size="sm"
+                  pending={waiting && activity.problem === null}
+                  // After the larger page failed to load, the button asks for it again.
+                  onClick={() => (waiting ? void activity.reload() : setLimit((n) => Math.min(PAGE_ROWS, n + STEP)))}
+                >
                   Show older
                 </Button>
               </div>

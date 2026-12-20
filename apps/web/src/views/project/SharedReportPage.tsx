@@ -5,6 +5,8 @@
  *   sent, even in a browser signed in to the workspace.
  * - Its only request is `read_shared_project_report(token)`, which returns the approved snapshot
  *   of a live link or nothing. Unknown, expired and revoked links look the same, on purpose.
+ * - A malformed link (`token: null`: cut short or mangled in a message) says it isn't available,
+ *   like an expired one, without a request (`sharedPageStart`, `loadSharedReport`).
  * - The token stays in the fragment, which browsers never send to a server; the page sets no
  *   referrer and asks search engines not to index it.
  */
@@ -22,7 +24,7 @@ import { formatLongDate } from '../../lib/format';
 import { ReportDocument } from './ReportDocument';
 import { printReport } from './print';
 
-type State =
+export type SharedReportState =
   | { readonly status: 'loading' }
   | { readonly status: 'unavailable' }
   | { readonly status: 'failed'; readonly problem: Problem }
@@ -39,28 +41,42 @@ function useNoIndex(): void {
   }, []);
 }
 
-export function SharedReportPage({ client, token }: { client: StudioPulseClient; token: string }) {
-  const [state, setState] = useState<State>({ status: 'loading' });
+/** What the page shows first: a malformed link (`null`) isn't available, a token is being read. */
+export function sharedPageStart(token: string | null): 'unavailable' | 'loading' {
+  return token === null ? 'unavailable' : 'loading';
+}
+
+/**
+ * The page's one request: reads the report behind `token`, showing each state as it comes, and
+ * returns the cleanup that drops a late answer. A malformed link (`null`) asks nothing and shows
+ * nothing new: it starts unavailable (`sharedPageStart`), and App keys the page by its token.
+ */
+export function loadSharedReport(client: StudioPulseClient, token: string | null, show: (state: SharedReportState) => void): () => void {
+  if (token === null) return () => undefined;
+  let active = true;
+  show({ status: 'loading' });
+  readSharedReport(client, token).then(
+    (result) => {
+      if (!active) return;
+      const report = result ? parseReportSnapshot(result.report) : null;
+      show(result && report ? { status: 'ready', report, publishedAt: result.publishedAt, expiresAt: result.expiresAt } : { status: 'unavailable' });
+    },
+    (error: unknown) => {
+      if (active) show({ status: 'failed', problem: asProblem(error) });
+    },
+  );
+  return () => {
+    active = false;
+  };
+}
+
+export function SharedReportPage({ client, token }: { client: StudioPulseClient; token: string | null }) {
+  const [state, setState] = useState<SharedReportState>(() => ({ status: sharedPageStart(token) }));
   const [attempt, setAttempt] = useState(0);
   useNoIndex();
 
-  useEffect(() => {
-    let active = true;
-    setState({ status: 'loading' });
-    readSharedReport(client, token).then(
-      (result) => {
-        if (!active) return;
-        const report = result ? parseReportSnapshot(result.report) : null;
-        setState(result && report ? { status: 'ready', report, publishedAt: result.publishedAt, expiresAt: result.expiresAt } : { status: 'unavailable' });
-      },
-      (error: unknown) => {
-        if (active) setState({ status: 'failed', problem: asProblem(error) });
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [client, token, attempt]);
+  // `attempt`: Retry reads it again.
+  useEffect(() => loadSharedReport(client, token, setState), [client, token, attempt]);
 
   useEffect(() => {
     const previous = document.title;

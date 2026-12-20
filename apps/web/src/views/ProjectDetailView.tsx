@@ -5,7 +5,7 @@
  * (`#/projects/<id>/<tab>`).
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { StudioPulseClient } from '@studio-pulse/database';
 import { addDays } from '@studio-pulse/time-engine';
 import { Banner, Button, Card, EmptyState, IconChevronLeft, IconPencil, IconTrash, Tooltip } from '@studio-pulse/ui';
@@ -49,6 +49,7 @@ import { DeliverablesTab } from './project/DeliverablesTab';
 import { MilestonesTab } from './project/MilestonesTab';
 import { OverviewTab } from './project/OverviewTab';
 import { ProjectTabs } from './project/common';
+import { tabBarAboveView } from './project/planEdit';
 import { ReportsTab } from './project/ReportsTab';
 import { ResourcesTab } from './project/ResourcesTab';
 import { TasksTab } from './project/TasksTab';
@@ -99,6 +100,21 @@ function ProjectDetail({ project, tab }: { project: Project; tab: ProjectTab }) 
   const action = useAction();
   const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState<'archive' | 'delete' | null>(null);
+  const tabBar = useRef<HTMLElement>(null);
+  const shownTab = useRef(tab);
+
+  // Switching tabs keeps the scroll position (Shell, `pageKey`), so a link low on the Overview
+  // ("All activity") would open the next tab part-way down: bring the tab bar back when it is
+  // above the scrolled area. Not on the first render, and not when it is in view. No animation,
+  // and before paint, so the new tab is never seen part-way down first.
+  useLayoutEffect(() => {
+    if (shownTab.current === tab) return;
+    shownTab.current = tab;
+    const bar = tabBar.current;
+    if (!bar) return;
+    const viewTop = bar.closest('main')?.getBoundingClientRect().top ?? 0;
+    if (tabBarAboveView(bar.getBoundingClientRect().top, viewTop)) bar.scrollIntoView({ block: 'start', inline: 'nearest' });
+  }, [tab]);
 
   const editable = canEditProject(project, workspace.role, user.id);
   // The Delete guard (the database's: projects_guard_delete) refuses a project with any work in
@@ -196,7 +212,7 @@ function ProjectDetail({ project, tab }: { project: Project; tab: ProjectTab }) 
       ) : null}
       {project.description ? <p className="web-description">{project.description}</p> : null}
 
-      <ProjectTabs projectId={project.id} tab={tab} />
+      <ProjectTabs ref={tabBar} projectId={project.id} tab={tab} />
       <div className="web-tab-panel">
         <ProjectTabPanel project={project} tab={tab} />
       </div>

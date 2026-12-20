@@ -95,7 +95,7 @@ const RPC_CALLS: ReadonlyArray<[string, string, (world: World) => unknown[]]> = 
   ['preview_project_report', "select public.preview_project_report($1, '{}'::jsonb)", () => [DEVICE_ID]],
   [
     'publish_project_report',
-    "select public.publish_project_report($1, '{}'::jsonb, '{}'::jsonb)",
+    "select public.publish_project_report($1, '{}'::jsonb, '{}'::jsonb, $1)",
     () => [DEVICE_ID],
   ],
   [

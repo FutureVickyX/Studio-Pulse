@@ -119,10 +119,25 @@ export function invalidate(prefix: string): void {
   }
 }
 
-/** Replace a cached value (after a mutation returned the new row). */
-export function setQueryData<T>(key: string, update: (current: T | undefined) => T): void {
-  const query = queryFor<T>(key);
-  query.set(update(query.state.data));
+/**
+ * Update a cached value (after a mutation returned the new row). Only one that was loaded: a key
+ * holding nothing (never loaded, still loading, or just cleared by `clearQueries`) is left alone,
+ * so a mutation finishing after a clear can't leave a partial list that passes for a loaded one
+ * (a fresh entry isn't loaded again). The key's first load brings the row anyway.
+ */
+export function setQueryData<T>(key: string, update: (current: T) => T): void {
+  const query = queries.get(key) as Query<T> | undefined;
+  const current = query?.state.data;
+  if (query === undefined || current === undefined) return;
+  query.set(update(current));
+}
+
+/**
+ * Put a value in the cache as loaded, whether or not anything asked for it: for tests that render
+ * a view from known data. The app only updates what it loaded (`setQueryData`).
+ */
+export function seedQueryData<T>(key: string, data: T): void {
+  queryFor<T>(key).set(data);
 }
 
 export function readQueryData<T>(key: string): T | undefined {

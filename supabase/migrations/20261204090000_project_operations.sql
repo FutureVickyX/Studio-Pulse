@@ -17,16 +17,20 @@
 --  4. project_resources: external http(s) links only, without credentials, whitespace or
 --     control characters. Any member adds; the creator or a project editor changes or removes.
 --  5. An archived project is read-only for its milestones, deliverables, task links,
---     checklists and resources (22023). The project delete guard also counts these and client reports.
+--     checklists and resources (22023), and a linked task cannot leave it (moved or deleted).
+--     An archived milestone or deliverable is read-only, with its task links and checklist,
+--     until an editor restores it. The project delete guard also counts these and client reports.
 --  6. project_activity: an append-only feed written only by triggers and the report RPCs, for
 --     status changes, completed tasks, milestone and deliverable changes, resources and client
 --     reports. Text edits, reorders and checklists write nothing. Rows hold ids and short titles,
 --     never time figures or note content. Clients read it and cannot write it.
 --  7. Client reports: preview_project_report builds a snapshot server-side from the selected
 --     milestones, deliverables and shared notes; publish_project_report stores it only if it is
---     still exactly what the approver previewed (40001 otherwise). Approved snapshots are
+--     still exactly what the approver previewed (40001 otherwise), under an id the client chose,
+--     so a repeat after a lost response returns the same report. Approved snapshots are
 --     immutable. create_project_report_link returns a random token once and stores its sha256;
---     links expire (at most 90 days) and can be revoked.
+--     links expire (at most 90 days; up to a day more, from a client clock running ahead, is
+--     clamped to 90) and can be revoked.
 --  8. read_shared_project_report(token) is the only function anon may execute. It returns the
 --     approved snapshot of a live link, or null for an unknown, expired or revoked token.
 --  9. The new tables join supabase_realtime, except project_report_links (its token hashes
@@ -345,9 +349,12 @@ $$;
 -- Trigger functions (validation)
 -- ---------------------------------------------------------------------------------------------
 
--- An archived project is read-only for its planning records. Writes made by other triggers or
--- by foreign-key actions (pg_trigger_depth() > 1), such as a cascade when the project or
--- workspace is deleted, or a former member's profile being removed, are not refused.
+-- An archived project is read-only for its planning records; an archived milestone or
+-- deliverable is read-only for itself, its task links and its checklist until an editor restores
+-- it (archived_at back to null, the one change it accepts). Writes made by other triggers or by
+-- foreign-key actions (pg_trigger_depth() > 1), such as a cascade when the project or workspace
+-- is deleted, a former member's profile being removed, or tasks_unlink_moved when a task moves
+-- between active projects, are not refused.
 create function public.project_records_guard_archived()
 returns trigger
 language plpgsql
@@ -355,27 +362,43 @@ set search_path = ''
 as $$
 declare
   v_project uuid;
+  v_record text;
+  v_archived boolean := false;
 begin
   if pg_trigger_depth() = 1 then
     if tg_table_name in ('project_deliverable_items', 'project_deliverable_tasks') then
       if tg_op = 'DELETE' then
-        select d.project_id into v_project from public.project_deliverables d where d.id = old.deliverable_id;
+        select d.project_id, d.archived_at is not null into v_project, v_archived
+        from public.project_deliverables d where d.id = old.deliverable_id;
       else
-        select d.project_id into v_project from public.project_deliverables d where d.id = new.deliverable_id;
+        select d.project_id, d.archived_at is not null into v_project, v_archived
+        from public.project_deliverables d where d.id = new.deliverable_id;
       end if;
+      v_record := 'deliverable';
     elsif tg_table_name = 'project_milestone_tasks' then
       if tg_op = 'DELETE' then
-        select m.project_id into v_project from public.project_milestones m where m.id = old.milestone_id;
+        select m.project_id, m.archived_at is not null into v_project, v_archived
+        from public.project_milestones m where m.id = old.milestone_id;
       else
-        select m.project_id into v_project from public.project_milestones m where m.id = new.milestone_id;
+        select m.project_id, m.archived_at is not null into v_project, v_archived
+        from public.project_milestones m where m.id = new.milestone_id;
       end if;
+      v_record := 'milestone';
     elsif tg_op = 'DELETE' then
       v_project := old.project_id;
     else
       v_project := new.project_id;
+      -- Nested so that archived_at is only read on the tables that have it.
+      if tg_op = 'UPDATE' and tg_table_name in ('project_milestones', 'project_deliverables') then
+        v_archived := old.archived_at is not null and new.archived_at is not null;
+        v_record := case tg_table_name when 'project_milestones' then 'milestone' else 'deliverable' end;
+      end if;
     end if;
     if exists (select 1 from public.projects p where p.id = v_project and p.status = 'archived') then
       raise exception 'this project is archived; restore it to make changes' using errcode = '22023';
+    end if;
+    if v_archived then
+      raise exception 'this % is archived; restore it to make changes', v_record using errcode = '22023';
     end if;
   end if;
   if tg_op = 'DELETE' then
@@ -500,8 +523,8 @@ begin
 end;
 $$;
 
--- Only tasks of the milestone's or deliverable's own project can be linked, and not while the
--- project is archived.
+-- Only tasks of the milestone's or deliverable's own project can be linked. An archived project,
+-- milestone or deliverable is refused before this, by the archived guard (it fires first).
 create function public.project_links_check_project()
 returns trigger
 language plpgsql
@@ -515,11 +538,38 @@ begin
   else
     select d.project_id into v_project from public.project_deliverables d where d.id = new.deliverable_id;
   end if;
-  if exists (select 1 from public.projects p where p.id = v_project and p.status = 'archived') then
-    raise exception 'this project is archived; restore it to make changes' using errcode = '22023';
-  end if;
   if not exists (select 1 from public.tasks t where t.id = new.task_id and t.project_id = v_project) then
     raise exception 'only tasks of the same project can be linked' using errcode = '22023';
+  end if;
+  return new;
+end;
+$$;
+
+-- A task leaving an archived project (moved or deleted) would take its milestone and deliverable
+-- links with it: tasks_unlink_moved and the foreign-key cascade write at depth 2, past the
+-- archived guard. So the task stays until the project is restored. Only at depth 1, so deleting
+-- the workspace still cascades; an unlinked task moves and deletes as before. SECURITY INVOKER:
+-- whoever may change a task is a member, and members read every link.
+create function public.tasks_guard_archived_links()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if tg_op = 'UPDATE' then
+    -- UPDATE OF fires whenever project_id is in the SET list, changed or not.
+    if new.project_id is not distinct from old.project_id then
+      return new;
+    end if;
+  end if;
+  if pg_trigger_depth() = 1
+     and exists (select 1 from public.projects p where p.id = old.project_id and p.status = 'archived')
+     and (exists (select 1 from public.project_milestone_tasks l where l.task_id = old.id)
+          or exists (select 1 from public.project_deliverable_tasks l where l.task_id = old.id)) then
+    raise exception 'this project is archived; restore it to make changes' using errcode = '22023';
+  end if;
+  if tg_op = 'DELETE' then
+    return old;
   end if;
   return new;
 end;
@@ -705,7 +755,8 @@ begin
 end;
 $$;
 
--- A task moved to another project leaves the milestones and deliverables of its old project.
+-- A task moved to another project leaves the milestones and deliverables of its old project
+-- (archived ones included; out of an archived project, tasks_guard_archived_links refuses first).
 create function private.tasks_unlink_moved()
 returns trigger
 language plpgsql
@@ -748,7 +799,7 @@ create trigger project_milestones_workspace_fixed before update on public.projec
 create trigger project_milestones_activity after insert or update on public.project_milestones
   for each row execute function private.project_activity_from_milestones();
 
-create trigger project_milestone_tasks_archived_guard before delete on public.project_milestone_tasks
+create trigger project_milestone_tasks_archived_guard before insert or delete on public.project_milestone_tasks
   for each row execute function public.project_records_guard_archived();
 create trigger project_milestone_tasks_check before insert on public.project_milestone_tasks
   for each row execute function public.project_links_check_project();
@@ -774,7 +825,7 @@ create trigger project_deliverables_workspace_fixed before update on public.proj
 create trigger project_deliverables_activity after insert or update on public.project_deliverables
   for each row execute function private.project_activity_from_deliverables();
 
-create trigger project_deliverable_tasks_archived_guard before delete on public.project_deliverable_tasks
+create trigger project_deliverable_tasks_archived_guard before insert or delete on public.project_deliverable_tasks
   for each row execute function public.project_records_guard_archived();
 create trigger project_deliverable_tasks_check before insert on public.project_deliverable_tasks
   for each row execute function public.project_links_check_project();
@@ -805,6 +856,8 @@ create trigger tasks_project_activity after insert or update of status on public
   for each row execute function private.project_activity_from_tasks();
 create trigger tasks_unlink_moved after update of project_id on public.tasks
   for each row execute function private.tasks_unlink_moved();
+create trigger tasks_archived_links_guard before update of project_id or delete on public.tasks
+  for each row execute function public.tasks_guard_archived_links();
 
 -- ---------------------------------------------------------------------------------------------
 -- Row Level Security
@@ -952,18 +1005,21 @@ begin
      ) then
     raise exception 'the milestones changed; reload and try again' using errcode = '40001';
   end if;
+  -- A milestone archived by a teammate since the check above (another statement, so another
+  -- snapshot) is skipped rather than written: archived milestones are read-only (22023).
   update public.project_milestones m
   set position = (o.n - 1)::integer
   from unnest(p_milestone_ids) with ordinality as o(id, n)
-  where m.id = o.id and m.position is distinct from (o.n - 1)::integer;
+  where m.id = o.id and m.project_id = p_project_id and m.archived_at is null
+    and m.position is distinct from (o.n - 1)::integer;
 end;
 $$;
 
 -- Builds a client report snapshot (format 1) from authoritative rows. Internal: callers check
 -- who may build it. It reads only the project's name, status and dates, the selected active
--- milestones and deliverables (titles, optional descriptions, dates, statuses) and the selected
--- shared notes of this project. Never: internal notes, private notes, comments, people, tasks,
--- time or applications.
+-- milestones and deliverables (titles, optional descriptions, dates, statuses; a deliverable's
+-- milestone title only while that milestone is active) and the selected shared notes of this
+-- project. Never: internal notes, private notes, comments, people, tasks, time or applications.
 create function private.build_project_report(p_project_id uuid, p_options jsonb)
 returns jsonb
 language plpgsql
@@ -1020,16 +1076,25 @@ begin
     raise exception 'unknown time zone' using errcode = '22023';
   end;
 
-  -- Each id list: an array of distinct uuids in the caller's order.
+  -- Each id list: an array of at most 200 (notes: 10) distinct uuids in the caller's order. The
+  -- shape and length are checked before any element is read, so an oversized list costs nothing.
   if exists (
     select 1 from unnest(array['milestoneIds', 'deliverableIds', 'noteIds']) as k
-    where p_options ? k
-      and (jsonb_typeof(p_options -> k) <> 'array'
-           or exists (
-             select 1 from jsonb_array_elements(p_options -> k) as e
-             where jsonb_typeof(e) <> 'string'
-               or (e #>> '{}') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
-           ))
+    where p_options ? k and jsonb_typeof(p_options -> k) <> 'array'
+  ) then
+    raise exception 'selections must be lists of ids' using errcode = '22023';
+  end if;
+  if jsonb_array_length(coalesce(p_options -> 'milestoneIds', '[]')) > 200
+     or jsonb_array_length(coalesce(p_options -> 'deliverableIds', '[]')) > 200
+     or jsonb_array_length(coalesce(p_options -> 'noteIds', '[]')) > 10 then
+    raise exception 'too many items selected' using errcode = '54000';
+  end if;
+  if exists (
+    select 1
+    from unnest(array['milestoneIds', 'deliverableIds', 'noteIds']) as k,
+         jsonb_array_elements(coalesce(p_options -> k, '[]')) as e
+    where jsonb_typeof(e) <> 'string'
+      or (e #>> '{}') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
   ) then
     raise exception 'selections must be lists of ids' using errcode = '22023';
   end if;
@@ -1045,9 +1110,6 @@ begin
   from (select (x)::uuid as id, min(ord) as ord
         from jsonb_array_elements_text(coalesce(p_options -> 'noteIds', '[]')) with ordinality as t(x, ord)
         group by 1) s;
-  if cardinality(v_milestones) > 200 or cardinality(v_deliverables) > 200 or cardinality(v_notes) > 10 then
-    raise exception 'too many items selected' using errcode = '54000';
-  end if;
 
   if exists (
     select 1 from unnest(v_milestones) as x
@@ -1125,7 +1187,7 @@ begin
           'deliveredOn', (d.delivered_at at time zone v_tz)::date
         )) order by d.delivered_at, d.title, d.id), '[]'::jsonb)
         from public.project_deliverables d
-        left join public.project_milestones m on m.id = d.milestone_id
+        left join public.project_milestones m on m.id = d.milestone_id and m.archived_at is null
         where d.id = any (v_deliverables) and d.status = 'delivered'
       ),
       'pending', (
@@ -1139,7 +1201,7 @@ begin
           'dueDate', d.due_date
         )) order by d.due_date nulls last, d.title, d.id), '[]'::jsonb)
         from public.project_deliverables d
-        left join public.project_milestones m on m.id = d.milestone_id
+        left join public.project_milestones m on m.id = d.milestone_id and m.archived_at is null
         where d.id = any (v_deliverables) and d.status <> 'delivered'
       )
     ),
@@ -1183,8 +1245,16 @@ begin
 end;
 $$;
 
--- Stores the approved snapshot, but only if it is exactly what the approver previewed.
-create function public.publish_project_report(p_project_id uuid, p_options jsonb, p_expected jsonb)
+-- Stores the approved snapshot, but only if it is exactly what the approver previewed. The
+-- client picks p_report_id once per approved preview, so a repeat after a lost response returns
+-- that report without rebuilding, storing or recording it again (even if the project changed
+-- meanwhile). The id is refused for another caller or another project.
+create function public.publish_project_report(
+  p_project_id uuid,
+  p_options jsonb,
+  p_expected jsonb,
+  p_report_id uuid
+)
 returns uuid
 language plpgsql
 security definer
@@ -1202,18 +1272,36 @@ begin
     raise exception 'only the project lead or an owner or admin can publish a client report'
       using errcode = '42501';
   end if;
-  v_snapshot := private.build_project_report(p_project_id, p_options);
-  if p_expected is null or v_snapshot is distinct from p_expected then
-    raise exception 'the project changed after the preview; review the report again'
-      using errcode = '40001';
+  if p_report_id is null then
+    raise exception 'a report id is required' using errcode = '22023';
   end if;
-  select workspace_id into v_workspace from public.projects where id = p_project_id;
-  insert into public.project_reports (workspace_id, project_id, title, snapshot, created_by)
-  values (v_workspace, p_project_id, v_snapshot ->> 'title', v_snapshot, auth.uid())
-  returning id into v_id;
-  perform private.record_project_activity(v_workspace, p_project_id, 'report_published', v_id,
-    jsonb_build_object('title', v_snapshot ->> 'title'));
-  return v_id;
+  if not exists (select 1 from public.project_reports r where r.id = p_report_id) then
+    v_snapshot := private.build_project_report(p_project_id, p_options);
+    if p_expected is null or v_snapshot is distinct from p_expected then
+      raise exception 'the project changed after the preview; review the report again'
+        using errcode = '40001';
+    end if;
+    select workspace_id into v_workspace from public.projects where id = p_project_id;
+    -- No conflict target: every unique index here leads with id, and a concurrent call with the
+    -- same id (a double submit) then waits for it and stores nothing, rather than failing.
+    insert into public.project_reports (id, workspace_id, project_id, title, snapshot, created_by)
+    values (p_report_id, v_workspace, p_project_id, v_snapshot ->> 'title', v_snapshot, auth.uid())
+    on conflict do nothing
+    returning id into v_id;
+    if v_id is not null then
+      perform private.record_project_activity(v_workspace, p_project_id, 'report_published', v_id,
+        jsonb_build_object('title', v_snapshot ->> 'title'));
+      return v_id;
+    end if;
+  end if;
+  -- The id is taken: a repeat by its publisher for this project gets it back.
+  if exists (
+    select 1 from public.project_reports r
+    where r.id = p_report_id and r.project_id = p_project_id and r.created_by = auth.uid()
+  ) then
+    return p_report_id;
+  end if;
+  raise exception 'this report id is already used' using errcode = '22023';
 end;
 $$;
 
@@ -1226,6 +1314,7 @@ set search_path = ''
 as $$
 declare
   v_report public.project_reports;
+  v_expires timestamptz;
   v_token text;
   v_id uuid;
 begin
@@ -1240,11 +1329,18 @@ begin
     raise exception 'only the project lead or an owner or admin can share a client report'
       using errcode = '42501';
   end if;
+  -- The browser computes the expiry, so a client clock running ahead would push a 90-day choice
+  -- just past the limit: up to a day over is clamped to 90 days (stored, returned and recorded).
   if p_expires_at is null
      or p_expires_at <= now() + interval '5 minutes'
-     or p_expires_at > now() + interval '90 days' then
+     or p_expires_at > now() + interval '91 days' then
     raise exception 'a link must expire within 90 days' using errcode = '22023';
   end if;
+  v_expires := least(p_expires_at, now() + interval '90 days');
+  -- Serialises concurrent creators for one report: the next waits here, then its count (a new
+  -- statement, so a fresh read) sees the link just added, and two calls cannot both pass the cap.
+  -- NO KEY UPDATE does not block the key-share lock that the link's foreign key check takes.
+  perform 1 from public.project_reports r where r.id = p_report_id for no key update;
   if (select count(*) from public.project_report_links l
       where l.report_id = p_report_id and l.revoked_at is null and l.expires_at > now()) >= 10 then
     raise exception 'this report already has 10 active links; revoke one first' using errcode = '54000';
@@ -1253,12 +1349,12 @@ begin
   v_token := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
   insert into public.project_report_links (workspace_id, report_id, token_hash, expires_at, created_by)
   values (v_report.workspace_id, p_report_id, encode(sha256(convert_to(v_token, 'UTF8')), 'hex'),
-          p_expires_at, auth.uid())
+          v_expires, auth.uid())
   returning id into v_id;
   perform private.record_project_activity(v_report.workspace_id, v_report.project_id,
     'report_link_created', v_id,
-    jsonb_build_object('title', v_report.title, 'expiresAt', p_expires_at));
-  return query select v_id, v_token, p_expires_at;
+    jsonb_build_object('title', v_report.title, 'expiresAt', v_expires));
+  return query select v_id, v_token, v_expires;
 end;
 $$;
 
@@ -1321,8 +1417,10 @@ begin
   if v_link_id is null then
     return null;
   end if;
+  -- The count stops at the integer maximum: an overflow would break the link for its client.
   update public.project_report_links
-  set view_count = view_count + 1, last_viewed_at = now()
+  set view_count = case when view_count < 2147483647 then view_count + 1 else view_count end,
+      last_viewed_at = now()
   where id = v_link_id;
   return v_result;
 end;
@@ -1379,7 +1477,8 @@ revoke execute on function
   public.project_deliverables_track_delivery(),
   public.project_deliverables_check_milestone(),
   public.project_deliverables_guard_fields(),
-  public.project_links_check_project()
+  public.project_links_check_project(),
+  public.tasks_guard_archived_links()
 from public, anon, authenticated;
 
 revoke execute on function
@@ -1407,7 +1506,7 @@ to authenticated;
 revoke execute on function
   public.reorder_project_milestones(uuid, uuid[]),
   public.preview_project_report(uuid, jsonb),
-  public.publish_project_report(uuid, jsonb, jsonb),
+  public.publish_project_report(uuid, jsonb, jsonb, uuid),
   public.create_project_report_link(uuid, timestamptz),
   public.revoke_project_report_link(uuid),
   public.read_shared_project_report(text)
@@ -1415,7 +1514,7 @@ from public, anon;
 grant execute on function
   public.reorder_project_milestones(uuid, uuid[]),
   public.preview_project_report(uuid, jsonb),
-  public.publish_project_report(uuid, jsonb, jsonb),
+  public.publish_project_report(uuid, jsonb, jsonb, uuid),
   public.create_project_report_link(uuid, timestamptz),
   public.revoke_project_report_link(uuid)
 to authenticated;
