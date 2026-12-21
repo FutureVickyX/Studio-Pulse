@@ -81,10 +81,11 @@ first `npm run build` downloads the NSIS toolchain used by the Tauri bundler.
 ### Icons
 
 The app, installer and tray icons and the workspace favicons are generated from the SVG sources in
-`apps/desktop/src-tauri/icons/source`, which draw the mark from `packages/ui/src/assets/logo.svg`
-(without the registered sign, which is unreadable at tray sizes). After changing a source, run
-`node scripts/generate-icons.mjs` and commit the regenerated PNG and ICO files. The tray icons keep
-their state colours: coral, amber, faded coral and grey.
+`apps/desktop/src-tauri/icons/source`. They copy the Figma "Icon" frame (design file
+`hYoXpJlZnbPSFuXDmvn1D6`, node `2356:7711`): the lens mark in `#F6B89A` on a `#200925` tile with a
+40/163 corner radius. After changing a source, run `node scripts/generate-icons.mjs` and commit the
+regenerated PNG and ICO files. The tray icons use the same tile with the mark in the state colours:
+coral, amber, faded coral and grey. `apple-touch-icon` is square, because iOS and macOS round it.
 
 ### Repositories inside OneDrive or Dropbox
 

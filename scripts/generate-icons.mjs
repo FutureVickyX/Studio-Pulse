@@ -1,5 +1,5 @@
 // Regenerates every raster icon from the SVG sources in apps/desktop/src-tauri/icons/source, which
-// draw the mark from packages/ui/src/assets/logo.svg:
+// copy the Figma "Icon" frame (design file hYoXpJlZnbPSFuXDmvn1D6, node 2356:7711):
 //   - the desktop app icons the bundle lists in tauri.conf.json (taskbar, Start menu, installer);
 //   - the four tray state icons the Rust tray embeds (32 × 32);
 //   - the workspace favicons in apps/web/public.
