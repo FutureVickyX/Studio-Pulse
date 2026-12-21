@@ -7,8 +7,7 @@ found, not that a probe ran on a real install. The macOS port is in [macos-plan.
 ## 1. Summary
 
 Desktop AI apps can be tracked exactly like Figma today, with no new data: Claude, ChatGPT (which
-absorbed the Codex app in July 2026), Grok Bot, Grok Build (the renamed Cursor), Devin Desktop
-(the renamed Windsurf), Copilot, Gemini, Antigravity, Perplexity and the local-model apps. They
+absorbed the Codex app in July 2026), Grok Bot, Grok Build (the renamed Cursor), Windsurf, Copilot, Gemini, and Perplexity . They
 become built-ins in a new **AI tools** category, matched by exe and path.
 
 What Studio Pulse reads today can't see terminal CLIs (Claude Code, Codex CLI, Gemini CLI, Copilot
@@ -98,14 +97,16 @@ separate `OpenAI.CodexPrimaryRuntime…` package is also installed; it owns no w
 | `claude` | Claude | `Claude.exe` + `__pzs8sxrjxfjjc` (MSIX folders are `Claude_<ver>_<arch>__pzs8sxrjxfjjc`; the family name `Claude_pzs8sxrjxfjjc` never appears whole in a path); `claude.exe` + `AnthropicClaude` | M1 |
 | `chatgpt` | ChatGPT | `ChatGPT.exe`; `Codex.exe` + `OpenAI.Codex_` (covers the Codex app and Classic) | M1 |
 | `grok-build` | Grok Build (Cursor) | `Cursor.exe`; add `Grok Build.exe` once seen | M1 |
-| `devin-desktop` | Devin Desktop (Windsurf) | `Devin.exe` and `Windsurf.exe`, each + install folder. The CLI `devin.exe` in `%LOCALAPPDATA%\devin\bin\` collides without a path (matching is case-insensitive), so probe the app folder first | M2 |
-| `antigravity`, `antigravity-ide` | Antigravity, Antigravity IDE | `Antigravity.exe`; `Antigravity IDE.exe` | M1 |
-| `ollama` | Ollama | `ollama app.exe`, once a probe shows it owns the chat window | M2 |
+| `terminal` (category `code`) | Terminal | `WindowsTerminal.exe`, `conhost.exe`, `cmd.exe`, `powershell.exe`, `pwsh.exe`, `wezterm-gui.exe`, `alacritty.exe`, `mintty.exe`. The terminal counts as a window like any app; with terminal detection on (tier b), the time goes to the AI CLI running inside it instead | M1 |
+| `windsurf` | Windsurf | `Windsurf.exe` and `Devin.exe` (the 2026 rename), each + install folder. The CLI `devin.exe` in `%LOCALAPPDATA%\devin\bin\` collides without a path (matching is case-insensitive), so probe the app folder first | M2 |
 | `grok-bot` | Grok Bot | to confirm; probe it first, since the owner asked for it | M2 |
 | `microsoft-copilot` | Microsoft Copilot | `Copilot.exe`, `mscopilot.exe`, `msedge.exe`, each + `Microsoft.Copilot_` | M2 |
-| `microsoft-365-copilot`, `github-copilot-app`, `gemini`, `perplexity`, `lm-studio`, `comfy-desktop`, `kiro`, `trae` | as named | to confirm | M2 |
+| `microsoft-365-copilot`, `github-copilot-app`, `gemini`, `perplexity` | as named | to confirm | M2 |
 
-All get category `ai` and are appended at the end of the JSON, so existing `sort_order` values and
+Out of scope by the owner's decision (21 December 2026): Antigravity, Kiro, Trae and the
+local-model apps (Ollama, LM Studio, Comfy). Their §3 rows stay as research only.
+
+All except `terminal` get category `ai` and are appended at the end of the JSON, so existing `sort_order` values and
 web colour slots don't move. Several unrelated programs are called `claude.exe`, and `devin.exe`
 matches `Devin.exe`, so those matchers need a `pathIncludes`. `msedge.exe` + `Microsoft.Copilot_`
 outranks a plain `msedge.exe`, so Copilot's bundled Edge isn't counted as Edge. If Topaz is added,
@@ -273,15 +274,20 @@ Titles and URLs would need Accessibility or Screen Recording, so they are not pl
 | M2: confirmed batch and web grouping | W3, W4, W5, W7; each M2 entry has a probe record in its pull request |
 | M3: opt-in terminal detection | W8 and its copy in one pull request; the §7 manual matrix done; off by default |
 
-The owner decides:
+Owner decisions (21 December 2026; "default" marks the plan's recommendation, taken because the
+owner said to proceed):
 
-1. **Category:** "AI tools" (`ai`), or keep these apps in `code`/`other` and skip migration 0003?
-2. **Defaults:** all AI tools unchecked for new users, like VS Code (recommended), or Claude and
-   ChatGPT pre-checked? Reset follows the same choice.
-3. **Editors:** do Grok Build, Devin Desktop, Antigravity IDE, Kiro and Trae go in AI tools or Code?
-4. **Terminal detection:** acceptable as an opt-in?
-5. **Web tools:** untracked this phase? Is a browser extension worth a later phase?
-6. **Team visibility:** admins will see AI app time in Analytics. Say so in onboarding?
+1. **Category:** "AI tools" (`ai`), with migration 0003 (default).
+2. **Defaults:** every AI tool and Terminal unchecked for new users, like VS Code; Reset follows
+   (default).
+3. **Editors:** Grok Build and Windsurf go in AI tools (the owner's list).
+4. **Terminal detection: yes.** The terminal is tracked as a window (`terminal` built-in), and the
+   opt-in walk credits the AI CLI running inside it. Built with M1, as M3.
+5. **Web tools:** untracked this phase (default).
+6. **Team visibility:** open.
+
+In scope (the owner's list): Claude, ChatGPT, Grok Bot, Grok Build, Windsurf, Copilot, Gemini and
+Perplexity, plus the terminal CLIs.
 
 ## 9. Risks and open questions
 
