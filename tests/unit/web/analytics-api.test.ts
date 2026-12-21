@@ -728,7 +728,9 @@ describe('refreshTable: analytics is cached under the workspace’s time keys', 
     const covers = (prefixes: readonly string[], key: string) => prefixes.some((prefix) => key.startsWith(prefix));
 
     const tasks = prefixesFor('tasks');
-    expect(tasks).toEqual([`ws:${WS}:tasks`, `ws:${WS}:time:`]);
+    // Phase 4A: moving a task also unlinks it from the old project's milestones and deliverables,
+    // and completing one is recorded in the project's activity.
+    expect(tasks).toEqual([`ws:${WS}:tasks`, `ws:${WS}:time:`, `ws:${WS}:ops:milestones:`, `ws:${WS}:ops:deliverables:`, `ws:${WS}:ops:activity:`]);
     expect(covers(tasks, summary) && covers(tasks, sessions)).toBe(true);
     expect(covers(prefixesFor('time'), summary)).toBe(true);
     expect(covers(prefixesFor('all'), summary)).toBe(true);

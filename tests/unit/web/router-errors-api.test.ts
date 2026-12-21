@@ -59,6 +59,20 @@ describe('routes', () => {
     expect(sectionOf({ name: 'project', id: ID })).toBe('projects');
   });
 
+  // It runs as the app starts (useNavigation's first state): a throw there left the app blank.
+  it('never throw on malformed percent-encoding: the segment is kept as typed and matches nothing', () => {
+    for (const hash of ['#/projects/%E0%A4%A', `#/projects/${ID}/%E0%A4%A`, '#/%E0%A4%A', '#/notes/%zz', '#/%', `#/tasks/%?task=${ID}`]) {
+      expect(() => parseLocation(hash), hash).not.toThrow();
+    }
+    expect(parseLocation('#/projects/%E0%A4%A').route).toEqual({ name: 'projects' });
+    expect(parseLocation(`#/projects/${ID}/%E0%A4%A`).route).toEqual({ name: 'project', id: ID });
+    expect(parseLocation('#/%E0%A4%A').route).toEqual({ name: 'overview' });
+    expect(parseLocation(`#/notes/%zz?task=${ID}`)).toEqual({ route: { name: 'notes', id: null }, taskId: ID });
+    // Well-formed encoding is still decoded.
+    expect(parseLocation('#/tasks/%61ll').route).toEqual({ name: 'tasks', view: 'all' });
+    expect(parseLocation(`#/projects/${encodeURIComponent(ID)}/%72eports`).route).toEqual({ name: 'project', id: ID, tab: 'reports' });
+  });
+
   it('analytics is its own section at #/analytics', () => {
     expect(formatRoute({ name: 'analytics' })).toBe('#/analytics');
     expect(parseLocation('#/analytics')).toEqual({ route: { name: 'analytics' }, taskId: null });

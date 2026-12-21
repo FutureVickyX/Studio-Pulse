@@ -716,6 +716,523 @@ export type Database = {
           },
         ];
       };
+      project_milestones: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          project_id: string;
+          title: string;
+          description: string;
+          /** Internal to the studio: never part of a client report. */
+          internal_notes: string;
+          status: Database['public']['Enums']['milestone_status'];
+          target_date: string | null;
+          /** The responsible member. */
+          owner_id: string | null;
+          position: number;
+          /** Set by the database when the status becomes `completed`. */
+          completed_at: string | null;
+          archived_at: string | null;
+          created_by: string | null;
+          version: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          project_id: string;
+          title: string;
+          description?: string;
+          internal_notes?: string;
+          status?: Database['public']['Enums']['milestone_status'];
+          target_date?: string | null;
+          owner_id?: string | null;
+          position?: number;
+          completed_at?: string | null;
+          archived_at?: string | null;
+          created_by?: string | null;
+          version?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          project_id?: string;
+          title?: string;
+          description?: string;
+          internal_notes?: string;
+          status?: Database['public']['Enums']['milestone_status'];
+          target_date?: string | null;
+          owner_id?: string | null;
+          position?: number;
+          completed_at?: string | null;
+          archived_at?: string | null;
+          created_by?: string | null;
+          version?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'project_milestones_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'users';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'project_milestones_owner_id_fkey';
+            columns: ['owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'project_milestones_project_id_workspace_id_fkey';
+            columns: ['project_id', 'workspace_id'];
+            isOneToOne: false;
+            referencedRelation: 'projects';
+            referencedColumns: ['id', 'workspace_id'];
+          },
+        ];
+      };
+      project_milestone_tasks: {
+        Row: {
+          milestone_id: string;
+          task_id: string;
+          workspace_id: string;
+          created_at: string;
+        };
+        Insert: {
+          milestone_id: string;
+          task_id: string;
+          workspace_id: string;
+          created_at?: string;
+        };
+        Update: {
+          milestone_id?: string;
+          task_id?: string;
+          workspace_id?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'project_milestone_tasks_milestone_id_workspace_id_fkey';
+            columns: ['milestone_id', 'workspace_id'];
+            isOneToOne: false;
+            referencedRelation: 'project_milestones';
+            referencedColumns: ['id', 'workspace_id'];
+          },
+          {
+            foreignKeyName: 'project_milestone_tasks_task_id_workspace_id_fkey';
+            columns: ['task_id', 'workspace_id'];
+            isOneToOne: false;
+            referencedRelation: 'tasks';
+            referencedColumns: ['id', 'workspace_id'];
+          },
+        ];
+      };
+      project_deliverables: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          project_id: string;
+          milestone_id: string | null;
+          title: string;
+          description: string;
+          status: Database['public']['Enums']['deliverable_status'];
+          /** The responsible member. */
+          owner_id: string | null;
+          due_date: string | null;
+          /** An http(s) link without credentials. */
+          delivery_url: string | null;
+          /** Set by the database when the status becomes `delivered`. */
+          delivered_at: string | null;
+          archived_at: string | null;
+          created_by: string | null;
+          version: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          project_id: string;
+          milestone_id?: string | null;
+          title: string;
+          description?: string;
+          status?: Database['public']['Enums']['deliverable_status'];
+          owner_id?: string | null;
+          due_date?: string | null;
+          delivery_url?: string | null;
+          delivered_at?: string | null;
+          archived_at?: string | null;
+          created_by?: string | null;
+          version?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          project_id?: string;
+          milestone_id?: string | null;
+          title?: string;
+          description?: string;
+          status?: Database['public']['Enums']['deliverable_status'];
+          owner_id?: string | null;
+          due_date?: string | null;
+          delivery_url?: string | null;
+          delivered_at?: string | null;
+          archived_at?: string | null;
+          created_by?: string | null;
+          version?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'project_deliverables_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'users';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'project_deliverables_milestone_id_workspace_id_fkey';
+            columns: ['milestone_id', 'workspace_id'];
+            isOneToOne: false;
+            referencedRelation: 'project_milestones';
+            referencedColumns: ['id', 'workspace_id'];
+          },
+          {
+            foreignKeyName: 'project_deliverables_owner_id_fkey';
+            columns: ['owner_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'project_deliverables_project_id_workspace_id_fkey';
+            columns: ['project_id', 'workspace_id'];
+            isOneToOne: false;
+            referencedRelation: 'projects';
+            referencedColumns: ['id', 'workspace_id'];
+          },
+        ];
+      };
+      project_deliverable_tasks: {
+        Row: {
+          deliverable_id: string;
+          task_id: string;
+          workspace_id: string;
+          created_at: string;
+        };
+        Insert: {
+          deliverable_id: string;
+          task_id: string;
+          workspace_id: string;
+          created_at?: string;
+        };
+        Update: {
+          deliverable_id?: string;
+          task_id?: string;
+          workspace_id?: string;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'project_deliverable_tasks_deliverable_id_workspace_id_fkey';
+            columns: ['deliverable_id', 'workspace_id'];
+            isOneToOne: false;
+            referencedRelation: 'project_deliverables';
+            referencedColumns: ['id', 'workspace_id'];
+          },
+          {
+            foreignKeyName: 'project_deliverable_tasks_task_id_workspace_id_fkey';
+            columns: ['task_id', 'workspace_id'];
+            isOneToOne: false;
+            referencedRelation: 'tasks';
+            referencedColumns: ['id', 'workspace_id'];
+          },
+        ];
+      };
+      project_deliverable_items: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          deliverable_id: string;
+          title: string;
+          done: boolean;
+          position: number;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          deliverable_id: string;
+          title: string;
+          done?: boolean;
+          position?: number;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          deliverable_id?: string;
+          title?: string;
+          done?: boolean;
+          position?: number;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'project_deliverable_items_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'users';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'project_deliverable_items_deliverable_id_workspace_id_fkey';
+            columns: ['deliverable_id', 'workspace_id'];
+            isOneToOne: false;
+            referencedRelation: 'project_deliverables';
+            referencedColumns: ['id', 'workspace_id'];
+          },
+        ];
+      };
+      project_resources: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          project_id: string;
+          title: string;
+          /** An http(s) link without credentials. */
+          url: string;
+          kind: Database['public']['Enums']['project_resource_kind'];
+          description: string;
+          created_by: string | null;
+          version: number;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          project_id: string;
+          title: string;
+          url: string;
+          kind?: Database['public']['Enums']['project_resource_kind'];
+          description?: string;
+          created_by?: string | null;
+          version?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          project_id?: string;
+          title?: string;
+          url?: string;
+          kind?: Database['public']['Enums']['project_resource_kind'];
+          description?: string;
+          created_by?: string | null;
+          version?: number;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'project_resources_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'users';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'project_resources_project_id_workspace_id_fkey';
+            columns: ['project_id', 'workspace_id'];
+            isOneToOne: false;
+            referencedRelation: 'projects';
+            referencedColumns: ['id', 'workspace_id'];
+          },
+        ];
+      };
+      project_activity: {
+        /** Append-only; written by triggers and the report RPCs, never by clients. */
+        Row: {
+          id: string;
+          workspace_id: string;
+          project_id: string;
+          actor_id: string | null;
+          kind: ProjectActivityKind;
+          /** The milestone, deliverable, resource, task, report or link (no foreign key). */
+          subject_id: string | null;
+          /** `{ title, from?, to?, kind?, expiresAt? }`: labels only, at most 2000 bytes. */
+          payload: Json;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          project_id: string;
+          actor_id?: string | null;
+          kind: ProjectActivityKind;
+          subject_id?: string | null;
+          payload?: Json;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          project_id?: string;
+          actor_id?: string | null;
+          kind?: ProjectActivityKind;
+          subject_id?: string | null;
+          payload?: Json;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'project_activity_actor_id_fkey';
+            columns: ['actor_id'];
+            isOneToOne: false;
+            referencedRelation: 'profiles';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'project_activity_project_id_workspace_id_fkey';
+            columns: ['project_id', 'workspace_id'];
+            isOneToOne: false;
+            referencedRelation: 'projects';
+            referencedColumns: ['id', 'workspace_id'];
+          },
+        ];
+      };
+      project_reports: {
+        /** An approved client report: immutable, written only by `publish_project_report`. */
+        Row: {
+          id: string;
+          workspace_id: string;
+          project_id: string;
+          title: string;
+          /** The approved snapshot (format 1). */
+          snapshot: Json;
+          /** The approver. */
+          created_by: string | null;
+          /** When it was approved. */
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          project_id: string;
+          title: string;
+          snapshot: Json;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          project_id?: string;
+          title?: string;
+          snapshot?: Json;
+          created_by?: string | null;
+          created_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'project_reports_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'users';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'project_reports_project_id_workspace_id_fkey';
+            columns: ['project_id', 'workspace_id'];
+            isOneToOne: false;
+            referencedRelation: 'projects';
+            referencedColumns: ['id', 'workspace_id'];
+          },
+        ];
+      };
+      project_report_links: {
+        /** Share links; clients may read every column except `token_hash`. */
+        Row: {
+          id: string;
+          workspace_id: string;
+          report_id: string;
+          token_hash: string;
+          expires_at: string;
+          revoked_at: string | null;
+          revoked_by: string | null;
+          created_by: string | null;
+          created_at: string;
+          last_viewed_at: string | null;
+          view_count: number;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          report_id: string;
+          token_hash: string;
+          expires_at: string;
+          revoked_at?: string | null;
+          revoked_by?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          last_viewed_at?: string | null;
+          view_count?: number;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          report_id?: string;
+          token_hash?: string;
+          expires_at?: string;
+          revoked_at?: string | null;
+          revoked_by?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          last_viewed_at?: string | null;
+          view_count?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: 'project_report_links_created_by_fkey';
+            columns: ['created_by'];
+            isOneToOne: false;
+            referencedRelation: 'users';
+            referencedColumns: ['id'];
+          },
+          {
+            foreignKeyName: 'project_report_links_report_id_workspace_id_fkey';
+            columns: ['report_id', 'workspace_id'];
+            isOneToOne: false;
+            referencedRelation: 'project_reports';
+            referencedColumns: ['id', 'workspace_id'];
+          },
+          {
+            foreignKeyName: 'project_report_links_revoked_by_fkey';
+            columns: ['revoked_by'];
+            isOneToOne: false;
+            referencedRelation: 'users';
+            referencedColumns: ['id'];
+          },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -849,6 +1366,44 @@ export type Database = {
           detail: string | null;
         }[];
       };
+      reorder_project_milestones: {
+        /** `p_milestone_ids` lists exactly the project's active milestones, in the new order. */
+        Args: { p_project_id: string; p_milestone_ids: string[] };
+        Returns: undefined;
+      };
+      preview_project_report: {
+        /** `p_options`: `ProjectReportOptions`. Returns the snapshot publishing would store. */
+        Args: { p_project_id: string; p_options: Json };
+        Returns: Json;
+      };
+      publish_project_report: {
+        /**
+         * `p_expected` is the previewed snapshot; a different rebuild is refused (40001).
+         * `p_report_id` is chosen by the client once per approved preview: repeating the call
+         * after a lost response returns the same report instead of publishing it twice.
+         */
+        Args: { p_project_id: string; p_options: Json; p_expected: Json; p_report_id: string };
+        /** The report's id (`p_report_id`). */
+        Returns: string;
+      };
+      create_project_report_link: {
+        /** `p_expires_at` within 90 days. The token is returned once and never stored. */
+        Args: { p_report_id: string; p_expires_at: string };
+        Returns: {
+          link_id: string;
+          token: string;
+          expires_at: string;
+        }[];
+      };
+      revoke_project_report_link: {
+        Args: { p_link_id: string };
+        Returns: undefined;
+      };
+      read_shared_project_report: {
+        /** Callable by anon. Null for an unknown, malformed, expired or revoked token. */
+        Args: { p_token: string };
+        Returns: Json;
+      };
     };
     Enums: {
       workspace_role: 'owner' | 'admin' | 'member';
@@ -858,6 +1413,9 @@ export type Database = {
       task_status: 'inbox' | 'todo' | 'in_progress' | 'in_review' | 'done' | 'archived';
       task_priority: 'low' | 'normal' | 'high' | 'urgent';
       note_visibility: 'private' | 'workspace';
+      milestone_status: 'planned' | 'in_progress' | 'completed';
+      deliverable_status: 'planned' | 'in_progress' | 'internal_review' | 'ready_for_delivery' | 'delivered';
+      project_resource_kind: 'figma' | 'framer' | 'google_drive' | 'github' | 'reference' | 'other';
     };
     CompositeTypes: {
       [_ in never]: never;
@@ -879,6 +1437,26 @@ export type TimeEntryEndReason =
   | 'shutdown'
   | 'recovered'
   | 'settingsChanged';
+
+/** `project_activity.kind`: the project events the feed records (migration 15). */
+export type ProjectActivityKind =
+  | 'project_status_changed'
+  | 'task_completed'
+  | 'milestone_created'
+  | 'milestone_status_changed'
+  | 'milestone_rescheduled'
+  | 'milestone_archived'
+  | 'milestone_restored'
+  | 'deliverable_created'
+  | 'deliverable_status_changed'
+  | 'deliverable_rescheduled'
+  | 'deliverable_archived'
+  | 'deliverable_restored'
+  | 'resource_added'
+  | 'resource_removed'
+  | 'report_published'
+  | 'report_link_created'
+  | 'report_link_revoked';
 
 type PublicSchema = Database['public'];
 

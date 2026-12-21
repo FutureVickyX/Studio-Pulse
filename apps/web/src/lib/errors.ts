@@ -97,6 +97,12 @@ export function toProblem(error: unknown): Problem {
       return { kind: 'permission', message: isOwnMessage(message) ? sentence(message) : PERMISSION, code };
     case '23505':
       return { kind: 'duplicate', message: 'That already exists.', code };
+    case '40001':
+      return {
+        kind: 'conflict',
+        message: isOwnMessage(message) ? sentence(message) : 'Someone changed this meanwhile. Reload and try again.',
+        code,
+      };
     case '23503':
       return {
         kind: 'blocked',

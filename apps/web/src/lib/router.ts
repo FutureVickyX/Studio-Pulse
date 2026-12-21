@@ -1,17 +1,42 @@
 /**
  * Hash routes (`#/projects/…`), so the static build works on any host without server rewrites.
  * `parseRoute` / `formatRoute` are pure (unit-tested); `useRoute` follows `hashchange`.
- * A task opens as a panel over any page: `?task=<id>`.
+ * A task opens as a panel over any page: `?task=<id>`. A project's sections are a third segment
+ * (`#/projects/<id>/milestones`); its overview has none, so older links still open it.
+ * A client report's share link (anything under `#/r/`) is not a route: App renders it before any sign-in.
  */
 
 import { useCallback, useEffect, useState } from 'react';
 
+import { parseShareLink } from './projectModel';
+import type { ShareLink } from './projectModel';
+
 export type Section = 'overview' | 'projects' | 'tasks' | 'notes' | 'time' | 'analytics' | 'notifications' | 'automation';
+
+/** A project's sections, in the order of its tabs. */
+export const PROJECT_TABS = ['overview', 'tasks', 'milestones', 'resources', 'deliverables', 'time', 'activity', 'reports'] as const;
+export type ProjectTab = (typeof PROJECT_TABS)[number];
+
+export const PROJECT_TAB_LABEL: Readonly<Record<ProjectTab, string>> = {
+  overview: 'Overview',
+  tasks: 'Tasks',
+  milestones: 'Milestones',
+  resources: 'Resources',
+  deliverables: 'Deliverables',
+  time: 'Time and analytics',
+  activity: 'Activity',
+  reports: 'Client reports',
+};
+
+function isProjectTab(value: string | undefined): value is ProjectTab {
+  return value !== undefined && (PROJECT_TABS as readonly string[]).includes(value);
+}
 
 export type Route =
   | { readonly name: 'overview' }
   | { readonly name: 'projects' }
-  | { readonly name: 'project'; readonly id: string }
+  /** `tab` is absent for the overview. */
+  | { readonly name: 'project'; readonly id: string; readonly tab?: Exclude<ProjectTab, 'overview'> }
   | { readonly name: 'tasks'; readonly view: 'mine' | 'all' }
   | { readonly name: 'notes'; readonly id: string | null }
   | { readonly name: 'time' }
@@ -47,23 +72,38 @@ export function sectionOf(route: Route): Section {
   }
 }
 
+/**
+ * A path segment, decoded. Malformed percent-encoding (`%E0%A4%A`) is kept as typed: it then
+ * matches no id or tab, rather than throwing while the app starts (which would leave it blank).
+ */
+function decodeSegment(segment: string): string {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
 export function parseLocation(hash: string): Location {
   const raw = hash.replace(/^#/, '');
   const [path = '', query = ''] = raw.split('?', 2);
-  const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
+  const parts = path.split('/').filter(Boolean).map(decodeSegment);
   const task = new URLSearchParams(query).get('task');
   const taskId = task && ID.test(task) ? task.toLowerCase() : null;
   return { route: parseParts(parts), taskId };
 }
 
 function parseParts(parts: string[]): Route {
-  const [first, second] = parts;
+  const [first, second, third] = parts;
   switch (first) {
     case undefined:
     case '':
       return { name: 'overview' };
-    case 'projects':
-      return second && ID.test(second) ? { name: 'project', id: second.toLowerCase() } : { name: 'projects' };
+    case 'projects': {
+      if (!second || !ID.test(second)) return { name: 'projects' };
+      const id = second.toLowerCase();
+      return isProjectTab(third) && third !== 'overview' ? { name: 'project', id, tab: third } : { name: 'project', id };
+    }
     case 'tasks':
       return { name: 'tasks', view: second === 'all' ? 'all' : 'mine' };
     case 'notes':
@@ -86,7 +126,7 @@ export function formatRoute(route: Route): string {
     case 'projects':
       return '#/projects';
     case 'project':
-      return `#/projects/${encodeURIComponent(route.id)}`;
+      return `#/projects/${encodeURIComponent(route.id)}${route.tab ? `/${route.tab}` : ''}`;
     case 'tasks':
       return route.view === 'all' ? '#/tasks/all' : '#/tasks';
     case 'notes':
@@ -98,6 +138,14 @@ export function formatRoute(route: Route): string {
     case 'notifications': return '#/notifications';
     case 'automation': return '#/automation';
   }
+}
+
+/**
+ * The page a route shows, ignoring which section of a project is open: switching a project's
+ * tabs stays on the same page (the scroll position is kept, like opening the task panel).
+ */
+export function pageKey(route: Route): string {
+  return route.name === 'project' ? `#/projects/${route.id}` : formatRoute(route);
 }
 
 export function formatLocation(location: Location): string {
@@ -132,4 +180,15 @@ export function useNavigation(): Navigation {
     [go],
   );
   return { location, navigate, openTask };
+}
+
+/** The share link this tab shows (`#/r/…`, see `parseShareLink`), following hash changes; null otherwise. */
+export function useShareLink(): ShareLink | null {
+  const [link, setLink] = useState<ShareLink | null>(() => parseShareLink(window.location.hash));
+  useEffect(() => {
+    const onChange = () => setLink(parseShareLink(window.location.hash));
+    window.addEventListener('hashchange', onChange);
+    return () => window.removeEventListener('hashchange', onChange);
+  }, []);
+  return link;
 }

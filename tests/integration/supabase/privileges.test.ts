@@ -21,6 +21,15 @@ const TABLES = ([
   'notification_preferences',
   'notifications',
   'profiles',
+  'project_activity',
+  'project_deliverable_items',
+  'project_deliverable_tasks',
+  'project_deliverables',
+  'project_milestone_tasks',
+  'project_milestones',
+  'project_report_links',
+  'project_reports',
+  'project_resources',
   'projects',
   'task_comments',
   'task_subtasks',
@@ -40,6 +49,16 @@ const TABLE_GRANTS: Record<Table, TablePrivilege[]> = {
   notification_preferences: ['SELECT'], notifications: ['SELECT'], workspace_automation_settings: ['SELECT'],
   notes: ['DELETE', 'SELECT'],
   profiles: ['SELECT'],
+  project_activity: ['SELECT'],
+  project_deliverable_items: ['DELETE', 'SELECT'],
+  project_deliverable_tasks: ['DELETE', 'SELECT'],
+  project_deliverables: ['SELECT'],
+  project_milestone_tasks: ['DELETE', 'SELECT'],
+  project_milestones: ['SELECT'],
+  // Column-level SELECT only: token_hash is never readable.
+  project_report_links: [],
+  project_reports: ['SELECT'],
+  project_resources: ['DELETE', 'SELECT'],
   projects: ['DELETE', 'SELECT'],
   task_comments: ['DELETE', 'SELECT'],
   task_subtasks: ['DELETE', 'SELECT'],
@@ -61,6 +80,72 @@ const COLUMN_GRANTS: Record<Table, Partial<Record<ColumnPrivilege, typeof ALL | 
     UPDATE: ['archived_at', 'body', 'pinned', 'project_id', 'title', 'visibility'],
   },
   profiles: { SELECT: ALL, UPDATE: ['display_name'] },
+  // Append-only feeds and snapshots: written by triggers and SECURITY DEFINER RPCs only.
+  project_activity: { SELECT: ALL },
+  project_reports: { SELECT: ALL },
+  project_report_links: {
+    // Everything except token_hash.
+    SELECT: [
+      'created_at',
+      'created_by',
+      'expires_at',
+      'id',
+      'last_viewed_at',
+      'report_id',
+      'revoked_at',
+      'revoked_by',
+      'view_count',
+      'workspace_id',
+    ],
+  },
+  project_milestones: {
+    SELECT: ALL,
+    INSERT: [
+      'created_by',
+      'description',
+      'id',
+      'internal_notes',
+      'owner_id',
+      'position',
+      'project_id',
+      'status',
+      'target_date',
+      'title',
+      'workspace_id',
+    ],
+    // completed_at is trigger-maintained; version, created_* and updated_at are never client-set.
+    UPDATE: ['archived_at', 'description', 'internal_notes', 'owner_id', 'position', 'status', 'target_date', 'title'],
+  },
+  project_milestone_tasks: { SELECT: ALL, INSERT: ['milestone_id', 'task_id', 'workspace_id'] },
+  project_deliverables: {
+    SELECT: ALL,
+    INSERT: [
+      'created_by',
+      'delivery_url',
+      'description',
+      'due_date',
+      'id',
+      'milestone_id',
+      'owner_id',
+      'project_id',
+      'status',
+      'title',
+      'workspace_id',
+    ],
+    // delivered_at is trigger-maintained.
+    UPDATE: ['archived_at', 'delivery_url', 'description', 'due_date', 'milestone_id', 'owner_id', 'status', 'title'],
+  },
+  project_deliverable_tasks: { SELECT: ALL, INSERT: ['deliverable_id', 'task_id', 'workspace_id'] },
+  project_deliverable_items: {
+    SELECT: ALL,
+    INSERT: ['created_by', 'deliverable_id', 'done', 'id', 'position', 'title', 'workspace_id'],
+    UPDATE: ['done', 'position', 'title'],
+  },
+  project_resources: {
+    SELECT: ALL,
+    INSERT: ['created_by', 'description', 'id', 'kind', 'project_id', 'title', 'url', 'workspace_id'],
+    UPDATE: ['description', 'kind', 'title', 'url'],
+  },
   projects: {
     SELECT: ALL,
     INSERT: ['created_by', 'description', 'due_date', 'id', 'lead_id', 'name', 'start_date', 'status', 'workspace_id'],
@@ -152,6 +237,15 @@ const POLICY_COMMANDS: Record<Table, string[]> = {
   notification_preferences: ['INSERT','SELECT','UPDATE'], notifications: ['SELECT','UPDATE'], workspace_automation_settings: ['INSERT','SELECT','UPDATE'],
   notes: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'],
   profiles: ['SELECT', 'UPDATE'],
+  project_activity: ['SELECT'],
+  project_deliverable_items: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'],
+  project_deliverable_tasks: ['DELETE', 'INSERT', 'SELECT'],
+  project_deliverables: ['INSERT', 'SELECT', 'UPDATE'],
+  project_milestone_tasks: ['DELETE', 'INSERT', 'SELECT'],
+  project_milestones: ['INSERT', 'SELECT', 'UPDATE'],
+  project_report_links: ['SELECT'],
+  project_reports: ['SELECT'],
+  project_resources: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'],
   projects: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'],
   task_comments: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'],
   task_subtasks: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'],
@@ -168,10 +262,16 @@ const AUTHENTICATED_FUNCTIONS = [
   'accept_invitation',
   'analytics_time_summary',
   'create_invitation',
+  'create_project_report_link',
   'create_workspace',
   'my_workspaces',
+  'preview_project_report',
+  'publish_project_report',
+  'read_shared_project_report',
   'remove_member',
+  'reorder_project_milestones',
   'revoke_invitation',
+  'revoke_project_report_link',
   'set_member_role',
   'set_time_entry_attribution',
   'set_time_entry_visibility',
@@ -179,10 +279,19 @@ const AUTHENTICATED_FUNCTIONS = [
 ].sort();
 
 /**
+ * The one function anon may execute: the read-only client report behind a share token
+ * (Phase 4A). It returns an approved snapshot or null and reads nothing else for the caller.
+ */
+const ANON_FUNCTIONS = ['read_shared_project_report'];
+
+/**
  * The RLS helpers policies call as the user. They live in `private`, which PostgREST does not
  * expose, so they are not `/rest/v1/rpc/*` endpoints (migration 5/5).
  */
 const PRIVATE_FUNCTIONS = [
+  'can_edit_deliverable',
+  'can_edit_milestone',
+  'can_edit_project',
   'can_edit_task',
   'has_workspace_role',
   'is_active_member',
@@ -191,7 +300,17 @@ const PRIVATE_FUNCTIONS = [
 ].sort();
 
 const WORKER_FUNCTIONS = ['authorize_automation_worker','claim_automation_jobs','finish_automation_job','fail_automation_job','plan_automation_jobs'].sort();
-const INTERNAL_FUNCTIONS = ['automation_defaults','automation_config','validate_automation_preferences','automation_delivery_at','enqueue_automation','task_automation_events','automation_membership_schedule','plan_automation','automation_comment_activity','automation_settings_changed'].sort();
+const INTERNAL_FUNCTIONS = ['automation_defaults','automation_config','validate_automation_preferences','automation_delivery_at','enqueue_automation','task_automation_events','automation_membership_schedule','plan_automation','automation_comment_activity','automation_settings_changed',
+  // Phase 4A: the activity writers, the report builder and the task-move unlinker.
+  'build_project_report',
+  'project_activity_from_deliverables',
+  'project_activity_from_milestones',
+  'project_activity_from_projects',
+  'project_activity_from_resources',
+  'project_activity_from_tasks',
+  'record_project_activity',
+  'tasks_unlink_moved',
+].sort();
 const TRIGGER_FUNCTIONS = [
   'bump_version',
   'handle_new_user',
@@ -201,10 +320,19 @@ const TRIGGER_FUNCTIONS = [
   'prevent_workspace_change',
   'projects_check_lead',
   'projects_guard_delete',
+  'project_deliverables_check_milestone',
+  'project_deliverables_guard_fields',
+  'project_deliverables_track_delivery',
+  'project_links_check_project',
+  'project_milestones_bump_version',
+  'project_milestones_track_completion',
+  'project_records_check_owner',
+  'project_records_guard_archived',
   'promote_successor_owner',
   'set_updated_at',
   'task_comments_mark_edited',
   'tasks_check_assignee',
+  'tasks_guard_archived_links',
   'tasks_guard_delete',
   'tasks_move_time',
   'tasks_track_completion',
@@ -217,13 +345,18 @@ const SECURITY_DEFINER_FUNCTIONS = [
   'authorize_automation_worker','automation_outcomes','claim_automation_jobs','finish_automation_job','fail_automation_job','plan_automation_jobs',
   'accept_invitation',
   'create_invitation',
+  'create_project_report_link',
   'create_workspace',
   'handle_new_user',
   'my_workspaces',
+  'preview_project_report',
   'projects_guard_delete',
+  'publish_project_report',
+  'read_shared_project_report',
   'promote_successor_owner',
   'remove_member',
   'revoke_invitation',
+  'revoke_project_report_link',
   'set_member_role',
   'set_time_entry_visibility',
   'tasks_guard_delete',
@@ -413,6 +546,21 @@ describe('tables', () => {
       `select has_column_privilege('authenticated', 'public.workspace_invitations', 'token_hash', 'SELECT') as hash_select`,
     );
     expect(hash).toEqual({ hash_select: false });
+    const [link] = await db().admin<{ hash_select: boolean }>(
+      `select has_column_privilege('authenticated', 'public.project_report_links', 'token_hash', 'SELECT') as hash_select`,
+    );
+    expect(link).toEqual({ hash_select: false });
+  });
+
+  it('trigger-maintained, version and ownership columns of the project tables are not client-updatable', async () => {
+    const rows = await db().admin<{ name: string; update: boolean }>(
+      `select t || '.' || c as name, has_column_privilege('authenticated', ('public.' || t)::regclass, c, 'UPDATE') as update
+         from (values ('project_milestones', 'completed_at'), ('project_deliverables', 'delivered_at'),
+                      ('project_milestones', 'version'), ('project_deliverables', 'version'),
+                      ('project_resources', 'created_by'), ('project_milestones', 'project_id'),
+                      ('project_deliverables', 'project_id'), ('project_resources', 'project_id')) as v(t, c)`,
+    );
+    expect(rows.filter((r) => r.update)).toEqual([]);
   });
 
   it('auth.users is not readable or writable by clients', async () => {
@@ -431,9 +579,9 @@ describe('tables', () => {
 });
 
 describe('functions', () => {
-  it('anon and PUBLIC execute no function in public', async () => {
+  it('anon executes only the share-link reader, and PUBLIC no function in public', async () => {
     const list = await functions();
-    expect(list.filter((fn) => fn.anon).map((fn) => fn.name)).toEqual([]);
+    expect(list.filter((fn) => fn.anon).map((fn) => fn.name)).toEqual(ANON_FUNCTIONS);
     expect(list.filter((fn) => fn.nobody).map((fn) => fn.name)).toEqual([]);
   });
 

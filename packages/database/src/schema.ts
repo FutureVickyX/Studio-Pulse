@@ -30,9 +30,33 @@ export const Constants = {
       task_status: ['inbox', 'todo', 'in_progress', 'in_review', 'done', 'archived'],
       task_priority: ['low', 'normal', 'high', 'urgent'],
       note_visibility: ['private', 'workspace'],
+      milestone_status: ['planned', 'in_progress', 'completed'],
+      deliverable_status: ['planned', 'in_progress', 'internal_review', 'ready_for_delivery', 'delivered'],
+      project_resource_kind: ['figma', 'framer', 'google_drive', 'github', 'reference', 'other'],
     },
   },
 } as const;
+
+/** `project_activity.kind` (CHECK constraint), in the order the migration lists them. */
+export const PROJECT_ACTIVITY_KINDS = [
+  'project_status_changed',
+  'task_completed',
+  'milestone_created',
+  'milestone_status_changed',
+  'milestone_rescheduled',
+  'milestone_archived',
+  'milestone_restored',
+  'deliverable_created',
+  'deliverable_status_changed',
+  'deliverable_rescheduled',
+  'deliverable_archived',
+  'deliverable_restored',
+  'resource_added',
+  'resource_removed',
+  'report_published',
+  'report_link_created',
+  'report_link_revoked',
+] as const;
 
 /** `time_entries.kind` (CHECK constraint). */
 export const TIME_ENTRY_KINDS = ['active', 'idle'] as const;
@@ -245,6 +269,110 @@ export const TABLE_COLUMNS = {
     updated_at: dflt('timestamptz'),
     edited_at: opt('timestamptz'),
   },
+  project_milestones: {
+    id: dflt('uuid'),
+    workspace_id: req('uuid'),
+    project_id: req('uuid'),
+    title: req('text'),
+    description: dflt('text'),
+    internal_notes: dflt('text'),
+    status: dflt('enum:milestone_status'),
+    target_date: opt('date'),
+    owner_id: opt('uuid'),
+    position: dflt('integer'),
+    completed_at: opt('timestamptz'),
+    archived_at: opt('timestamptz'),
+    created_by: optDflt('uuid'),
+    version: dflt('integer'),
+    created_at: dflt('timestamptz'),
+    updated_at: dflt('timestamptz'),
+  },
+  project_milestone_tasks: {
+    milestone_id: req('uuid'),
+    task_id: req('uuid'),
+    workspace_id: req('uuid'),
+    created_at: dflt('timestamptz'),
+  },
+  project_deliverables: {
+    id: dflt('uuid'),
+    workspace_id: req('uuid'),
+    project_id: req('uuid'),
+    milestone_id: opt('uuid'),
+    title: req('text'),
+    description: dflt('text'),
+    status: dflt('enum:deliverable_status'),
+    owner_id: opt('uuid'),
+    due_date: opt('date'),
+    delivery_url: opt('text'),
+    delivered_at: opt('timestamptz'),
+    archived_at: opt('timestamptz'),
+    created_by: optDflt('uuid'),
+    version: dflt('integer'),
+    created_at: dflt('timestamptz'),
+    updated_at: dflt('timestamptz'),
+  },
+  project_deliverable_tasks: {
+    deliverable_id: req('uuid'),
+    task_id: req('uuid'),
+    workspace_id: req('uuid'),
+    created_at: dflt('timestamptz'),
+  },
+  project_deliverable_items: {
+    id: dflt('uuid'),
+    workspace_id: req('uuid'),
+    deliverable_id: req('uuid'),
+    title: req('text'),
+    done: dflt('boolean'),
+    position: dflt('integer'),
+    created_by: optDflt('uuid'),
+    created_at: dflt('timestamptz'),
+    updated_at: dflt('timestamptz'),
+  },
+  project_resources: {
+    id: dflt('uuid'),
+    workspace_id: req('uuid'),
+    project_id: req('uuid'),
+    title: req('text'),
+    url: req('text'),
+    kind: dflt('enum:project_resource_kind'),
+    description: dflt('text'),
+    created_by: optDflt('uuid'),
+    version: dflt('integer'),
+    created_at: dflt('timestamptz'),
+    updated_at: dflt('timestamptz'),
+  },
+  project_activity: {
+    id: dflt('uuid'),
+    workspace_id: req('uuid'),
+    project_id: req('uuid'),
+    actor_id: opt('uuid'),
+    kind: oneOf(req('text'), PROJECT_ACTIVITY_KINDS),
+    subject_id: opt('uuid'),
+    payload: dflt('jsonb'),
+    created_at: dflt('timestamptz'),
+  },
+  project_reports: {
+    id: dflt('uuid'),
+    workspace_id: req('uuid'),
+    project_id: req('uuid'),
+    title: req('text'),
+    snapshot: req('jsonb'),
+    created_by: optDflt('uuid'),
+    created_at: dflt('timestamptz'),
+  },
+  project_report_links: {
+    id: dflt('uuid'),
+    workspace_id: req('uuid'),
+    report_id: req('uuid'),
+    token_hash: req('text'),
+    expires_at: req('timestamptz'),
+    revoked_at: opt('timestamptz'),
+    revoked_by: opt('uuid'),
+    created_by: optDflt('uuid'),
+    created_at: dflt('timestamptz'),
+    last_viewed_at: opt('timestamptz'),
+    view_count: dflt('integer'),
+  },
 } as const satisfies Record<string, Record<string, ColumnSpec>>;
 
 export type TableName = keyof typeof TABLE_COLUMNS;
@@ -328,6 +456,46 @@ export const TABLE_RELATIONSHIPS = {
     fk('task_comments_author_id_fkey', ['author_id'], 'profiles', ['id'], false),
     fk('task_comments_task_id_workspace_id_fkey', ['task_id', 'workspace_id'], 'tasks', ['id', 'workspace_id'], false),
     fk('task_comments_workspace_id_fkey', ['workspace_id'], 'workspaces', ['id'], false),
+  ],
+  project_milestones: [
+    fk('project_milestones_created_by_fkey', ['created_by'], 'users', ['id'], false),
+    fk('project_milestones_owner_id_fkey', ['owner_id'], 'profiles', ['id'], false),
+    fk('project_milestones_project_id_workspace_id_fkey', ['project_id', 'workspace_id'], 'projects', ['id', 'workspace_id'], false),
+  ],
+  project_milestone_tasks: [
+    fk('project_milestone_tasks_milestone_id_workspace_id_fkey', ['milestone_id', 'workspace_id'], 'project_milestones', ['id', 'workspace_id'], false),
+    fk('project_milestone_tasks_task_id_workspace_id_fkey', ['task_id', 'workspace_id'], 'tasks', ['id', 'workspace_id'], false),
+  ],
+  project_deliverables: [
+    fk('project_deliverables_created_by_fkey', ['created_by'], 'users', ['id'], false),
+    fk('project_deliverables_milestone_id_workspace_id_fkey', ['milestone_id', 'workspace_id'], 'project_milestones', ['id', 'workspace_id'], false),
+    fk('project_deliverables_owner_id_fkey', ['owner_id'], 'profiles', ['id'], false),
+    fk('project_deliverables_project_id_workspace_id_fkey', ['project_id', 'workspace_id'], 'projects', ['id', 'workspace_id'], false),
+  ],
+  project_deliverable_tasks: [
+    fk('project_deliverable_tasks_deliverable_id_workspace_id_fkey', ['deliverable_id', 'workspace_id'], 'project_deliverables', ['id', 'workspace_id'], false),
+    fk('project_deliverable_tasks_task_id_workspace_id_fkey', ['task_id', 'workspace_id'], 'tasks', ['id', 'workspace_id'], false),
+  ],
+  project_deliverable_items: [
+    fk('project_deliverable_items_created_by_fkey', ['created_by'], 'users', ['id'], false),
+    fk('project_deliverable_items_deliverable_id_workspace_id_fkey', ['deliverable_id', 'workspace_id'], 'project_deliverables', ['id', 'workspace_id'], false),
+  ],
+  project_resources: [
+    fk('project_resources_created_by_fkey', ['created_by'], 'users', ['id'], false),
+    fk('project_resources_project_id_workspace_id_fkey', ['project_id', 'workspace_id'], 'projects', ['id', 'workspace_id'], false),
+  ],
+  project_activity: [
+    fk('project_activity_actor_id_fkey', ['actor_id'], 'profiles', ['id'], false),
+    fk('project_activity_project_id_workspace_id_fkey', ['project_id', 'workspace_id'], 'projects', ['id', 'workspace_id'], false),
+  ],
+  project_reports: [
+    fk('project_reports_created_by_fkey', ['created_by'], 'users', ['id'], false),
+    fk('project_reports_project_id_workspace_id_fkey', ['project_id', 'workspace_id'], 'projects', ['id', 'workspace_id'], false),
+  ],
+  project_report_links: [
+    fk('project_report_links_created_by_fkey', ['created_by'], 'users', ['id'], false),
+    fk('project_report_links_report_id_workspace_id_fkey', ['report_id', 'workspace_id'], 'project_reports', ['id', 'workspace_id'], false),
+    fk('project_report_links_revoked_by_fkey', ['revoked_by'], 'users', ['id'], false),
   ],
 } as const satisfies Record<TableName, readonly RelationshipSpec[]>;
 
@@ -462,6 +630,41 @@ export const FUNCTIONS = {
     },
     // SECURITY INVOKER: every insert is checked by RLS as the calling user.
     securityDefiner: false,
+  },
+  reorder_project_milestones: {
+    args: { p_project_id: req('uuid'), p_milestone_ids: req('uuid[]') },
+    returns: { kind: 'void' },
+    // SECURITY INVOKER: RLS decides which milestones the caller may move.
+    securityDefiner: false,
+  },
+  preview_project_report: {
+    args: { p_project_id: req('uuid'), p_options: req('jsonb') },
+    returns: { kind: 'scalar', type: 'jsonb' },
+    securityDefiner: true,
+  },
+  publish_project_report: {
+    args: { p_project_id: req('uuid'), p_options: req('jsonb'), p_expected: req('jsonb'), p_report_id: req('uuid') },
+    returns: { kind: 'scalar', type: 'uuid' },
+    securityDefiner: true,
+  },
+  create_project_report_link: {
+    args: { p_report_id: req('uuid'), p_expires_at: req('timestamptz') },
+    returns: {
+      kind: 'table',
+      columns: { link_id: req('uuid'), token: req('text'), expires_at: req('timestamptz') },
+    },
+    securityDefiner: true,
+  },
+  revoke_project_report_link: {
+    args: { p_link_id: req('uuid') },
+    returns: { kind: 'void' },
+    securityDefiner: true,
+  },
+  read_shared_project_report: {
+    args: { p_token: req('text') },
+    returns: { kind: 'scalar', type: 'jsonb' },
+    // The one function anon may execute: it checks the token itself.
+    securityDefiner: true,
   },
 } as const satisfies Record<string, FunctionSpec>;
 

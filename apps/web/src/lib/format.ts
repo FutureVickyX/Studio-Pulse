@@ -23,6 +23,22 @@ export function formatDay(day: string, now = Date.now()): string {
   }).format(value);
 }
 
+/** 'YYYY-MM-DD' → "3 December 2026": a calendar date with no relation to today (client reports). */
+export function formatLongDay(day: string): string {
+  const [year, month, date] = day.split('-').map(Number);
+  if (!year || !month || !date) return day;
+  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+    new Date(Date.UTC(year, month - 1, date, 12)),
+  );
+}
+
+/** An instant → "3 December 2026", on the viewer's calendar. */
+export function formatLongDate(iso: string): string {
+  const ms = Date.parse(iso);
+  if (Number.isNaN(ms)) return '';
+  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric', timeZone: TIME_ZONE }).format(ms);
+}
+
 /** An instant → "14:05" today, "Mon 14:05" this week, "3 Nov" otherwise. */
 export function formatWhen(iso: string, now = Date.now()): string {
   const ms = Date.parse(iso);

@@ -2020,3 +2020,617 @@ button.web-row:hover .web-row__title {
 .web-digest-facts dt { color: var(--sp-text-muted); font-size: var(--sp-text-sm); }
 .web-digest-facts dd { font-size: var(--sp-text-xl); margin: 4px 0; font-variant-numeric: tabular-nums; }
 @media(max-width:600px) { .web-automation-fields { grid-template-columns: minmax(0,1fr); } }
+
+/* ---- Project operations (Phase 4A) ------------------------------------------------------ */
+
+/* The project's sections: links styled like the sidebar's, in one row that scrolls sideways on
+   narrow screens instead of wrapping. */
+.web-tabs {
+  margin: 4px 0 0;
+  border-bottom: var(--sp-hairline) solid var(--sp-border);
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.web-tabs ul {
+  display: flex;
+  gap: 2px;
+  margin: 0;
+  padding: 0 0 6px;
+  list-style: none;
+}
+
+.web-tabs__item {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--sp-radius-md);
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-sm);
+  font-weight: 500;
+  letter-spacing: var(--sp-caps-tracking);
+  text-transform: uppercase;
+  font-variation-settings: 'wdth' 100;
+  text-decoration: none;
+  white-space: nowrap;
+  transition:
+    background-color var(--sp-duration) var(--sp-ease),
+    color var(--sp-duration) var(--sp-ease);
+}
+
+.web-tabs__item:hover:not([aria-current='page']) {
+  background: var(--sp-hover);
+  color: var(--sp-text);
+}
+
+.web-tabs__item[aria-current='page'] {
+  background: var(--sp-selected);
+  color: var(--sp-on-selected);
+}
+
+.web-tabs__item:focus-visible {
+  outline: 2px solid var(--sp-focus);
+  outline-offset: -2px;
+}
+
+.web-tab-panel {
+  min-width: 0;
+}
+
+/* Two columns from 1100 px, the first wider (overview). */
+@media (min-width: 1100px) {
+  .web-grid-2--split {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+.web-summary--project .web-tile {
+  min-height: 112px;
+}
+
+.web-tile__value--text {
+  font-size: var(--sp-text-lg);
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.web-tile__alert {
+  color: var(--sp-danger-text);
+  font-size: var(--sp-text-sm);
+  font-weight: 600;
+}
+
+.web-tile .web-progress {
+  flex: none;
+}
+
+.web-row[aria-current='true'] {
+  box-shadow: inset 2px 0 0 var(--sp-accent);
+  padding-left: 10px;
+}
+
+.web-row__aside--stack {
+  gap: 8px;
+}
+
+.web-row__aside .sp-btn + .sp-btn,
+.web-row__aside .sp-badge + .sp-btn {
+  margin-left: 4px;
+}
+
+.web-fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.web-fieldset > legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+/* Long task lists scroll inside the dialog. */
+.web-task-picker .web-checklist {
+  max-height: 220px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+/* Milestones: the plan, one numbered entry per milestone. */
+.web-plan {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.web-plan__item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+  border-top: var(--sp-hairline) solid var(--sp-border);
+}
+
+.web-plan__item:first-child {
+  border-top: 0;
+}
+
+.web-plan__main {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.web-plan__main .web-progress {
+  flex: none;
+  max-width: 320px;
+}
+
+.web-plan__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.web-plan__index {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--sp-radius-sm);
+  background: var(--sp-surface-3);
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.web-plan__name {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--sp-text);
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.web-plan__name:hover {
+  color: var(--sp-accent-text);
+}
+
+.web-plan__name:focus-visible {
+  outline: 2px solid var(--sp-focus);
+  outline-offset: 2px;
+}
+
+.web-plan__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  color: var(--sp-text-faint);
+  font-size: var(--sp-text-sm);
+}
+
+.web-plan__text {
+  max-width: 680px;
+  margin: 0;
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-sm);
+  white-space: pre-wrap;
+}
+
+.web-plan__actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 2px;
+}
+
+/* A deliverable's dialog: the form, and beside it (wide screens) its checklist and history. */
+.web-deliverable {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+@media (min-width: 900px) {
+  .web-deliverable {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+.web-deliverable__side {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.web-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0 0 0 12px;
+  border-left: var(--sp-hairline) solid var(--sp-border-strong);
+  list-style: none;
+  font-size: var(--sp-text-sm);
+}
+
+.web-timeline__item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* Resource links: kind, title (the link), host. */
+.web-resource {
+  align-items: flex-start;
+}
+
+.web-resource__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.web-resource__title,
+.web-external {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--sp-text);
+  font-weight: 500;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+
+a.web-resource__title:hover,
+a.web-external:hover {
+  color: var(--sp-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+a.web-resource__title:focus-visible,
+a.web-external:focus-visible {
+  outline: 2px solid var(--sp-focus);
+  outline-offset: 2px;
+}
+
+.web-resource__text {
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-sm);
+  white-space: pre-wrap;
+}
+
+/* Activity: who, what, when. */
+.web-activity {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.web-activity__item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: var(--sp-hairline) solid var(--sp-border);
+  font-size: var(--sp-text-sm);
+}
+
+.web-activity__item:first-child {
+  border-top: 0;
+}
+
+.web-activity__text {
+  color: var(--sp-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.web-activity__actor {
+  color: var(--sp-text);
+  font-weight: 500;
+}
+
+.web-activity__when {
+  color: var(--sp-text-faint);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.web-activity__more {
+  display: flex;
+  justify-content: center;
+  padding-top: 10px;
+}
+
+.web-people {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.web-people__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Client reports: composing, the preview and the document. */
+.web-report-compose__choices {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+@media (min-width: 1100px) {
+  .web-report-compose__choices {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.web-report-compose__choices .web-checklist {
+  max-height: 260px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.web-report-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 20px;
+  padding-top: 20px;
+  border-top: var(--sp-hairline) solid var(--sp-border);
+}
+
+.web-report-frame {
+  padding: 24px;
+  border: var(--sp-hairline) solid var(--sp-border);
+  border-radius: var(--sp-radius-md);
+  background: var(--sp-surface-2);
+}
+
+.web-share-new {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.web-share-new .sp-input {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--sp-font-mono);
+}
+
+.web-report-doc {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  max-width: 760px;
+  color: var(--sp-text);
+}
+
+.web-report-doc__header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.web-report-doc__eyebrow {
+  margin: 0;
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-sm);
+  font-weight: 600;
+  letter-spacing: var(--sp-caps-tracking);
+  text-transform: uppercase;
+}
+
+.web-report-doc__title {
+  margin: 0;
+  font-size: var(--sp-text-2xl);
+  font-weight: 600;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.web-report-doc__facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  margin: 6px 0 0;
+  font-size: var(--sp-text-sm);
+}
+
+.web-report-doc__facts dt {
+  color: var(--sp-text-faint);
+}
+
+.web-report-doc__facts dd {
+  margin: 0;
+}
+
+.web-report-doc__message,
+.web-report-doc__text {
+  margin: 0;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.web-report-doc__text {
+  color: var(--sp-text-muted);
+}
+
+.web-report-doc__section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  break-inside: avoid-page;
+}
+
+.web-report-doc__heading {
+  margin: 0;
+  padding-bottom: 6px;
+  border-bottom: var(--sp-hairline) solid var(--sp-border);
+  font-size: var(--sp-text-md);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.web-report-doc__list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.web-report-doc__item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  break-inside: avoid;
+}
+
+.web-report-doc__item-title {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.web-report-doc__item-detail {
+  color: var(--sp-text-faint);
+  font-size: var(--sp-text-sm);
+}
+
+/* The public share-link page: the report alone, nothing of the workspace. */
+.web-shared {
+  min-height: 100%;
+  background: var(--sp-bg);
+  overflow-y: auto;
+}
+
+.web-shared__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 16px 24px;
+  border-bottom: var(--sp-hairline) solid var(--sp-border);
+}
+
+.web-shared__label {
+  flex: 1;
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-sm);
+  font-weight: 600;
+  letter-spacing: var(--sp-caps-tracking);
+  text-transform: uppercase;
+}
+
+.web-shared__main {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 840px;
+  margin: 0 auto;
+  padding: 32px 24px 48px;
+}
+
+.web-shared__footnote {
+  margin: 0;
+  color: var(--sp-text-faint);
+  font-size: var(--sp-text-sm);
+}
+
+@media (max-width: 760px) {
+  .web-plan__item {
+    flex-direction: column;
+  }
+
+  .web-report-frame {
+    padding: 16px;
+  }
+
+  .web-shared__main {
+    padding: 20px 16px 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .web-tabs__item {
+    transition: none;
+  }
+}
+
+/* Printing a client report (Print or save as PDF): `printReport` copies the report into
+   .web-print-root and sets data-print on <html> while the print dialog is open; only that copy is
+   printed, in dark ink on white paper. */
+.web-print-root {
+  display: none;
+}
+
+@media print {
+  html[data-print='report'],
+  html[data-print='report'] body {
+    height: auto;
+    background: #fff;
+    overflow: visible;
+  }
+
+  html[data-print='report'] body > :not(.web-print-root) {
+    display: none !important;
+  }
+
+  html[data-print='report'] .web-print-root {
+    display: block;
+  }
+
+  .web-print-root .web-report-doc {
+    max-width: none;
+    color: #1a1a1a;
+  }
+
+  .web-print-root .web-report-doc__text,
+  .web-print-root .web-report-doc__eyebrow {
+    color: #444;
+  }
+
+  .web-print-root .web-report-doc__facts dt,
+  .web-print-root .web-report-doc__item-detail {
+    color: #666;
+  }
+
+  .web-print-root .web-report-doc__heading {
+    border-color: #ccc;
+  }
+}

@@ -7,7 +7,7 @@ import { browserStorage, readPreferences } from '../lib/analytics';
 import { Sidebar } from './Sidebar';
 import type { Problem } from '../lib/errors';
 import { watchWorkspace, type ConnectionState } from '../lib/realtime';
-import { formatRoute, sectionOf } from '../lib/router';
+import { formatRoute, pageKey, sectionOf } from '../lib/router';
 import type { Route } from '../lib/router';
 import { useAutomationRefresh, useNotificationFeed } from './automation';
 import { NotificationsView } from '../views/NotificationsView';
@@ -32,7 +32,7 @@ export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Prob
   const { route, taskId } = location;
   const section = sectionOf(route);
   const mainRef = useRef<HTMLElement>(null);
-  const shownPage = useRef<{ route: string; taskId: string | null } | null>(null);
+  const shownPage = useRef<{ page: string; route: string; taskId: string | null } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
   const [connection, setConnection] = useState<ConnectionState>(() => typeof navigator !== 'undefined' && !navigator.onLine ? 'Offline' : 'Connecting');
@@ -64,14 +64,16 @@ export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Prob
   useEffect(() => watchWorkspace(client, workspace.id, (table) => refreshTable(workspace.id, table), setConnection), [client, workspace.id]);
 
   // The mobile menu closes on any navigation. A page (or the current one picked again) starts at
-  // the top, but opening or closing the task panel, which only changes ?task=, keeps the scroll.
+  // the top, but opening or closing the task panel, which only changes ?task=, keeps the scroll,
+  // and so does switching a project's tabs (the same page, see `pageKey`; ProjectDetailView brings
+  // its tab bar back into view when the scroll has left it above).
   // Compared as strings: every hashchange parses a new route object.
   useEffect(() => {
     setMenuOpen(false);
-    const page = { route: formatRoute(location.route), taskId: location.taskId };
+    const page = { page: pageKey(location.route), route: formatRoute(location.route), taskId: location.taskId };
     const previous = shownPage.current;
     shownPage.current = page;
-    if (previous && previous.route === page.route && previous.taskId !== page.taskId) return;
+    if (previous && previous.page === page.page && (previous.route !== page.route || previous.taskId !== page.taskId)) return;
     mainRef.current?.scrollTo({ top: 0 });
   }, [location]);
 
@@ -114,7 +116,7 @@ function Page({ route }: { route: Exclude<Route, { name: 'analytics' }> }) {
     case 'projects':
       return <ProjectsView />;
     case 'project':
-      return <ProjectDetailView key={route.id} projectId={route.id} />;
+      return <ProjectDetailView key={route.id} projectId={route.id} tab={route.tab ?? 'overview'} />;
     case 'tasks':
       return <TasksView view={route.view} />;
     case 'notes':

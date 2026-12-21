@@ -20,19 +20,19 @@ import { TIME_ENTRY_COLUMNS } from './time';
 import type { TimeEntry } from './time';
 import type { NoteDraft, SaveOutcome } from './autosave';
 
-type Result<T> = { data: T | null; error: unknown };
+export type Result<T> = { data: T | null; error: unknown };
 
-function fail(error: unknown): never {
+export function fail(error: unknown): never {
   throw new ProblemError(toProblem(error));
 }
 
-function must<T>({ data, error }: Result<T>): T {
+export function must<T>({ data, error }: Result<T>): T {
   if (error) fail(error);
   if (data === null) fail({ code: 'PGRST116' });
   return data;
 }
 
-function list<T>({ data, error }: Result<T[]>): T[] {
+export function list<T>({ data, error }: Result<T[]>): T[] {
   if (error) fail(error);
   return data ?? [];
 }
@@ -125,7 +125,7 @@ export async function insertOnce<T>(
 export type Versioned<T> = { readonly status: 'saved'; readonly row: T } | { readonly status: 'conflict'; readonly current: T };
 
 /** After an update matched nothing: who is right? */
-function settleUnmatched<T extends { version: number }>(current: T | null, version: number): Versioned<T> {
+export function settleUnmatched<T extends { version: number }>(current: T | null, version: number): Versioned<T> {
   if (current === null) fail({ code: 'P0002', message: 'this item was deleted or is no longer shared with you' });
   if (current.version === version) fail({ code: '42501' }); // same version, still refused: no permission
   return { status: 'conflict', current };
@@ -628,7 +628,7 @@ export interface MySessionsPageQuery extends MySessionsQuery {
 }
 
 /** A value in PostgREST's `or=(…)` syntax, quoted so its `:` `.` and `+` are read literally. */
-function orValue(value: string): string {
+export function orValue(value: string): string {
   return `"${value.replace(/["\\]/g, (char) => `\\${char}`)}"`;
 }
 

@@ -1,4 +1,4 @@
-# Studio Pulse — Supabase backend (Phases 2A, 2B, 3A and 3B)
+# Studio Pulse — Supabase backend (Phases 2A, 2B, 3A, 3B and 4A)
 
 Phase 2A adds team identity, a workspace-scoped Postgres schema protected by Row Level Security,
 and reliable upload of the intervals the desktop tracker records locally. The tracker, idle
@@ -14,6 +14,11 @@ protected before was widened.
 Phase 3A adds one read-only reporting function for the workspace's Analytics page and project
 Insights (migration 10, [§5](#analytics-phase-3a-migration-10)). It runs as the caller under RLS;
 nothing else changes.
+
+Phase 4A adds project operations (migration 15, [§5](#project-operations-phase-4a-migration-15)):
+milestones, deliverables, resource links, a project activity feed and optional client reports with
+expiring, revocable share links. It is additive; the desktop's tables and roles are untouched.
+See [project-operations.md](project-operations.md).
 
 ## 1. Set up a project
 
@@ -62,6 +67,7 @@ Migrations live in `supabase/migrations/` and run in filename order:
 | `20261112120000_automation_foundation.sql` | Phase 3B. Recipient-private notifications/preferences, administrator workspace switches, private jobs/leases/attempts, task event triggers and service-only worker operations |
 | `20261112120100_automation_scheduling.sql` | Phase 3B. Calendar planner, quiet hours, date-only deadlines, digest occurrences, comment activity and notification Realtime |
 | `20261112120200_automation_scheduler_extensions.sql` | Phase 3B. Enables available hosting extensions (`pg_cron`, `pg_net`) and restricts HTTP queue access; creates no schedule or credential |
+| `20261204090000_project_operations.sql` | Phase 4A. `project_milestones`, `project_deliverables` (with `project_deliverable_items` checklists), task links for both, `project_resources` (http(s) links only), the trigger-written `project_activity` feed, immutable `project_reports` snapshots and `project_report_links` (sha256 of the token only). Archived projects become read-only for these; the project delete guard counts them. RPCs: `reorder_project_milestones`, `preview_project_report`, `publish_project_report`, `create_project_report_link`, `revoke_project_report_link`, and `read_shared_project_report`, the one function `anon` may execute |
 | `20261119090000_automation_hardening.sql` | Phase 3C integration fixes. Preferences stored canonically (integer settings as integers, tz-database zone spelling) and read defensively; the planner isolates each membership, so one unusable schedule cannot stop planning for every workspace; a reminder hour inside quiet hours is planned when quiet hours end; a time-zone change retires pending calendar jobs from the old zone; claiming tolerates a requeued job; administrator outcomes no longer reveal members' private preferences. Redefines functions only: no table, policy or grant changes |
 
 Phase 3B hosting is a separate explicit step: [automation.md](automation.md). The client needs
@@ -186,7 +192,7 @@ configured in this build. Debug builds also read the two variables at runtime.
 
 - **Row Level Security on every table.** Clients send the publishable key plus the user's JWT,
   so every query is evaluated as `authenticated` for that user. `anon` has no table privileges at
-  all.
+  all, and may execute exactly one function: `read_shared_project_report(token)` (Phase 4A, below).
 - **Least privilege.** Grants start from nothing: `select`/`delete` where a policy allows it,
   and column-level `insert`/`update` grants. A client cannot set `completed_at`, `version`,
   `owner_id` on update, `time_entry_visibility`, `token_hash`, and so on.
@@ -269,6 +275,45 @@ application_id)` returns one `total` row, then `period`, `member`, `project`, `t
   afterwards; `overlap_ms` on the total row is the duplicate time left out. The rules are in
   `docs/analytics.md`.
 - Until it is applied, the web app's Analytics page says the database needs migration 10 (§10).
+
+### Project operations (Phase 4A, migration 15)
+
+Rules in full: [project-operations.md](project-operations.md). The security-relevant points:
+
+- **Same conventions.** Every table has RLS, `(x_id, workspace_id)` composite foreign keys,
+  column-level `insert`/`update` grants (`completed_at`, `delivered_at`, `version`, `created_by` on
+  update, `token_hash`… are not client-writable), `version` bumps, trimmed bounded text and a
+  covering index per foreign key. Helpers `private.can_edit_project`, `can_edit_milestone` and
+  `can_edit_deliverable` are `SECURITY DEFINER` in `private`; trigger functions are not executable
+  by clients.
+- **Who writes.** Project editors (owners, admins, the project's lead) plan milestones and
+  deliverables. A deliverable's responsible member updates it, its checklist and task links, but a
+  trigger refuses reassigning, moving or archiving it (`42501`). Any member adds resource links;
+  the creator or an editor changes or deletes them. `project_activity`, `project_reports` and
+  `project_report_links` have no client write grants at all: triggers and these functions write
+  them.
+- **Archived projects** refuse writes to their milestones, deliverables, links, checklists and
+  resources (`22023`), including deleting link rows, and refuse moving, un-projecting or deleting a
+  task that is linked to them (`tasks_guard_archived_links`); deleting the project's workspace
+  still cascades.
+- **Archived milestones and deliverables** are read-only until an editor restores them (`22023`),
+  including their task links and checklist items.
+- **`SECURITY DEFINER` functions** (all with `search_path = ''`, each checking the caller first):
+
+| Function | Who |
+| --- | --- |
+| `reorder_project_milestones(project, ids)` | project editors. `ids` must be exactly the active milestones (`40001` otherwise) |
+| `preview_project_report(project, options)` | project editors. Returns the snapshot publishing would store |
+| `publish_project_report(project, options, expected, report_id)` | project editors. Stores the rebuilt snapshot only if it equals `expected` (`40001`). `report_id` is chosen by the client per approved preview: a repeat by the same editor returns that report without publishing it again; an id already used otherwise is refused (`22023`) |
+| `create_project_report_link(report, expires_at)` | project editors. Expiry more than 5 minutes and at most 90 days ahead (up to 91 days is accepted and clamped to 90, for client clock skew); at most 10 active links (`54000`), counted under a row lock on the report. Returns the token once; stores its SHA-256 |
+| `revoke_project_report_link(link)` | project editors. Idempotent |
+| `read_shared_project_report(token)` | **`anon` and `authenticated`**. Returns `{report, publishedAt, expiresAt}` for a live link, else `null` (unknown, malformed, expired and revoked look the same); counts the view (the count saturates at the `integer` maximum) |
+
+- **The `anon` exception is deliberate and tested.** `anon` still has no table privileges and no
+  other function (`tests/integration/supabase/anon.test.ts`, `privileges.test.ts`). The function
+  reads no table on the caller's behalf beyond the one matching link and its report.
+- **Realtime.** The new tables join `supabase_realtime`, except `project_report_links`, so token
+  hashes are never broadcast.
 
 ## 6. Sync semantics
 

@@ -1,22 +1,14 @@
-/** One project: details, its tasks, its notes and Insights (the recorded time attributed to it). */
+/**
+ * One project: its header (details, Edit, Archive, Delete) above tabs for the overview, tasks,
+ * milestones, resource links, deliverables, time and analytics (Insights: the recorded time
+ * attributed to it), activity and client reports. Each tab has its own address
+ * (`#/projects/<id>/<tab>`).
+ */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { StudioPulseClient } from '@studio-pulse/database';
 import { addDays } from '@studio-pulse/time-engine';
-import {
-  Banner,
-  Button,
-  Card,
-  EmptyState,
-  IconChevronLeft,
-  IconNotes,
-  IconPencil,
-  IconPlus,
-  IconTasks,
-  IconTrash,
-  SegmentedControl,
-  Tooltip,
-} from '@studio-pulse/ui';
+import { Banner, Button, Card, EmptyState, IconChevronLeft, IconPencil, IconTrash, Tooltip } from '@studio-pulse/ui';
 
 import * as api from '../lib/api';
 import type { AnalyticsSummaryParams } from '../lib/api';
@@ -40,21 +32,29 @@ import {
 } from '../lib/analytics';
 import type { ProjectInsightsRange, ReportBucket, ReportRow, TaskSelection } from '../lib/analytics';
 import { ProblemError, isTimeZoneProblem, toReportProblem } from '../lib/errors';
-import { canEditProject, canManageProjects, filterNotes, filterTasks, noteTitle, sortTasks, taskProgress } from '../lib/model';
+import { canEditProject, canManageProjects, taskProgress } from '../lib/model';
 import type { Project, Task } from '../lib/model';
-import type { Route } from '../lib/router';
+import type { ProjectTab, Route } from '../lib/router';
 import { useQuery } from '../lib/store';
-import { TIME_ZONE, formatDay, formatRelative, todayKey } from '../lib/format';
-import { ConfirmDialog, LoadingRows, PageHeader, ProblemBanner, ProjectStatusBadge, useAction, useDraftId } from '../components/common';
+import { TIME_ZONE, formatDay, formatRelative } from '../lib/format';
+import { ConfirmDialog, LoadingRows, PageHeader, ProblemBanner, ProjectStatusBadge, useAction } from '../components/common';
 import { notifyProblem, notifySuccess } from '../components/notices';
 import { ProjectDialog } from '../components/ProjectForm';
-import { NewTaskDialog } from '../components/TaskForm';
-import { TaskRow } from '../components/TaskRow';
-import { cacheCreatedNote, useAttributedTime, useNotes, useProjects, useRefresh, useTasks, useWorkspace } from '../app/workspace';
+import { useAttributedTime, useNotes, useProjects, useRefresh, useTasks, useWorkspace } from '../app/workspace';
+import { useDeliverablePlan, useMilestonePlan, useReports, useResources } from '../app/projectData';
 
 import { ProjectInsights, taskListItems } from './analytics';
+import { ActivityTab } from './project/ActivityTab';
+import { DeliverablesTab } from './project/DeliverablesTab';
+import { MilestonesTab } from './project/MilestonesTab';
+import { OverviewTab } from './project/OverviewTab';
+import { ProjectTabs } from './project/common';
+import { tabBarAboveView } from './project/planEdit';
+import { ReportsTab } from './project/ReportsTab';
+import { ResourcesTab } from './project/ResourcesTab';
+import { TasksTab } from './project/TasksTab';
 
-export function ProjectDetailView({ projectId }: { projectId: string }) {
+export function ProjectDetailView({ projectId, tab = 'overview' }: { projectId: string; tab?: ProjectTab }) {
   const { nav } = useWorkspace();
   const projects = useProjects();
   const project = projects.data?.find((p) => p.id === projectId);
@@ -84,32 +84,49 @@ export function ProjectDetailView({ projectId }: { projectId: string }) {
       </div>
     );
   }
-  return <ProjectDetail project={project} />;
+  return <ProjectDetail project={project} tab={tab} />;
 }
 
-function ProjectDetail({ project }: { project: Project }) {
+function ProjectDetail({ project, tab }: { project: Project; tab: ProjectTab }) {
   const { client, workspace, user, memberName, nav } = useWorkspace();
   const refresh = useRefresh();
   const tasks = useTasks();
   const notes = useNotes();
   const time = useAttributedTime({ projectId: project.id });
-  const projects = useProjects();
+  const milestones = useMilestonePlan(project.id);
+  const deliverables = useDeliverablePlan(project.id);
+  const resources = useResources(project.id);
+  const reports = useReports(project.id);
   const action = useAction();
-  const noteDraftId = useDraftId();
   const [editing, setEditing] = useState(false);
-  const [newTask, setNewTask] = useState(false);
   const [confirm, setConfirm] = useState<'archive' | 'delete' | null>(null);
-  const [taskScope, setTaskScope] = useState<'open' | 'any'>('open');
-  const today = todayKey();
+  const tabBar = useRef<HTMLElement>(null);
+  const shownTab = useRef(tab);
+
+  // Switching tabs keeps the scroll position (Shell, `pageKey`), so a link low on the Overview
+  // ("All activity") would open the next tab part-way down: bring the tab bar back when it is
+  // above the scrolled area. Not on the first render, and not when it is in view. No animation,
+  // and before paint, so the new tab is never seen part-way down first.
+  useLayoutEffect(() => {
+    if (shownTab.current === tab) return;
+    shownTab.current = tab;
+    const bar = tabBar.current;
+    if (!bar) return;
+    const viewTop = bar.closest('main')?.getBoundingClientRect().top ?? 0;
+    if (tabBarAboveView(bar.getBoundingClientRect().top, viewTop)) bar.scrollIntoView({ block: 'start', inline: 'nearest' });
+  }, [tab]);
 
   const editable = canEditProject(project, workspace.role, user.id);
-  const projectTasks = (tasks.data ?? []).filter((t) => t.project_id === project.id);
-  const shownTasks = sortTasks(filterTasks(projectTasks, { status: taskScope, assignee: null, projectId: project.id, priority: null, search: '' }));
-  const progress = taskProgress(projectTasks);
-  const projectNotes = filterNotes(notes.data ?? [], { scope: 'all', projectId: project.id, search: '', archived: false }, user.id);
-  // The raw time rows feed only the Delete guard below (do any exist?); Insights shows the report.
-  const entries = time.data ?? [];
-  const hasWork = projectTasks.length > 0 || (notes.data ?? []).some((n) => n.project_id === project.id) || entries.length > 0;
+  // The Delete guard (the database's: projects_guard_delete) refuses a project with any work in
+  // it; the button says so up front. The raw time rows feed only this check; Insights shows the report.
+  const hasWork =
+    (tasks.data ?? []).some((t) => t.project_id === project.id) ||
+    (notes.data ?? []).some((n) => n.project_id === project.id) ||
+    (time.data ?? []).length > 0 ||
+    (milestones.data?.milestones.length ?? 0) > 0 ||
+    (deliverables.data?.deliverables.length ?? 0) > 0 ||
+    (resources.data?.length ?? 0) > 0 ||
+    (reports.data?.length ?? 0) > 0;
   const archived = project.status === 'archived';
 
   async function setArchived(next: boolean): Promise<boolean> {
@@ -123,7 +140,7 @@ function ProjectDetail({ project }: { project: Project }) {
       return false;
     }
     if (result?.status !== 'saved') return false;
-    notifySuccess(next ? 'Project archived. Its tasks, notes and time are kept.' : 'Project restored.');
+    notifySuccess(next ? 'Project archived. Everything in it is kept.' : 'Project restored.');
     return true;
   }
 
@@ -133,25 +150,6 @@ function ProjectDetail({ project }: { project: Project }) {
     refresh('projects');
     nav.navigate({ name: 'projects' });
     return true;
-  }
-
-  async function newNote() {
-    const note = await action.run(
-      () =>
-        api.createNote(
-          client,
-          { workspace_id: workspace.id, title: '', body: '', visibility: 'workspace', project_id: project.id },
-          user.id,
-          noteDraftId.id(),
-        ),
-      undefined,
-      'Couldn’t create the note:',
-    );
-    if (!note) return;
-    noteDraftId.done();
-    cacheCreatedNote(workspace.id, note);
-    refresh('notes');
-    nav.navigate({ name: 'notes', id: note.id });
   }
 
   return (
@@ -190,7 +188,7 @@ function ProjectDetail({ project }: { project: Project }) {
               )}
               {canManageProjects(workspace.role) ? (
                 hasWork ? (
-                  <Tooltip content="Projects with tasks, notes or time can only be archived">
+                  <Tooltip content="Projects with tasks, notes, time, milestones, deliverables, links or reports can only be archived">
                     <Button variant="ghost" icon={<IconTrash size={14} />} disabled>
                       Delete
                     </Button>
@@ -208,89 +206,18 @@ function ProjectDetail({ project }: { project: Project }) {
 
       {archived ? (
         <Banner tone="neutral" title="Archived">
-          This project is archived. Its tasks, notes and tracked time are kept, but it takes no new time.
+          This project is archived and read-only: its tasks, notes, time, milestones, deliverables and links are kept, and it takes no new time. Published
+          client reports and their share links keep working.
         </Banner>
       ) : null}
       {project.description ? <p className="web-description">{project.description}</p> : null}
 
-      <div className="web-grid-2">
-        <Card
-          title="Tasks"
-          description={progress.total > 0 ? `${progress.done} of ${progress.total} done` : undefined}
-          actions={
-            <>
-              <SegmentedControl
-                aria-label="Which tasks"
-                value={taskScope}
-                onChange={setTaskScope}
-                options={[
-                  { value: 'open', label: 'Open' },
-                  { value: 'any', label: 'All' },
-                ]}
-              />
-              {!archived ? (
-                <Button size="sm" icon={<IconPlus size={14} />} onClick={() => setNewTask(true)}>
-                  Add
-                </Button>
-              ) : null}
-            </>
-          }
-        >
-          {progress.total > 0 ? (
-            <div className="web-progress web-progress--wide" role="progressbar" aria-label="Tasks done" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done}>
-              <span className="web-progress__bar" style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }} />
-            </div>
-          ) : null}
-          {tasks.data === undefined ? (
-            <LoadingRows rows={3} />
-          ) : shownTasks.length === 0 ? (
-            <EmptyState compact icon={<IconTasks size={18} />} title={projectTasks.length === 0 ? 'No tasks in this project yet' : 'No open tasks'} />
-          ) : (
-            <ul className="web-task-list">
-              {shownTasks.map((task) => (
-                <TaskRow key={task.id} task={task} today={today} showProject={false} />
-              ))}
-            </ul>
-          )}
-        </Card>
-
-        <Card
-          title="Notes"
-          actions={
-            <Button size="sm" icon={<IconPlus size={14} />} onClick={() => void newNote()} disabled={action.pending}>
-              New note
-            </Button>
-          }
-        >
-          {notes.data === undefined ? (
-            <LoadingRows rows={2} />
-          ) : projectNotes.length === 0 ? (
-            <EmptyState compact icon={<IconNotes size={18} />} title="No notes for this project" />
-          ) : (
-            <ul className="web-rows">
-              {projectNotes.map((note) => (
-                <li key={note.id}>
-                  <button type="button" className="web-row" onClick={() => nav.navigate({ name: 'notes', id: note.id })}>
-                    <span className="web-row__main">
-                      <span className="web-row__title">{noteTitle(note)}</span>
-                    </span>
-                    <span className="web-row__aside">
-                      {note.visibility === 'private' ? 'Private' : 'Shared'} · {formatRelative(note.updated_at)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </Card>
+      <ProjectTabs ref={tabBar} projectId={project.id} tab={tab} />
+      <div className="web-tab-panel">
+        <ProjectTabPanel project={project} tab={tab} />
       </div>
 
-      <ProjectInsightsSection project={project} />
-
       {editing ? <ProjectDialog open onClose={() => setEditing(false)} project={project} /> : null}
-      {newTask ? (
-        <NewTaskDialog open onClose={() => setNewTask(false)} projects={projects.data ?? []} defaults={{ projectId: project.id }} />
-      ) : null}
       <ConfirmDialog
         open={confirm === 'archive'}
         title={`Archive “${project.name}”?`}
@@ -298,7 +225,10 @@ function ProjectDetail({ project }: { project: Project }) {
         onClose={() => setConfirm(null)}
         onConfirm={() => setArchived(true)}
       >
-        <p className="web-dialog-text">Its tasks, notes and tracked time are kept and stay visible. You can restore it at any time.</p>
+        <p className="web-dialog-text">
+          Its tasks, notes, tracked time, milestones, deliverables and links are kept and stay visible, read-only. Published client reports and active share links
+          keep working; revoke a link to stop it. You can restore the project at any time.
+        </p>
       </ConfirmDialog>
       <ConfirmDialog
         open={confirm === 'delete'}
@@ -308,10 +238,31 @@ function ProjectDetail({ project }: { project: Project }) {
         onClose={() => setConfirm(null)}
         onConfirm={remove}
       >
-        <p className="web-dialog-text">The project has no tasks, notes or time, so nothing else is affected. This can’t be undone.</p>
+        <p className="web-dialog-text">The project has no tasks, notes, time or plan, so nothing else is affected. This can’t be undone.</p>
       </ConfirmDialog>
     </div>
   );
+}
+
+function ProjectTabPanel({ project, tab }: { project: Project; tab: ProjectTab }) {
+  switch (tab) {
+    case 'overview':
+      return <OverviewTab project={project} />;
+    case 'tasks':
+      return <TasksTab project={project} />;
+    case 'milestones':
+      return <MilestonesTab project={project} />;
+    case 'resources':
+      return <ResourcesTab project={project} />;
+    case 'deliverables':
+      return <DeliverablesTab project={project} />;
+    case 'time':
+      return <ProjectInsightsSection project={project} />;
+    case 'activity':
+      return <ActivityTab project={project} />;
+    case 'reports':
+      return <ReportsTab project={project} />;
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -406,7 +357,7 @@ function ProjectInsightsSection({ project }: { project: Project }) {
 
   // Tasks: current status from the cached list, archived ones left out; overdue against the reporting zone's today.
   const selection = useMemo<TaskSelection>(() => ({ projectFilter: { kind: 'project', id: project.id }, assigneeId: null }), [project.id]);
-  const route = useMemo<Route>(() => ({ name: 'project', id: project.id }), [project.id]);
+  const route = useMemo<Route>(() => ({ name: 'project', id: project.id, tab: 'time' }), [project.id]);
   const projectTasks = useMemo(() => selectTasks(tasks.data ?? [], selection), [tasks.data, selection]);
   const progress = useMemo(() => taskProgress(projectTasks), [projectTasks]);
   const awaitingReview = useMemo(
