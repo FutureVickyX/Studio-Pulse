@@ -59,10 +59,13 @@ export function deletedRowId(old: unknown): string | null {
   return null;
 }
 
+export type ConnectionState = 'Live' | 'Connecting' | 'Offline';
+
 export function watchWorkspace(
   client: StudioPulseClient,
   workspaceId: string,
   onChange: (table: WatchedTable | 'all') => void,
+  onConnection?: (status: ConnectionState) => void,
 ): () => void {
   let channel = client.channel(`workspace:${workspaceId}`);
   for (const table of WATCHED_TABLES) {
@@ -81,7 +84,10 @@ export function watchWorkspace(
       });
   }
   let wasSubscribed = false;
+  let disposed = false;
   channel.subscribe((status) => {
+    if (disposed) return;
+    onConnection?.(!navigator.onLine ? 'Offline' : status === 'SUBSCRIBED' ? 'Live' : 'Connecting');
     if (status === 'SUBSCRIBED') {
       // A reconnect may have missed events: refresh once.
       if (wasSubscribed) onChange('all');
@@ -92,11 +98,18 @@ export function watchWorkspace(
   const onVisible = () => {
     if (document.visibilityState === 'visible') onChange('all');
   };
-  const onOnline = () => onChange('all');
+  const onOffline = () => onConnection?.('Offline');
+  window.addEventListener('offline', onOffline);
+  const onOnline = () => {
+    onConnection?.(channel.state === 'joined' ? 'Live' : 'Connecting');
+    onChange('all');
+  };
   document.addEventListener('visibilitychange', onVisible);
   window.addEventListener('online', onOnline);
 
   return () => {
+    disposed = true;
+    window.removeEventListener('offline', onOffline);
     document.removeEventListener('visibilitychange', onVisible);
     window.removeEventListener('online', onOnline);
     void client.removeChannel(channel);

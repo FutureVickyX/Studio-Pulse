@@ -3,24 +3,22 @@
 import { useState } from 'react';
 import { Button, Card, EmptyState, IconLock, IconNotes, IconPlus, SegmentedControl, Select, Switch, cx } from '@studio-pulse/ui';
 
-import * as api from '../lib/api';
+import { useNewNote } from '../app/useNewNote';
 import { filterNotes, noteTitle, notePreview } from '../lib/model';
 import type { NoteScope } from '../lib/model';
 import { formatRelative } from '../lib/format';
-import { LoadingRows, PageHeader, ProblemBanner, SearchField, useAction, useDraftId } from '../components/common';
+import { LoadingRows, PageHeader, ProblemBanner, SearchField } from '../components/common';
 import { NoteEditor } from './NoteEditor';
-import { cacheCreatedNote, useNotes, useProjects, useRefresh, useWorkspace } from '../app/workspace';
+import { useNotes, useProjects, useWorkspace } from '../app/workspace';
 
 const ANY = '*';
 const NONE = 'none';
 
 export function NotesView({ noteId }: { noteId: string | null }) {
-  const { client, workspace, user, memberName, nav } = useWorkspace();
-  const refresh = useRefresh();
+  const { user, memberName, nav } = useWorkspace();
+  const newNote = useNewNote();
   const notes = useNotes();
   const projects = useProjects();
-  const action = useAction();
-  const draftId = useDraftId();
   const [scope, setScope] = useState<NoteScope>('all');
   const [projectId, setProjectId] = useState<string>(ANY);
   const [search, setSearch] = useState('');
@@ -33,29 +31,8 @@ export function NotesView({ noteId }: { noteId: string | null }) {
   );
   const projectName = (id: string | null) => (id ? (projects.data ?? []).find((p) => p.id === id)?.name : undefined);
 
-  async function create() {
-    const note = await action.run(
-      () =>
-        api.createNote(
-          client,
-          {
-            workspace_id: workspace.id,
-            title: '',
-            body: '',
-            visibility: scope === 'shared' ? 'workspace' : 'private',
-            project_id: projectId !== ANY && projectId !== NONE ? projectId : null,
-          },
-          user.id,
-          draftId.id(),
-        ),
-      undefined,
-      'Couldn’t create the note:',
-    );
-    if (!note) return;
-    draftId.done();
-    cacheCreatedNote(workspace.id, note);
-    refresh('notes');
-    nav.navigate({ name: 'notes', id: note.id });
+  function create() {
+    return newNote.create(scope === 'shared' ? 'workspace' : 'private', projectId !== ANY && projectId !== NONE ? projectId : null);
   }
 
   return (
@@ -64,7 +41,7 @@ export function NotesView({ noteId }: { noteId: string | null }) {
         title="Notes"
         subtitle="Private notes are yours alone. Shared notes are visible to, and editable by, everyone in the workspace."
         actions={
-          <Button variant="primary" icon={<IconPlus size={14} />} pending={action.pending} onClick={() => void create()}>
+          <Button variant="primary" icon={<IconPlus size={14} />} pending={newNote.pending} onClick={() => void create()}>
             New note
           </Button>
         }
