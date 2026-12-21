@@ -19,7 +19,7 @@
   padding: 19px var(--side-pad) 12px;
 }
 
-.web-sidebar button:not(.sp-menu__item),
+.web-sidebar button:not(.sp-menu__item, .sp-btn, .sp-icon-btn),
 .web-search-results button {
   appearance: none;
   padding: 0;

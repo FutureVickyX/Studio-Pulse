@@ -1,9 +1,8 @@
 //! Links from the desktop to the team workspace (`apps/web`, docs/workspace.md).
 //!
-//! The workspace is a web app; the desktop only opens it in the default browser. The base URL is
-//! fixed at build time (`STUDIO_PULSE_WORKSPACE_URL`) and validated here, and every link is that
-//! base plus a fixed route. The webview names a section, never a URL, so it can never make the app
-//! open an arbitrary address or program.
+//! The desktop opens the configured site in a dedicated window with no native capabilities.
+//! Only the main tracker may request a route. No URL, credentials, local history or Tauri
+//! permissions are shared with the workspace. The system browser is an explicit fallback.
 
 use serde::Deserialize;
 
@@ -19,6 +18,9 @@ pub enum WorkspaceSection {
     Tasks,
     Notes,
     Time,
+    Analytics,
+    Notifications,
+    Automation,
 }
 
 impl WorkspaceSection {
@@ -30,6 +32,9 @@ impl WorkspaceSection {
             Self::Tasks => "#/tasks",
             Self::Notes => "#/notes",
             Self::Time => "#/time",
+            Self::Analytics => "#/analytics",
+            Self::Notifications => "#/notifications",
+            Self::Automation => "#/automation",
         }
     }
 }
@@ -79,6 +84,49 @@ pub fn configured_base() -> Option<String> {
 
 pub fn link(base: &str, section: WorkspaceSection) -> String {
     format!("{base}/{}", section.route())
+}
+
+// A dedicated label, absent from both capabilities files. Never navigate this webview
+// to the tracker origin or let an external redirect replace the workspace.
+const WORKSPACE: &str = "team-workspace";
+
+fn same_site(base: &tauri::Url, next: &tauri::Url) -> bool {
+    base.origin() == next.origin() && next.username().is_empty() && next.password().is_none()
+}
+
+/// Called off the UI thread because WebView2 window creation blocks on the event loop.
+pub fn open_window(app: &tauri::AppHandle, url: &str) -> Result<(), String> {
+    use tauri::{webview::NewWindowResponse, Manager, Theme, WebviewUrl, WebviewWindowBuilder};
+    let target = tauri::Url::parse(url).map_err(|_| "Invalid team workspace address.")?;
+    let failed = |_| "Couldn’t open the workspace window. Try Open in browser.".to_string();
+    if let Some(window) = app.get_webview_window(WORKSPACE) {
+        // Hash-only navigation keeps the workspace session and active React app intact.
+        window.navigate(target).map_err(failed)?;
+        window.unminimize().map_err(failed)?;
+        window.show().map_err(failed)?;
+        return window.set_focus().map_err(failed);
+    }
+    WebviewWindowBuilder::new(app, WORKSPACE, WebviewUrl::External(target.clone()))
+        .title("Studio Pulse — Workspace")
+        .inner_size(1240.0, 820.0)
+        .min_inner_size(760.0, 540.0)
+        .center()
+        .theme(Some(Theme::Dark))
+        .background_color(tauri::window::Color(15, 4, 18, 255))
+        .disable_drag_drop_handler()
+        .on_navigation(move |next| same_site(&target, next))
+        // Project resources use ordinary HTTPS links in a separate WebView2 popup.
+        // No ShellExecute or native permissions are available to the site.
+        .on_new_window(|next, _| {
+            if next.scheme() == "https" && next.username().is_empty() && next.password().is_none() {
+                NewWindowResponse::Allow
+            } else {
+                NewWindowResponse::Deny
+            }
+        })
+        .build()
+        .map(|_| ())
+        .map_err(failed)
 }
 
 /// Open `url` (a validated workspace link) in the default browser.
@@ -182,6 +230,37 @@ mod tests {
             link(base, WorkspaceSection::Time),
             "https://studio.example.com/#/time"
         );
+    }
+
+    #[test]
+    fn workspace_navigation_is_pinned_to_the_configured_origin() {
+        let base = tauri::Url::parse("https://studio.example.com/#/").unwrap();
+        assert!(same_site(&base, &base.join("#/tasks").unwrap()));
+        for next in [
+            "https://studio.example.com.example.org",
+            "https://studio.example.com:3000/",
+            "http://studio.example.com",
+            "https://user@studio.example.com",
+            "http://tauri.localhost/",
+            "tauri://localhost/",
+            "file:///C:/",
+        ] {
+            assert!(
+                !same_site(&base, &tauri::Url::parse(next).unwrap()),
+                "{next}"
+            );
+        }
+    }
+
+    #[test]
+    fn workspace_tools_use_fixed_routes() {
+        for route in ["analytics", "notifications", "automation"] {
+            let section = serde_json::from_value(serde_json::json!(route)).unwrap();
+            assert_eq!(
+                link("https://studio.example.com", section),
+                format!("https://studio.example.com/#/{route}")
+            );
+        }
     }
 
     #[test]

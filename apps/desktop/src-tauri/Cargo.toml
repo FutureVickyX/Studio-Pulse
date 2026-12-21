@@ -1,6 +1,6 @@
 [package]
 name = "studio-pulse"
-version = "0.2.0"
+version = "0.2.1"
 description = "Studio Pulse — automatic creative-application time tracker"
 authors = ["Studio Pulse"]
 edition = "2021"

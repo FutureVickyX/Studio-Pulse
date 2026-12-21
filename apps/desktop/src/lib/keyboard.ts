@@ -1,6 +1,6 @@
 /**
  * Workspace keyboard map. Pure: takes the relevant key-event fields, returns an action.
- * Ctrl+1…7 sections (Tasks, Notes and Projects open the team workspace in the browser), Ctrl+,
+ * Ctrl+1…7 sections (Tasks, Notes and Projects open the workspace window), Ctrl+,
  * Settings, Ctrl+Shift+P pause/resume,
  * `?` shortcuts sheet. Unit-tested in tests/unit/desktop.
  */
@@ -12,6 +12,7 @@ export type ShortcutAction =
   | { type: 'navigate'; route: Route }
   | { type: 'openWorkspace'; section: WorkspaceSection }
   | { type: 'togglePause' }
+  | { type: 'search' }
   | { type: 'showShortcuts' };
 
 export interface KeyInput {
@@ -51,11 +52,12 @@ export function matchShortcut(input: KeyInput, context: KeyContext): ShortcutAct
   if (context.modalOpen || input.metaKey || input.altKey) return null;
 
   if (input.ctrlKey && !input.shiftKey) {
+    if (input.code === 'KeyK' || input.key.toLowerCase() === 'k') return input.repeat ? null : { type: 'search' };
     if (input.key === ',' || input.code === 'Comma') return { type: 'navigate', route: 'settings' };
     const digit = digitOf(input);
     if (digit !== null) {
       const item = navItemForDigit(digit);
-      // Opening the browser is not idempotent: holding the keys must not open a tab per repeat.
+      // Do not reopen a workspace page on every key repeat.
       if (item?.workspace) return input.repeat ? null : { type: 'openWorkspace', section: item.workspace };
       if (!item || !item.available) return null;
       return { type: 'navigate', route: item.section };
@@ -84,17 +86,18 @@ export const SHORTCUTS: readonly ShortcutDescription[] = [
     keys: ['Ctrl', String(item.digit)],
     description: item.workspace ? `${item.label} (team workspace)` : item.label,
   })),
+  { keys: ['Ctrl', 'K'], description: 'Find a page' },
   { keys: ['Ctrl', ','], description: 'Settings' },
   { keys: ['Ctrl', 'Shift', 'P'], description: 'Pause or resume tracking' },
   { keys: ['?'], description: 'Show keyboard shortcuts' },
   { keys: ['Esc'], description: 'Close a dialog or menu' },
 ];
 
-/** Sentence for the sheet's footnote: which sections open the team workspace in the browser. */
+/** Sentence for the sheet's footnote: which sections open the workspace window. */
 export function workspaceShortcutNote(): string | null {
   const linked = NAV_ITEMS.filter((item) => item.workspace);
   if (linked.length === 0) return null;
   const labels = linked.map((item) => item.label);
   const names = labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
-  return `${names} open the team workspace in your browser, when this build links to one.`;
+  return `${names} open in the workspace window when configured.`;
 }

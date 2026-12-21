@@ -215,6 +215,6 @@ describe('SHORTCUTS sheet', () => {
   });
 
   it('explains which sections open the team workspace', () => {
-    expect(workspaceShortcutNote()).toBe('Tasks, Notes and Projects open the team workspace in your browser, when this build links to one.');
+    expect(workspaceShortcutNote()).toBe('Tasks, Notes and Projects open in the workspace window when configured.');
   });
 });

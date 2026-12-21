@@ -50,7 +50,11 @@ Everything is recorded on your computer first, in a SQLite database at:
 %APPDATA%\com.studiopulse.desktop\studio-pulse.sqlite3
 ```
 
-Without an account nothing leaves the computer. If you sign in and choose a workspace in
+The **Team workspace** window loads the hosted site when you open it. It uses its own web
+session in WebView2. It cannot read the tracker database or the tracker's Windows credentials.
+On a shared computer, sign out of the workspace and the desktop account separately.
+
+Tracking records stay local until you enable sync. If you sign in and choose a workspace in
 **Settings › Sync**, closed intervals are uploaded to that workspace's Supabase project. The
 interval still open is never uploaded. Intervals recorded while signed out are uploaded only after
 you claim them in Settings › Sync. The uploaded fields are listed in the

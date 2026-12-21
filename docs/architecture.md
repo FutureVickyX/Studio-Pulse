@@ -30,7 +30,7 @@ information without turning the app into employee surveillance._
 | Local export and deletion of tracking history | |
 
 In Phase 1, the Phase-2 surfaces (Tasks, Notes, Projects, Team) were disabled navigation
-entries. Since Phase 2B, Tasks, Notes and Projects open the team workspace in the browser (§7,
+entries. Since Phase 2B, Tasks, Notes and Projects open the team workspace in its own window (§7,
 `open_workspace`) and Team opens Settings › Workspace. No page shows fabricated data.
 
 ---
@@ -325,13 +325,15 @@ icon, emit fake tracker events, or read image files by path.
 | `get_sync_status` | – | `SyncOverview` | ✓ | |
 | `sync_now` | – | `SyncOverview` | ✓ | |
 | `claim_local_history` | – | `SyncOverview` | ✓ | |
-| `open_workspace` | `{ section: WorkspaceSection }` | `void` | ✓ | |
+| `open_workspace` | `{ section: WorkspaceSection, browser?: boolean }` | `void` | ✓ | |
 
 The account and sync commands are Phase 2A ([supabase.md](supabase.md)); passwords pass through
-`sign_in` / `sign_up` to Rust and never come back. `open_workspace` (Phase 2B) opens
-`<workspace URL>/#/<section>` in the default browser with `ShellExecuteW`. The URL is compiled in
-from `STUDIO_PULSE_WORKSPACE_URL` and validated (https, or http on localhost). The webview only
-picks one of five fixed sections, never the address.
+`sign_in` / `sign_up` to Rust and never come back. `open_workspace` validates the build-time
+`STUDIO_PULSE_WORKSPACE_URL` and appends one of eight fixed section routes. By default it opens
+or focuses the `team-workspace` WebView2 window. That label has no capabilities, and navigation
+is restricted to the configured origin. The remote page signs in independently and never receives
+the native tracker's credentials. An explicit browser action uses `ShellExecuteW` on the same
+fixed route.
 
 Errors serialize as `{ code, message }` with `code ∈ validation | not_found | startup_registration |
 storage | platform | internal`. Messages never contain file contents or window titles.
@@ -443,10 +445,10 @@ field, row counts, the database location, export (JSON/CSV) and deletion. See `d
 - `@studio-pulse/ui` holds design tokens (CSS variables, one colour palette) and primitives. The
   UI fonts (Instrument Sans, Redaction 35) are bundled from @fontsource (OFL) and the mono face is
   Windows' Cascadia Mono, so nothing is fetched at runtime.
-- Navigation: Home, Tasks†, Notes†, Projects†, Time, Team, Settings. †Opens the team workspace
-  in the browser when the build links to one (otherwise shown disabled with an explanation). Team
-  opens Settings › Workspace. Keyboard: `Ctrl+1…7` goes to each section (Ctrl+2, 3, 4 open the
-  workspace), `Ctrl+,` opens Settings, `Ctrl+Shift+P` pauses or resumes.
+- Desktop pages include Home, Local time, Team and Settings. A configured workspace provides
+  Overview, Projects, Tasks, Notes, Time, Analytics, Notifications and Automation.
+  Ctrl+K finds pages and settings. Ctrl+1 through Ctrl+7 keep the original section shortcuts.
+  Ctrl+Shift+P pauses or resumes.
 
 ---
 

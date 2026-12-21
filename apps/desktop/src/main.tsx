@@ -1,6 +1,8 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@studio-pulse/ui/styles.css';
+import '@studio-pulse/ui/workspace.css';
+import '@studio-pulse/ui/sidebar.css';
 import './styles/app.css';
 import './styles/indicator.css';
 import { MainApp } from './app/MainApp';

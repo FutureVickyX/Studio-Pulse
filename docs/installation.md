@@ -6,6 +6,10 @@ modern browser; building and hosting it is covered in [workspace.md](workspace.m
 
 ## 1. Install a released build
 
+For an upgrade, right-click the Studio Pulse tray icon and select **Quit Studio Pulse** first.
+Run the new setup file over the existing installation. The app ID and local database location
+are unchanged. The version appears under Studio Pulse in the sidebar and in **Settings › About**.
+
 1. Run `Studio Pulse_<version>_x64-setup.exe`.
    - It installs **per user** into `%LOCALAPPDATA%\Studio Pulse` and needs no administrator rights.
    - WebView2 is preinstalled on Windows 11. On Windows 10 without it, the installer downloads the
@@ -132,10 +136,16 @@ Set `STUDIO_PULSE_WORKSPACE_URL` to the deployed workspace's address before `npm
 $env:STUDIO_PULSE_WORKSPACE_URL = "https://workspace.example.com"
 ```
 
-It must be `https://`, or `http://` on `localhost` / `127.0.0.1` for development. Tasks, Notes
-and Projects (Ctrl+2, 3, 4) then open that workspace in the default browser. Without it, those
-entries explain that the build doesn't link to a workspace. Debug builds also read the variable
-at runtime.
+Use HTTPS in a release. Local development can use HTTP on `localhost` or `127.0.0.1`.
+Debug builds can also read this address at runtime. A linked build shows a **Team workspace**
+section in the tracker. Select **Overview** to open the live workspace in its own Studio Pulse
+window. **Ctrl+2**, **Ctrl+3** and **Ctrl+4** go directly to Tasks, Notes and Projects.
+Use the arrow beside **Team workspace** to open the site in your default browser instead.
+The desktop account controls tracker sync. The workspace has its own sign-in.
+
+A website deployment updates the content in the workspace window. Changes to the tracker,
+native sidebar or shared controls bundled with Windows require a new installer. Build it from
+the intended Git revision with `npm run build`, then run `npm run check:secrets`.
 
 ### Building the team workspace
 

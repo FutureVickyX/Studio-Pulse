@@ -9,7 +9,7 @@ Supabase project as the desktop app, with the publishable key and the signed-in 
 so Row Level Security decides every read and write.
 
 The desktop tracker is unchanged. It keeps recording and syncing exactly as in Phase 2A. Its
-**Tasks**, **Notes** and **Projects** entries (Ctrl+2, 3, 4) open these pages in the browser when
+**Tasks**, **Notes** and **Projects** entries (Ctrl+2, 3, 4) open these pages in a dedicated window when
 the desktop build links to a workspace (§3.3).
 
 ## 1. Pages
@@ -113,9 +113,10 @@ $env:STUDIO_PULSE_WORKSPACE_URL = "https://workspace.example.com"
 ```
 
 The address must be `https://` (or `http://` on `localhost` / `127.0.0.1` for development). It is
-compiled in, and Rust opens `<url>/#/<section>` in the default browser. The webview never chooses
-the address. Without it, the desktop's Tasks, Notes and Projects entries say the build doesn't
-link to a workspace. Debug builds also read the variable at runtime.
+compiled in. Rust opens `<url>/#/<section>` in a dedicated WebView2 window with no tracker
+permissions. The small arrow beside Team workspace opens the site in the default browser.
+The front end chooses from fixed routes. Without a configured address, only local navigation
+appears. Debug builds also read the variable at runtime.
 
 ## 4. Security model
 

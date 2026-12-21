@@ -51,3 +51,4 @@ export {
   formatShare,
   localDayKey,
 } from './format';
+export { groupActivityByHour } from './hourly';

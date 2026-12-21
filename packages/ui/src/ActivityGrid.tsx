@@ -1,0 +1,63 @@
+import { useState, type ReactNode } from 'react';
+import { IconChevronDown, IconPulse } from './icons';
+import { Menu } from './overlay';
+
+const ranges = { last7: 'Last 7 days', today: 'Today' } as const;
+
+interface ActivityGridProps {
+  label: string;
+  empty: string;
+  rows: readonly number[][] | null | undefined;
+  days: readonly string[];
+  timeZone: string;
+  formatDay: (day: string) => string;
+  formatDuration: (ms: number) => string;
+  openTime: () => void;
+  message?: ReactNode;
+}
+
+/** The same time display for local tracker history and synced workspace activity. */
+export function ActivityGrid({
+  label, empty, rows, days, timeZone, formatDay, formatDuration, openTime, message,
+}: ActivityGridProps) {
+  const [period, setPeriod] = useState<keyof typeof ranges>('last7');
+  const weekly = period === 'last7';
+  const hours = (weekly ? rows : rows?.slice(-1))?.flat();
+  const total = hours?.reduce((sum, ms) => sum + ms, 0) ?? 0;
+  const max = Math.max(1, ...(hours ?? []));
+  const dayLabels = (weekly ? days : days.slice(-1)).map((day) => formatDay(day));
+
+  return (
+    <section className="web-activity" aria-label={label}>
+      <div className="web-activity__top">
+        <span><IconPulse size={16} /> Active time</span>
+        <Menu aria-label="Activity period" placement="bottom-end"
+          trigger={(props) => <button {...props} type="button" aria-label={`Activity period: ${ranges[period]}`}>
+            {ranges[period]} <IconChevronDown size={13} />
+          </button>}
+          items={(['last7', 'today'] as const).map((id) => ({ id, label: ranges[id], onSelect: () => setPeriod(id) }))}
+        />
+      </div>
+      {message ?? (hours ? (
+        <button className="web-activity__body" type="button" onClick={openTime}
+          aria-label={`${formatDuration(total)} active, ${ranges[period]}, local time. Open Time`}>
+          <span className="web-activity__total">{formatDuration(total)}</span>
+          <span aria-hidden="true" className={weekly ? 'web-activity__grid' : 'web-activity__bars'}>
+            {hours.map((ms, index) => (
+              <i key={index} data-level={ms ? Math.ceil(4 * ms / max) : 0}
+                style={weekly ? undefined : { height: Math.max(4, ms / max * 100) + '%' }}
+                title={`${dayLabels[Math.floor(index / 24)]} · ${String(index % 24).padStart(2, '0')}:00 · ${formatDuration(ms)} active`} />
+            ))}
+          </span>
+          <span className="web-activity__axis" aria-hidden="true">
+            {['00', '06', '12', '18', '23'].map((tick) => <span key={tick}>{tick}</span>)}
+          </span>
+          <span className="web-activity__key">
+            <span title={timeZone}>Local time</span>
+            {total ? <span>Low {[1, 2, 3, 4].map((level) => <i key={level} data-level={level} />)} High</span> : empty}
+          </span>
+        </button>
+      ) : <span className="web-activity__message">Loading activity…</span>)}
+    </section>
+  );
+}

@@ -46,3 +46,4 @@ export { durationTicks, formatAxisDuration, timelineTicks, timelineWindow } from
 export { assignApplicationColors, colorFor, OTHER_COLOR, SERIES_COLORS, SERIES_SLOT_COUNT, TOTAL_COLOR } from './seriesColors';
 export type { ColorCandidate } from './seriesColors';
 export * from './icons';
+export { ActivityGrid } from './ActivityGrid';

@@ -529,10 +529,13 @@ pub fn get_app_info(app: AppHandle, state: State<'_, AppState>) -> AppInfo {
     }
 }
 
-/// Open the team workspace in the default browser at `section`. The URL comes from the build, never
-/// from the webview (docs/workspace.md).
-#[tauri::command]
-pub fn open_workspace(section: crate::workspace_link::WorkspaceSection) -> CommandResult<()> {
+/// Open a fixed team route in the isolated workspace window or the system browser.
+#[tauri::command(async)]
+pub fn open_workspace(
+    app: AppHandle,
+    section: crate::workspace_link::WorkspaceSection,
+    browser: Option<bool>,
+) -> CommandResult<()> {
     let base = crate::workspace_link::configured_base().ok_or_else(|| {
         CommandError::new(
             ErrorCode::NotConfigured,
@@ -540,7 +543,12 @@ pub fn open_workspace(section: crate::workspace_link::WorkspaceSection) -> Comma
         )
     })?;
     let url = crate::workspace_link::link(&base, section);
-    crate::workspace_link::open_in_browser(&url).map_err(CommandError::internal)
+    if browser.unwrap_or(false) {
+        crate::workspace_link::open_in_browser(&url)
+    } else {
+        crate::workspace_link::open_window(&app, &url)
+    }
+    .map_err(CommandError::internal)
 }
 
 #[tauri::command]

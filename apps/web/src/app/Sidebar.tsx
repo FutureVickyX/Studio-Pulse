@@ -1,4 +1,4 @@
-import '../styles/sidebar.css';
+import '@studio-pulse/ui/sidebar.css';
 import { useEffect, useState } from 'react';
 import {
   BrandMark, IconApps, IconBell, IconChart, IconCheck, IconChevronDown, IconClock, IconLock,

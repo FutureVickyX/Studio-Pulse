@@ -330,8 +330,8 @@ export interface AppInfo {
   workspaceUrl: string | null;
 }
 
-/** A page of the team workspace (apps/web) the desktop can open in the browser. */
-export type WorkspaceSection = 'overview' | 'projects' | 'tasks' | 'notes' | 'time';
+/** A page of the team workspace (apps/web) the desktop can open. */
+export type WorkspaceSection = 'overview' | 'projects' | 'tasks' | 'notes' | 'time' | 'analytics' | 'notifications' | 'automation';
 
 
 // ---------------------------------------------------------------------------------------------
@@ -502,7 +502,7 @@ export interface CommandMap {
   hide_indicator: { args: Record<string, never>; result: null };
   quit_app: { args: Record<string, never>; result: null };
   // Phase 2B — open the team workspace in the browser (main window only)
-  open_workspace: { args: { section: WorkspaceSection }; result: null };
+  open_workspace: { args: { section: WorkspaceSection; browser?: boolean }; result: null };
   // Phase 2A — account, workspaces and sync (main window only)
   get_account_status: { args: Record<string, never>; result: AccountStatus };
   sign_in: { args: { input: SignInInput }; result: AccountStatus };

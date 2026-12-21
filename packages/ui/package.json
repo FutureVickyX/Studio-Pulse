@@ -8,6 +8,8 @@
     ".": "./src/index.ts",
     "./scales": "./src/scales.ts",
     "./seriesColors": "./src/seriesColors.ts",
+    "./workspace.css": "./src/workspace.css",
+    "./sidebar.css": "./src/sidebar.css",
     "./styles.css": "./src/styles.css"
   },
   "scripts": {

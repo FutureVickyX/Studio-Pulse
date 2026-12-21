@@ -16,7 +16,7 @@ export interface NavItem {
   available: boolean;
   /** Ctrl+<digit> shortcut. */
   digit: number;
-  /** Opens this page of the team workspace (apps/web) in the browser instead of an in-app page. */
+  /** Opens this page of the team workspace (apps/web) in the separate workspace window. */
   workspace?: WorkspaceSection;
 }
 
