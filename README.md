@@ -15,7 +15,7 @@ application name and timing is collected.
 > Insights), plus Phase 3B (notifications, reminders and personal summaries; the development
 > scheduler is deployed and verified). Phase 4A (project delivery: milestones, deliverables,
 > resource links, project activity and client reports) is on its feature branch; its migration is
-> not applied to a hosted project yet.** The desktop app runs on Windows
+> applied to the development project.** The desktop app runs on Windows
 > 10/11; the workspace runs in any modern browser.
 > Quick capture, manual time entries and billable time are not built yet. macOS and Linux
 > desktops are not supported.
