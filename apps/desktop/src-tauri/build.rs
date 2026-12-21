@@ -98,6 +98,11 @@ fn main() {
     println!("cargo:rerun-if-env-changed={URL_ENV}");
     println!("cargo:rerun-if-env-changed={KEY_ENV}");
     println!("cargo:rerun-if-env-changed=STUDIO_PULSE_WORKSPACE_URL");
+    // tauri-build compiles icons/icon.ico into the Windows resource (the icon of the .exe, its
+    // shortcuts and the Apps list), but only asks Cargo to rerun when tauri.conf.json or the
+    // capabilities change. Without this line, new icons reach the tray (include_bytes!) while the
+    // .exe keeps a cached copy of the old icon. Cargo scans the directory recursively.
+    println!("cargo:rerun-if-changed=icons");
     if let Ok(key) = std::env::var(KEY_ENV) {
         if is_secret_key(&key) {
             // Do not print the key.

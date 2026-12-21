@@ -87,6 +87,14 @@ The app, installer and tray icons and the workspace favicons are generated from 
 regenerated PNG and ICO files. The tray icons use the same tile with the mark in the state colours:
 coral, amber, faded coral and grey. `apple-touch-icon` is square, because iOS and macOS round it.
 
+`icon.ico` is used in two places. Tauri compiles it into the `.exe`, which is the icon on
+shortcuts, the taskbar and the Apps list. `bundle.windows.nsis.installerIcon` makes it the
+installer's icon as well. Tauri's own build step does not watch the icon files, so `build.rs` asks
+Cargo to rebuild whenever anything under `icons/` changes. Without that, a release build keeps the
+previous icon in the `.exe`, while the tray, which compiles its PNGs in directly, shows the new
+one. After reinstalling, Windows can keep showing a cached old icon on a shortcut. Running
+`ie4uinit.exe -show` refreshes it, and so does signing out.
+
 ### Repositories inside OneDrive or Dropbox
 
 The Rust `target` directory grows to several GB with tens of thousands of files. Syncing it slows
