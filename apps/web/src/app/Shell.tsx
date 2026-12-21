@@ -1,37 +1,19 @@
 /** Sidebar navigation, the current page, the task panel and teammates' live changes. */
 
 import { useEffect, useRef, useState } from 'react';
-import type { ReactNode } from 'react';
-import {
-  Badge,
-  IconBell,
-  IconSettings,
-  BrandMark,
-  Button,
-  IconButton,
-  IconChart,
-  IconClock,
-  IconClose,
-  IconHome,
-  IconMore,
-  IconNotes,
-  IconProjects,
-  IconSignOut,
-  IconTasks,
-  Menu,
-  Select,
-} from '@studio-pulse/ui';
+import { Badge, BrandMark, IconBell, IconButton, IconClose, IconMore } from '@studio-pulse/ui';
 
-import { ROLE_LABEL } from '../lib/model';
+import { browserStorage, readPreferences } from '../lib/analytics';
+import { Sidebar } from './Sidebar';
 import type { Problem } from '../lib/errors';
-import { watchWorkspace } from '../lib/realtime';
+import { watchWorkspace, type ConnectionState } from '../lib/realtime';
 import { formatRoute, sectionOf } from '../lib/router';
-import type { Route, Section } from '../lib/router';
+import type { Route } from '../lib/router';
 import { useAutomationRefresh, useNotificationFeed } from './automation';
 import { NotificationsView } from '../views/NotificationsView';
 import { AutomationView } from '../views/AutomationView';
-import { Avatar, ProblemBanner } from '../components/common';
-import { AnalyticsView } from '../views/AnalyticsView';
+import { ProblemBanner } from '../components/common';
+import { AnalyticsView, type ReportShortcut } from '../views/AnalyticsView';
 import { NotesView } from '../views/NotesView';
 import { OverviewView } from '../views/OverviewView';
 import { ProjectDetailView } from '../views/ProjectDetailView';
@@ -41,22 +23,10 @@ import { TasksView } from '../views/TasksView';
 import { TimeView } from '../views/TimeView';
 import { refreshTable, useWorkspace } from './workspace';
 
-const NAV: ReadonlyArray<{ section: Section; label: string; icon: ReactNode; route: Route }> = [
-  { section: 'overview', label: 'Overview', icon: <IconHome size={16} />, route: { name: 'overview' } },
-  { section: 'projects', label: 'Projects', icon: <IconProjects size={16} />, route: { name: 'projects' } },
-  { section: 'tasks', label: 'Tasks', icon: <IconTasks size={16} />, route: { name: 'tasks', view: 'mine' } },
-  { section: 'notes', label: 'Notes', icon: <IconNotes size={16} />, route: { name: 'notes', id: null } },
-  { section: 'time', label: 'Time', icon: <IconClock size={16} />, route: { name: 'time' } },
-  { section: 'notifications', label: 'Notifications', icon: <IconBell size={16}/>, route: {name:'notifications'} },
-  { section: 'automation', label: 'Automation', icon: <IconSettings size={16}/>, route: {name:'automation'} },
-  { section: 'analytics', label: 'Analytics', icon: <IconChart size={16} />, route: { name: 'analytics' } },
-];
-
 export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Problem | null; onRetryMembers: () => void }) {
-  const { client, workspace, nav } = useWorkspace();
+  const { client, workspace, user, nav } = useWorkspace();
   useAutomationRefresh();
   // Delivery is in-app only, so the unread count must stay visible when the sidebar is hidden (phone widths).
-  // Same query key as the sidebar badge, so this shares its cached feed.
   const unread = useNotificationFeed().data?.unread ?? 0;
   const { location } = nav;
   const { route, taskId } = location;
@@ -65,8 +35,33 @@ export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Prob
   const shownPage = useRef<{ route: string; taskId: string | null } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
 
+  const [connection, setConnection] = useState<ConnectionState>(() => typeof navigator !== 'undefined' && !navigator.onLine ? 'Offline' : 'Connecting');
+  const [reports, setReports] = useState(() => readPreferences(browserStorage(), user.id, workspace.id).presets);
+  const [shortcut, setShortcut] = useState<ReportShortcut | null>(null);
+  const openReport = (id: string | null) => {
+    setShortcut({ id });
+    nav.navigate({ name: 'analytics' });
+  };
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    const wide = window.matchMedia('(min-width: 761px)');
+    const close = () => setMenuOpen(false);
+    const escape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open], [role="menu"]')) return;
+      close();
+      document.querySelector<HTMLButtonElement>('.web-topbar button')?.focus();
+    };
+    wide.addEventListener('change', close);
+    window.addEventListener('keydown', escape);
+    return () => {
+      wide.removeEventListener('change', close);
+      window.removeEventListener('keydown', escape);
+    };
+  }, [menuOpen]);
+
   // Teammates' changes: refetch what is on screen.
-  useEffect(() => watchWorkspace(client, workspace.id, (table) => refreshTable(workspace.id, table)), [client, workspace.id]);
+  useEffect(() => watchWorkspace(client, workspace.id, (table) => refreshTable(workspace.id, table), setConnection), [client, workspace.id]);
 
   // The mobile menu closes on any navigation. A page (or the current one picked again) starts at
   // the top, but opening or closing the task panel, which only changes ?task=, keeps the scroll.
@@ -95,21 +90,24 @@ export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Prob
           {unread > 0 ? <span aria-hidden="true"><Badge tone="accent">{unread}</Badge></span> : null}
         </span>
       </header>
-      <Sidebar section={section} />
-      <main className="web-main" ref={mainRef} tabIndex={-1}>
+      {menuOpen && <div className="web-menu-shade" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
+      <Sidebar section={section} unread={unread} connection={connection} reports={reports} openReport={openReport} />
+      <main className="web-main" ref={mainRef} inert={menuOpen} tabIndex={-1}>
         {membersProblem ? (
           <div className="web-page web-page--banner">
             <ProblemBanner problem={membersProblem} onRetry={onRetryMembers} title="Couldn’t load the team" />
           </div>
         ) : null}
-        <Page route={route} />
+        {route.name === 'analytics' ? (
+          <AnalyticsView shortcut={shortcut} onConsumed={() => setShortcut(null)} onReports={setReports} />
+        ) : <Page route={route} />}
       </main>
       {taskId ? <TaskPanel key={taskId} taskId={taskId} onClose={() => nav.openTask(null)} /> : null}
     </div>
   );
 }
 
-function Page({ route }: { route: Route }) {
+function Page({ route }: { route: Exclude<Route, { name: 'analytics' }> }) {
   switch (route.name) {
     case 'overview':
       return <OverviewView />;
@@ -123,85 +121,7 @@ function Page({ route }: { route: Route }) {
       return <NotesView noteId={route.id} />;
     case 'time':
       return <TimeView />;
-    case 'analytics':
-      return <AnalyticsView />;
     case 'notifications': return <NotificationsView/>;
     case 'automation': return <AutomationView/>;
   }
-}
-
-function Sidebar({ section }: { section: Section }) {
-  const { workspace, workspaces, user, selectWorkspace, signOut, nav } = useWorkspace();
-  const notifications=useNotificationFeed();
-  return (
-    <aside className="web-sidebar" aria-label="Workspace">
-      <div className="web-brand">
-        <BrandMark size={22} />
-        <span className="web-brand__name">Studio Pulse</span>
-      </div>
-
-      {workspaces.length > 1 ? (
-        <Select
-          aria-label="Workspace"
-          value={workspace.id}
-          selectSize="sm"
-          options={workspaces.map((w) => ({ value: w.id, label: w.name }))}
-          onChange={selectWorkspace}
-        />
-      ) : (
-        <div className="web-sidebar__workspace" title={workspace.name}>
-          {workspace.name}
-        </div>
-      )}
-
-      <nav className="web-nav" aria-label="Sections">
-        <ul>
-          {NAV.map((item) => (
-            <li key={item.section}>
-              <a
-                className="web-nav__item"
-                href={`#${item.route.name === 'overview' ? '/' : `/${item.section}`}`}
-                aria-current={item.section === section ? 'page' : undefined}
-                onClick={(event) => {
-                  event.preventDefault();
-                  nav.navigate(item.route);
-                }}
-              >
-                <span className="web-nav__icon">{item.icon}</span>
-                <span className="web-nav__label">{item.label}</span>
-                {item.section==='notifications' && (notifications.data?.unread??0)>0 ? <Badge tone="accent"><span aria-label={`${notifications.data?.unread} unread notifications`}>{notifications.data?.unread}</span></Badge>:null}
-              </a>
-            </li>
-          ))}
-        </ul>
-      </nav>
-
-      <div className="web-sidebar__footer">
-        <div className="web-me">
-          <Avatar name={user.displayName} size={26} />
-          <div className="web-me__text">
-            <span className="web-me__name">{user.displayName}</span>
-            <span className="web-me__role">{ROLE_LABEL[workspace.role]}</span>
-          </div>
-          <Menu
-            aria-label="Account"
-            placement="top-start"
-            items={[
-              {
-                id: 'sign-out',
-                label: 'Sign out',
-                icon: <IconSignOut size={14} />,
-                onSelect: () => void signOut(),
-              },
-            ]}
-            trigger={(props) => (
-              <Button {...props} size="sm" variant="ghost" className="sp-btn--icon web-me__menu" aria-label="Account menu" icon={<IconMore size={14} />}>
-                <span className="sp-visually-hidden">Account</span>
-              </Button>
-            )}
-          />
-        </div>
-      </div>
-    </aside>
-  );
 }

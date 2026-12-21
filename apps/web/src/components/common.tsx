@@ -32,10 +32,7 @@ import { notifyProblem, notifySuccess } from './notices';
 // Page scaffolding and states
 // ---------------------------------------------------------------------------------------------
 
-/**
- * The page's heading row. Titles are small uppercase labels; `titleCase="content"` keeps the case of
- * a title that is user content (a project's name, a greeting with the user's name).
- */
+/** Page headings preserve the spelling of names and other user content. */
 export function PageHeader({
   title,
   subtitle,
@@ -55,6 +52,27 @@ export function PageHeader({
       </div>
       {actions ? <div className="web-page__actions">{actions}</div> : null}
     </header>
+  );
+}
+
+/** The same label, icon and metric hierarchy as the sidebar activity card. */
+export function SummaryTile({ label, value, icon: Icon, tone = 'neutral', onClick }: {
+  label: string;
+  value: string | number;
+  icon: typeof IconCalendar;
+  tone?: 'neutral' | 'danger';
+  onClick?: () => void;
+}) {
+  const body = (
+    <>
+      <span className="web-tile__label"><Icon size={16} />{label}</span>
+      <span className={cx('web-tile__value', tone === 'danger' && 'web-tile__value--danger')}>{value}</span>
+    </>
+  );
+  return onClick ? (
+    <button type="button" className="web-tile web-tile--link" onClick={onClick}>{body}</button>
+  ) : (
+    <div className="web-tile">{body}</div>
   );
 }
 
@@ -138,11 +156,10 @@ export function SearchField({
 }) {
   return (
     <label className="web-search">
-      <IconSearch size={14} className="web-search__icon" />
+      <IconSearch size={16} className="web-search__icon" />
       <span className="sp-visually-hidden">{label}</span>
       <TextInput
         type="search"
-        inputSize="sm"
         value={value}
         placeholder={placeholder ?? label}
         onChange={(event) => onChange(event.currentTarget.value)}
