@@ -78,6 +78,14 @@ The installer is written to
 `CARGO_TARGET_DIR` is set, look under `$CARGO_TARGET_DIR/release/bundle/nsis/` instead. The
 first `npm run build` downloads the NSIS toolchain used by the Tauri bundler.
 
+### Icons
+
+The app, installer and tray icons and the workspace favicons are generated from the SVG sources in
+`apps/desktop/src-tauri/icons/source`, which draw the mark from `packages/ui/src/assets/logo.svg`
+(without the registered sign, which is unreadable at tray sizes). After changing a source, run
+`node scripts/generate-icons.mjs` and commit the regenerated PNG and ICO files. The tray icons keep
+their state colours: coral, amber, faded coral and grey.
+
 ### Repositories inside OneDrive or Dropbox
 
 The Rust `target` directory grows to several GB with tens of thousands of files. Syncing it slows
