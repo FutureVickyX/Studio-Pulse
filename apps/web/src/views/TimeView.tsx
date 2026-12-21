@@ -3,51 +3,23 @@
  * tasks. Attribution is always an explicit choice: nothing is inferred from application names.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { resolveRange } from '@studio-pulse/time-engine';
 import type { RangePreset } from '@studio-pulse/time-engine';
-import { Button, Card, Checkbox, EmptyState, IconClock, SegmentedControl, Select } from '@studio-pulse/ui';
+import { Button, Card, Checkbox, EmptyState, IconClock, IconMonitor, IconPause, IconPulse, SegmentedControl, Select } from '@studio-pulse/ui';
 
+import { useToday } from '../app/useToday';
 import * as api from '../lib/api';
 import { applicationsIn, filterEntries, totals, totalsBy } from '../lib/time';
 import type { TimeEntry } from '../lib/time';
-import { TIME_ZONE, formatClock, formatDay, formatDuration, todayKey } from '../lib/format';
+import { TIME_ZONE, formatClock, formatDay, formatDuration } from '../lib/format';
 import { localDayKey } from '@studio-pulse/time-engine';
-import { LoadingRows, PageHeader, ProblemBanner, ProjectSelect, useAction } from '../components/common';
+import { LoadingRows, PageHeader, ProblemBanner, ProjectSelect, SummaryTile, useAction } from '../components/common';
 import { useMyTime, useProjects, useRefresh, useTasks, useWorkspace } from '../app/workspace';
 
 type Preset = Exclude<RangePreset, 'custom'>;
 const ANY = '*';
 const UNATTRIBUTED = 'unattributed';
-
-/**
- * Today's local day key, re-rendering when the day turns: a timer for local midnight, and a check
- * when the tab is shown again (background tabs and a sleeping computer delay timers).
- */
-function useToday(): string {
-  const [today, setToday] = useState(() => todayKey());
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const check = () => {
-      clearTimeout(timer);
-      const now = Date.now();
-      setToday(todayKey(now));
-      // The next local midnight (DST-safe), and a second more so the new day has surely begun.
-      const midnight = resolveRange('today', { now, timeZone: TIME_ZONE }).endMs;
-      timer = setTimeout(check, midnight - now + 1_000);
-    };
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') check();
-    };
-    check();
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, []);
-  return today;
-}
 
 export function TimeView() {
   const { client } = useWorkspace();
@@ -154,22 +126,10 @@ export function TimeView() {
       {time.problem ? <ProblemBanner problem={time.problem} onRetry={() => void time.reload()} /> : null}
 
       <section className="web-summary" aria-label="Totals for the shown sessions">
-        <div className="web-tile">
-          <span className="web-tile__value">{formatDuration(sum.activeMs)}</span>
-          <span className="web-tile__label">Active</span>
-        </div>
-        <div className="web-tile">
-          <span className="web-tile__value">{formatDuration(sum.idleMs)}</span>
-          <span className="web-tile__label">Idle</span>
-        </div>
-        <div className="web-tile">
-          <span className="web-tile__value">{formatDuration(sum.foregroundMs)}</span>
-          <span className="web-tile__label">In foreground</span>
-        </div>
-        <div className="web-tile">
-          <span className="web-tile__value">{sum.entries}</span>
-          <span className="web-tile__label">Sessions</span>
-        </div>
+        <SummaryTile icon={IconPulse} label="Active" value={formatDuration(sum.activeMs)} />
+        <SummaryTile icon={IconPause} label="Idle" value={formatDuration(sum.idleMs)} />
+        <SummaryTile icon={IconMonitor} label="In foreground" value={formatDuration(sum.foregroundMs)} />
+        <SummaryTile icon={IconClock} label="Sessions" value={sum.entries} />
       </section>
       <p className="web-footnote">
         Foreground is the time an app was in front; active excludes idle periods. Both are measured automatically and are not billable

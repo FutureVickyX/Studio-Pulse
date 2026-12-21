@@ -1,12 +1,12 @@
 /** The workspace home: what needs me, what is due, what changed. Real rows only. */
 
 import { useState } from 'react';
-import { Button, Card, EmptyState, IconNotes, IconPlus, IconProjects, IconTasks, Tooltip } from '@studio-pulse/ui';
+import { Button, Card, EmptyState, IconAlertCircle, IconEye, IconNotes, IconPlus, IconProjects, IconPulse, IconTasks, Tooltip } from '@studio-pulse/ui';
 
 import { canManageProjects, dueState, filterTasks, isOpenTask, noteTitle, notePreview, sortTasks, taskProgress } from '../lib/model';
 import type { Project, Task } from '../lib/model';
 import { formatDay, formatRelative, todayKey } from '../lib/format';
-import { LoadingRows, PageHeader, ProblemBanner, ProjectStatusBadge } from '../components/common';
+import { LoadingRows, PageHeader, ProblemBanner, ProjectStatusBadge, SummaryTile } from '../components/common';
 import { ProjectDialog } from '../components/ProjectForm';
 import { NewTaskDialog } from '../components/TaskForm';
 import { TaskRow } from '../components/TaskRow';
@@ -99,10 +99,10 @@ export function OverviewView() {
       ) : (
         <>
           <section className="web-summary" aria-label="Your work in progress">
-            <SummaryTile label="Assigned to you" value={counts.open} onClick={() => nav.navigate({ name: 'tasks', view: 'mine' })} />
-            <SummaryTile label="In progress" value={counts.inProgress} />
-            <SummaryTile label="In review" value={counts.inReview} />
-            <SummaryTile label="Overdue" value={counts.overdue} tone={counts.overdue > 0 ? 'danger' : 'neutral'} />
+            <SummaryTile icon={IconTasks} label="Assigned to you" value={counts.open} onClick={() => nav.navigate({ name: 'tasks', view: 'mine' })} />
+            <SummaryTile icon={IconPulse} label="In progress" value={counts.inProgress} />
+            <SummaryTile icon={IconEye} label="In review" value={counts.inReview} />
+            <SummaryTile icon={IconAlertCircle} label="Overdue" value={counts.overdue} tone={counts.overdue > 0 ? 'danger' : 'neutral'} />
           </section>
 
           <div className="web-grid-2">
@@ -208,22 +208,6 @@ export function OverviewView() {
         <ProjectDialog open onClose={() => setNewProject(false)} onSaved={(p) => nav.navigate({ name: 'project', id: p.id })} />
       ) : null}
     </div>
-  );
-}
-
-function SummaryTile({ label, value, tone = 'neutral', onClick }: { label: string; value: number; tone?: 'neutral' | 'danger'; onClick?: () => void }) {
-  const body = (
-    <>
-      <span className={`web-tile__value${tone === 'danger' ? ' web-tile__value--danger' : ''}`}>{value}</span>
-      <span className="web-tile__label">{label}</span>
-    </>
-  );
-  return onClick ? (
-    <button type="button" className="web-tile web-tile--link" onClick={onClick}>
-      {body}
-    </button>
-  ) : (
-    <div className="web-tile">{body}</div>
   );
 }
 

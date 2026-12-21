@@ -134,7 +134,7 @@ a {
   font-size: var(--sp-text-sm);
   font-weight: 500;
   letter-spacing: var(--sp-caps-tracking);
-  text-transform: uppercase !important;
+  text-transform: var(--sp-label-case, uppercase) !important;
   font-variation-settings: 'wdth' 100;
 }
 

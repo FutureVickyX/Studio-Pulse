@@ -229,13 +229,21 @@ interface MoreSessions {
 // Page
 // ---------------------------------------------------------------------------------------------
 
-export function AnalyticsView() {
-  const { user, workspace } = useWorkspace();
-  // Filters, saved views and the "Time of" choice belong to one person in one workspace.
-  return <AnalyticsPage key={`${user.id}:${workspace.id}`} />;
+export interface ReportShortcut { readonly id: string | null }
+
+interface AnalyticsProps {
+  shortcut?: ReportShortcut | null;
+  onConsumed?: () => void;
+  onReports?: (reports: AnalyticsPreferences['presets']) => void;
 }
 
-function AnalyticsPage() {
+export function AnalyticsView(props: AnalyticsProps) {
+  const { user, workspace } = useWorkspace();
+  // Filters, saved views and the "Time of" choice belong to one person in one workspace.
+  return <AnalyticsPage {...props} key={`${user.id}:${workspace.id}`} />;
+}
+
+function AnalyticsPage({ shortcut, onConsumed, onReports }: AnalyticsProps) {
   const { client, user, workspace, members, reloadWorkspaces } = useWorkspace();
   const refresh = useRefresh();
   const projects = useProjects();
@@ -761,9 +769,22 @@ function AnalyticsPage() {
     setPrefs(saved.preferences);
     return null;
   }
+  useEffect(() => onReports?.(prefs.presets), [prefs.presets, onReports]);
+
+  // The sidebar opens the same saved views and settings as the report toolbar.
+  useEffect(() => {
+    if (!shortcut) return;
+    if (shortcut.id === null) setSettingsOpen(true);
+    else onApplyView(shortcut.id);
+    onConsumed?.();
+  }, [shortcut, onConsumed]);
+
   function onApplyView(id: string) {
     const applied = applySavedView(prefs, id);
-    if (!applied) return;
+    if (!applied) {
+      setAnnouncement('This saved view is no longer available.');
+      return;
+    }
     // A saved view never names a person.
     setPersonId(null);
     setPrefs(applied);
