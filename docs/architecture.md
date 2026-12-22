@@ -217,7 +217,8 @@ Defaults live in `packages/shared-types/data/default-applications.json`, the sin
 by Rust (`include_str!`) and TypeScript. On first run they are seeded into the local
 `applications` table. Later releases add new built-ins without touching user edits. Once the
 user has completed onboarding, a newly added built-in is inserted **disabled**, so an upgrade never
-starts tracking an application the user did not choose.
+starts tracking an application the user did not choose. A built-in is offered whether or not the
+program is installed: it is only a set of matchers.
 
 ```jsonc
 { "id": "adobe-photoshop", "displayName": "Adobe Photoshop", "category": "photo",
@@ -225,23 +226,121 @@ starts tracking an application the user did not choose.
   "matchers": [ { "exe": "Photoshop.exe" } ] }
 ```
 
-- A **matcher** is `{ exe, pathIncludes? }`. `exe` matches the process image file name,
+- A **matcher** is `{ exe, pathIncludes?, host? }`. `exe` matches the process image file name,
   case-insensitively, and may contain `*` wildcards (`gimp-*.exe`). `pathIncludes` is an
   optional case-insensitive substring of the full image path. It disambiguates generic names such
   as Affinity's `Designer.exe`.
+- `host` is absent for a **window matcher**, tested against the process that owns the foreground
+  window. `host: "terminal"` marks a **command-line tool** (Claude Code, Codex CLI) that runs inside
+  a terminal and owns no window. Window matching ignores such matchers; they are tested only by
+  opt-in terminal detection (below). Two matchers are duplicates only when `exe`, `pathIncludes`
+  and `host` all agree. The "add application" picker's "Already listed" badge considers every
+  matcher, whatever its host.
 - An application has any number of matchers, so versioned executables, launchers and beta
   channels never depend on one hard-coded name.
 - **Best match wins.** A matcher with `pathIncludes` outranks one without, and an exact `exe`
   outranks a wildcard. On a tie, user-defined beats built-in, then lower `sortOrder` wins. If the
   best match is a **disabled** application, the process is untracked: it doesn't fall through to
-  a weaker match.
+  a weaker match, so a built-in the user switched off keeps meaning "don't track this". One
+  exception, for built-ins added by an update: such a built-in arrives off, often with a more
+  specific matcher (Claude's `Claude.exe` + its install folder), and must not silently stop the
+  time of a custom application the user already tracks for the same program. So a disabled
+  built-in is left out of the ranking while it is a **newcomer**: it was created after the oldest
+  enabled user-defined application that also matches, and nobody has changed it since
+  (`updated_at = created_at`). The process then resolves as it did before the update. Switching
+  the built-in on makes it win on specificity; once the user has switched it on or off, or edited
+  it, it ranks normally. A built-in that existed before the custom application (seeded on first
+  run, say) is never a newcomer. Reset gives every built-in it leaves off
+  `updated_at = created_at`, since the row then holds nothing the user chose, so a newcomer is a
+  newcomer again and the custom applications Reset keeps go on recording. A built-in Reset leaves
+  on gets the time of the Reset.
 - `ApplicationFrameHost.exe` (UWP host) is resolved to the hosted app's process before matching.
 - Only the matched **application id and display name** are stored. Executable paths are used in
   memory for matching and are never persisted with tracking records.
 - Users can enable or disable, rename, recategorise, include or exclude from reports, add custom
   applications (pick a running app or browse for an `.exe`), edit matchers, and reset built-ins.
+- New built-ins are seeded at `max(sort_order) + 10`, so they land after every existing row,
+  custom applications included, and never tie with one. Reset puts built-in `i` back at `i * 10`.
+- `applications.matchers_customised` (migration 3) is 1 for every custom application and for a
+  built-in whose matchers differ from its defaults, else 0. Rust sets it right after the
+  migration (SQL can't see the defaults; see below for which defaults); `save` keeps it current
+  against the compiled-in defaults (saving a built-in with its default matchers clears it) and
+  Reset clears it.
+- **Seeding runs at every start** (`Store::seed_default_applications`, called in `lib.rs` before
+  the tracker's registry is built), in one transaction:
+  1. Insert each built-in missing by id (`ON CONFLICT DO NOTHING`).
+  2. **Refresh matchers.** For each built-in row with `matchers_customised = 0` whose matchers
+     differ from its current default (compared as matcher lists, not as text), replace
+     `matchers_json` with the default. Nothing else changes: display name, category (users can
+     recategorise a built-in), enabled state, report inclusion, sort order, `created_at` and
+     `updated_at` stay. `updated_at` must stay because the newcomer rule above reads it as "the
+     user changed this row". Custom applications, built-ins with edited matchers and rows whose id
+     is no longer a default are never touched. Running it again changes nothing.
 
-Categories: `design`, `motion`, `video`, `3d`, `photo`, `audio`, `publishing`, `code`, `other`.
+  It returns how many rows were added and refreshed; startup logs those two counts and nothing
+  else. The registry the tracker uses is read from the table after seeding, so it starts with the
+  refreshed matchers. No notice tells the user that matchers were refreshed (planned, not built).
+- Migration 3 marks a row as customised by comparing it with a frozen copy of the matchers every
+  release up to version 2 seeded (`migrations/0003_v2_default_matchers.json`, the 21 original
+  built-ins, never edited), not with the running build's defaults. Migration 3 may run inside any
+  later release, since a user can skip the one that ships it, so a later change to one of those
+  21 built-ins' matchers still reaches every install that hasn't edited them.
+- A refresh can make a switched-off built-in's matcher more specific. If that built-in is older
+  than an enabled custom application on the same program, it then outranks the custom
+  application and that time stops being recorded (the newcomer exception covers only built-ins
+  added after the custom application). No refresh shipped so far does this; check for it before
+  making an existing matcher more specific.
+
+Categories: `design`, `motion`, `video`, `3d`, `photo`, `audio`, `publishing`, `code`, `ai`
+("AI tools"), `other`.
+
+### Terminal detection (opt-in)
+
+`tracking.detectTerminalTools`, off by default (Settings › Applications). Code:
+`src-tauri/src/tracker/terminal.rs`, called from `TrackerCore` for every sample.
+
+- Nothing happens unless the setting is on **and** an enabled application has a
+  `host: "terminal"` matcher.
+- **Terminal hosts** are the window matchers of the built-in `terminal` application
+  (`WindowsTerminal.exe`, `conhost.exe`, `cmd.exe`, `powershell.exe`, `pwsh.exe`,
+  `wezterm-gui.exe`, `alacritty.exe`, `mintty.exe`), whether or not that application is enabled.
+  IDEs are never walked: the terminal inside VS Code or Grok Build counts as the IDE.
+- With a host in front: one `CreateToolhelp32Snapshot` (pid, parent pid and image name of every
+  process), then a breadth-first walk of the front process's descendants, at most 8 levels and
+  512 processes, each pid once (so parent cycles end). PID-reuse guard: a child is accepted only
+  if it was created no earlier than its parent, which needs `OpenProcess`
+  (`PROCESS_QUERY_LIMITED_INFORMATION`) + `GetProcessTimes` for every descendant examined (and
+  for the front process); a hop that can't be opened (elevated, protected, exited) ends that
+  branch. The full image path is read only for a process whose file name could match an enabled
+  `host: "terminal"` matcher, and only from the same handle whose creation time was checked.
+- The walk stops at a desktop app or an IDE started from the terminal: a process whose name a
+  window matcher of any application other than the Terminal built-in could accept (enabled or
+  not, path filter not checked, so no path is read). What it starts is its own: VS Code's bundled
+  `claude.exe`, the Claude desktop app's helper. Terminal hosts are always walked, even with a
+  custom application on their exe. The process itself is still examined as a candidate, so
+  ChatGPT's bundled console `resources\codex.exe` run from a shell counts as Codex CLI. Because
+  Microsoft Copilot's `Copilot.exe` and Windsurf's `Devin.exe` are window names (each with a
+  path filter), the walk doesn't go below the Copilot CLI's `copilot.exe` or the Devin CLI's
+  `devin.exe`; the Copilot CLI itself still counts.
+- A candidate whose path matches an enabled tool is credited only if its program file is not a
+  windowed program: the PE header's subsystem (`IMAGE_SUBSYSTEM_WINDOWS_CUI` = console) is read
+  from the file, a few hundred bytes, after the match. A file that can't be read doesn't block a
+  match inside the terminal. So the Claude desktop app started from a shell is not Claude Code.
+- The best match among the descendants wins, ranked like window matching. A match credits the
+  tick to that tool; otherwise ordinary window matching runs (Terminal if enabled, else untracked).
+- The front process itself is credited when no window matcher knows it, it matches an enabled
+  tool, its program file is a **console program** (subsystem read from the file, which must be
+  readable), **and** it owns a console window host (a `conhost.exe` or `OpenConsole.exe` child
+  created after it): a console program started on its own, in its own console window. The first
+  three are checked before anything else is read, so a windowed app that shares a tool's file name
+  never triggers a snapshot or opens a process. The Claude desktop app and the Microsoft Copilot
+  app (`Copilot.exe` in its `Microsoft.Copilot_` folder, with Copilot CLI on) are known to window
+  matchers, so not even their files are read. (Windows is expected to report a classic console's
+  first program as the window's owner; to be confirmed with the probe.)
+- A result is reused for 3 s per terminal process (pid and creation time), several at once, so
+  switching between terminals walks each at most once every 3 s. Candidate paths are cached by
+  (pid, creation time) and program-file kinds by path; all are dropped when the registry or the
+  settings change. Names and paths stay in memory and are never logged.
 
 ---
 
@@ -249,12 +348,16 @@ Categories: `design`, `motion`, `video`, `3d`, `photo`, `audio`, `publishing`, `
 
 SQLite at `%APPDATA%\com.studiopulse.desktop\studio-pulse.sqlite3`, WAL mode, `foreign_keys=ON`.
 Migrations are embedded from `src-tauri/migrations/*.sql` and tracked with `PRAGMA user_version`.
+Migration 3 (`0003_ai_tools.sql`) rebuilds `applications` to allow the `ai` category (SQLite
+can't alter a `CHECK`), copying every row unchanged, and adds `matchers_customised`. A build that
+knows only two migrations refuses a version-3 database and leaves it untouched, so going back to
+an older release after upgrading needs a fresh database or a backup.
 
 | Table | Purpose |
 | --- | --- |
 | `meta` | `device_id` (UUID generated on first run), schema bookkeeping |
 | `preferences` | `settings` JSON document (validated on read and write) |
-| `applications` | registry rows: id, display_name, category, matchers_json, enabled, include_in_reports, built_in, sort_order, timestamps |
+| `applications` | registry rows: id, display_name, category, matchers_json, enabled, include_in_reports, built_in, sort_order, timestamps, matchers_customised (migration 3) |
 | `tracking_events` | intervals (see below) |
 
 `tracking_events` columns: `id` (UUIDv7, PK), `device_id`, `user_id` (NULL until Phase 2 sign-in),
@@ -424,8 +527,16 @@ Collected: application id, application display name, start/end timestamps, durat
 active/idle split, device id, and (later) optional project or task attribution.
 
 Never collected: screenshots, keystrokes, key or mouse counts, clipboard, file names or contents,
-window titles, browser URLs or contents, messages. Idle detection reads only the timestamp of the
-last input event (`GetLastInputInfo`), never what the input was.
+window titles, browser URLs or contents, messages, command lines. Idle detection reads only the
+timestamp of the last input event (`GetLastInputInfo`), never what the input was.
+
+Terminal detection (opt-in, §5) reads, while a terminal is in front, the running-process list
+(pid, parent pid, image name) and the creation time of the terminal and of every process started
+from it; for candidates only (a name that could be an enabled tool), the image path and the
+program file's PE subsystem. A console program named like an enabled tool, in front on its own, is
+first checked by its PE subsystem. All of it is used in memory and never stored or logged; the
+record holds only the matched tool's id and name, exactly like any other application. Nothing new
+is uploaded.
 
 Local-first: in Phase 1 nothing leaves the device. The Privacy settings page shows every stored
 field, row counts, the database location, export (JSON/CSV) and deletion. See `docs/privacy.md`.
@@ -549,6 +660,7 @@ where one is possible.
 | Windows sign-out or shutdown while the app runs | Usually closed gracefully. If Windows ends the process first, the next start closes the interval at its last checkpoint (`recovered`). | Same bound as a crash. |
 | Clock moved backwards | Recording holds (`clockBehind`) until the wall clock passes the latest recorded instant, so the same instant is never counted twice. | Large manual clock changes are rare; NTP corrections are seconds. |
 | UWP apps starting or suspended | `ApplicationFrameHost.exe` without a hosted child is reported as itself and matches nothing. | None of the target creative apps are UWP. |
+| Terminal detection granularity | Every Windows Terminal window and tab runs in one `WindowsTerminal.exe` (since 1.18), so "Claude Code" means some Windows Terminal window was in front while Claude Code ran in any tab of any window. Gemini CLI (a `node.exe` script) is missed. A console handed off to Windows Terminal as the default terminal is not a descendant of `WindowsTerminal.exe` and may be missed. WSL processes are invisible, and so are elevated terminals while Studio Pulse runs unelevated. | Off by default and stated in the UI. Reading command lines would see Gemini CLI but can expose prompts and keys, so it is not done. |
 | Browser-based Figma | Not detected (the browser is the foreground process). | Opt-in browser detection is a later-phase item. |
 | Automatic measurements | Foreground and active time are not billable time and are never attributed to projects automatically. | Attribution to a project or task is a user action in the team workspace (Phase 2B). Billable time and manual entries are Phase 3. |
 | Team workspace is online-only | Projects, tasks, checklists and comments can't be created or edited offline; nothing is queued. | Creates are idempotent, so retrying after reconnecting never duplicates. Note text is kept as a local draft and retried. The desktop tracker is unaffected. |

@@ -3,6 +3,7 @@
 
 pub mod engine;
 pub mod service;
+pub mod terminal;
 pub mod types;
 
 pub use engine::Engine;

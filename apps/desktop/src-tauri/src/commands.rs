@@ -313,8 +313,10 @@ pub struct RunningApplication {
     pub matched_application_id: Option<String>,
 }
 
+/// `matched_application_id` names the application that lists this executable, whether as a
+/// window or as a command-line tool (`host: "terminal"`), so the picker shows it as listed.
 fn to_running(process: ProcessInfo, registry: &Registry) -> RunningApplication {
-    let matched = match registry.match_process(&process.exe_name, &process.exe_path) {
+    let matched = match registry.match_listed(&process.exe_name, &process.exe_path) {
         MatchOutcome::Tracked(app) | MatchOutcome::Disabled(app) => Some(app.id.clone()),
         MatchOutcome::Unknown => None,
     };

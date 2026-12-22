@@ -3,6 +3,27 @@
 
 use super::{ApplicationDefinition, ProcessMatcher};
 
+/// Which matchers a lookup considers, by their `host`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Scope {
+    /// The process that owns the foreground window: `host: "terminal"` matchers are ignored.
+    Window,
+    /// Terminal detection: only `host: "terminal"` matchers.
+    Terminal,
+    /// Every matcher, whatever its host (the "add application" picker).
+    Any,
+}
+
+impl Scope {
+    fn includes(self, matcher: &ProcessMatcher) -> bool {
+        match self {
+            Self::Window => !matcher.is_terminal_tool(),
+            Self::Terminal => matcher.is_terminal_tool(),
+            Self::Any => true,
+        }
+    }
+}
+
 /// Specificity added by a `path_includes` constraint.
 const PATH_INCLUDES_WEIGHT: u8 = 2;
 /// Specificity added by an exe pattern without wildcards.
@@ -24,27 +45,35 @@ impl NormalizedProcess {
     }
 }
 
-/// The most specific matcher of `app` that accepts `process`, or `None` when none does.
+/// The most specific matcher of `app` in `scope` that accepts `process`, or `None` when none does.
 pub(super) fn app_specificity(
     app: &ApplicationDefinition,
     process: &NormalizedProcess,
+    scope: Scope,
 ) -> Option<u8> {
     app.matchers
         .iter()
+        .filter(|matcher| scope.includes(matcher))
         .filter_map(|matcher| specificity(matcher, process))
         .max()
+}
+
+/// Whether the exe pattern of `matcher` accepts the file name of `process` (`path_includes` is
+/// not checked).
+pub(super) fn exe_matches(matcher: &ProcessMatcher, process: &NormalizedProcess) -> bool {
+    let pattern: Vec<char> = matcher.exe.trim().to_lowercase().chars().collect();
+    !pattern.is_empty() && wildcard_match(&pattern, &process.exe_name)
 }
 
 /// `Some(rank)` when `matcher` accepts `process`: `path_includes` counts 2 and an exe pattern
 /// without `*` counts 1, so path-qualified exact > path-qualified wildcard > exact > wildcard.
 /// An empty or whitespace-only `path_includes` is treated as absent.
 pub(super) fn specificity(matcher: &ProcessMatcher, process: &NormalizedProcess) -> Option<u8> {
-    let pattern: Vec<char> = matcher.exe.trim().to_lowercase().chars().collect();
-    if pattern.is_empty() || !wildcard_match(&pattern, &process.exe_name) {
+    if !exe_matches(matcher, process) {
         return None;
     }
     let mut rank = 0;
-    if !pattern.contains(&'*') {
+    if !matcher.exe.contains('*') {
         rank += EXACT_EXE_WEIGHT;
     }
     if let Some(fragment) = path_fragment(matcher) {

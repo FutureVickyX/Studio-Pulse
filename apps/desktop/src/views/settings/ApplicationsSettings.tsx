@@ -33,9 +33,11 @@ import {
   TextInput,
 } from '@studio-pulse/ui';
 import type { SelectOption } from '@studio-pulse/ui';
-import { ErrorBanner, InlineError } from '../../components/common';
-import { useApplications } from '../../hooks/useLive';
+import { ErrorBanner, InlineError, SettingRow } from '../../components/common';
+import { useApplications, useSettings } from '../../hooks/useLive';
 import { ApiError, call, toCommandError } from '../../lib/api';
+import { terminalDetectionHint } from '../../lib/terminalTools';
+import { useSettingsPatcher } from './shared';
 
 const CATEGORY_OPTIONS: ReadonlyArray<SelectOption<AppCategory>> = APP_CATEGORIES.map((category) => ({
   value: category,
@@ -49,7 +51,11 @@ function toInput(app: ApplicationDefinition, changes: Partial<ApplicationInput> 
     id: app.id,
     displayName: app.displayName,
     category: app.category,
-    matchers: app.matchers.map((matcher) => ({ exe: matcher.exe, pathIncludes: matcher.pathIncludes ?? null })),
+    matchers: app.matchers.map((matcher) => ({
+      exe: matcher.exe,
+      pathIncludes: matcher.pathIncludes ?? null,
+      host: matcher.host ?? null,
+    })),
     enabled: app.enabled,
     includeInReports: app.includeInReports,
     ...changes,
@@ -66,7 +72,8 @@ async function saveApplication(input: ApplicationInput): Promise<ApplicationDefi
 function matcherSummary(matchers: readonly ProcessMatcher[]): string {
   const first = matchers[0];
   if (!first) return 'No matchers';
-  const head = first.pathIncludes ? `${first.exe} in …${first.pathIncludes}…` : first.exe;
+  const named = first.pathIncludes ? `${first.exe} in …${first.pathIncludes}…` : first.exe;
+  const head = first.host === 'terminal' ? `${named} in a terminal` : named;
   return matchers.length > 1 ? `${head} +${matchers.length - 1}` : head;
 }
 
@@ -84,6 +91,8 @@ type DialogState =
 export function ApplicationsSettings() {
   const applications = useApplications();
   const search = useRef<HTMLInputElement>(null);
+  const settings = useSettings();
+  const detectTerminalTools = settings.data?.tracking.detectTerminalTools ?? false;
   const [query, setQuery] = useState('');
   const [dialog, setDialog] = useState<DialogState>({ kind: 'none' });
   const [notice, setNotice] = useState<string | null>(null);
@@ -152,7 +161,8 @@ export function ApplicationsSettings() {
       {applications.data ? (
         <p className="app-count-note">
           {enabledCount} of {applications.data.length} applications tracked. Built-in applications added by a later update
-          start switched off. Only the matched application name is stored with each interval, never the executable path.
+          start switched off. Only the matched application name is stored with each interval, never the executable path or
+          the names of other programs that were running.
         </p>
       ) : null}
 
@@ -184,6 +194,7 @@ export function ApplicationsSettings() {
               <ApplicationRow
                 key={app.id}
                 app={app}
+                hint={settings.data ? terminalDetectionHint(app, detectTerminalTools) : null}
                 onEditMatchers={() => setDialog({ kind: 'matchers', app })}
                 onDelete={() => setDialog({ kind: 'delete', app })}
                 onSaved={applications.upsert}
@@ -192,6 +203,8 @@ export function ApplicationsSettings() {
           </ul>
         </Card>
       ))}
+
+      {applications.data ? <TerminalDetectionCard /> : null}
 
       <MatchersDialog
         app={dialog.kind === 'matchers' ? dialog.app : null}
@@ -235,16 +248,60 @@ export function ApplicationsSettings() {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Terminal detection (opt-in)
+// ---------------------------------------------------------------------------------------------
+
+function TerminalDetectionCard() {
+  const settings = useSettings();
+  const patcher = useSettingsPatcher();
+  if (!settings.data) return null;
+  const on = settings.data.tracking.detectTerminalTools;
+  return (
+    <Card title="Terminal detection" headingLevel={3}>
+      <SettingRow
+        title="Detect AI coding tools in terminals"
+        description="While a terminal is in front, or a console program named like an enabled tool, Studio Pulse reads the list of running programs (names and parent links) and keeps only those started from it, with their start times. For a program that could be an enabled tool it also reads its path and checks its file is a console program. Names and paths are used in memory only; only the matched tool’s name is stored."
+        control={({ controlId, descriptionId }) => (
+          <Switch
+            id={controlId}
+            checked={on}
+            pending={patcher.isPending('detectTerminalTools')}
+            aria-describedby={descriptionId}
+            onChange={(detectTerminalTools) => void patcher.apply('detectTerminalTools', { tracking: { detectTerminalTools } })}
+          />
+        )}
+      >
+        <InlineError error={patcher.errorFor('detectTerminalTools')} />
+        <p className="app-field-hint">
+          It counts the tools you switch on under AI tools: Claude Code, Codex CLI, Copilot CLI and Grok Build CLI. While none
+          of them is running, the terminal counts as Terminal (if that is on). Terminals inside VS Code or Grok Build count as
+          the editor.
+        </p>
+        <p className="app-field-hint">
+          Limits: since 1.18 every Windows Terminal window and tab runs in one WindowsTerminal.exe, so the label means “some
+          Windows Terminal window was in front while Claude Code ran in any tab of any window”. Gemini CLI is missed. Consoles
+          handed off to Windows Terminal as the default terminal may be missed. WSL is invisible, and so are elevated terminals
+          while Studio Pulse runs unelevated.
+        </p>
+      </SettingRow>
+    </Card>
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
 // Row
 // ---------------------------------------------------------------------------------------------
 
 function ApplicationRow({
   app,
+  hint,
   onEditMatchers,
   onDelete,
   onSaved,
 }: {
   app: ApplicationDefinition;
+  /** Why switching this application on may record nothing (a command-line tool), or `null`. */
+  hint: string | null;
   onEditMatchers: () => void;
   onDelete: () => void;
   onSaved: (app: ApplicationDefinition) => void;
@@ -254,6 +311,7 @@ function ApplicationRow({
   const [renaming, setRenaming] = useState(false);
   const enabledId = useId();
   const reportsId = useId();
+  const hintId = useId();
 
   async function save(field: string, changes: Partial<ApplicationInput>): Promise<boolean> {
     setPending(field);
@@ -303,6 +361,11 @@ function ApplicationRow({
             <span className="app-apps__matchers sp-mono sp-truncate" title={app.matchers.map((m) => m.exe).join(', ')}>
               {matcherSummary(app.matchers)}
             </span>
+            {hint ? (
+              <span id={hintId} className="app-apps__hint">
+                {hint}
+              </span>
+            ) : null}
           </>
         )}
       </div>
@@ -329,6 +392,7 @@ function ApplicationRow({
           checked={app.enabled}
           pending={pending === 'enabled'}
           disabled={pending !== null && pending !== 'enabled'}
+          aria-describedby={hint && !renaming ? hintId : undefined}
           onChange={(enabled) => void save('enabled', { enabled })}
         />
       </span>
@@ -427,18 +491,26 @@ interface MatcherDraft {
   key: number;
   exe: string;
   pathIncludes: string;
+  /** A command-line tool (`host: 'terminal'`), matched only by terminal detection. */
+  terminal: boolean;
 }
 
 let matcherKey = 0;
 
 function toDrafts(matchers: readonly ProcessMatcher[]): MatcherDraft[] {
-  return matchers.map((matcher) => ({ key: ++matcherKey, exe: matcher.exe, pathIncludes: matcher.pathIncludes ?? '' }));
+  return matchers.map((matcher) => ({
+    key: ++matcherKey,
+    exe: matcher.exe,
+    pathIncludes: matcher.pathIncludes ?? '',
+    terminal: matcher.host === 'terminal',
+  }));
 }
 
 function fromDrafts(drafts: readonly MatcherDraft[]): ProcessMatcher[] {
   return drafts.map((draft) => ({
     exe: draft.exe.trim(),
     pathIncludes: draft.pathIncludes.trim() ? draft.pathIncludes.trim() : null,
+    host: draft.terminal ? 'terminal' : null,
   }));
 }
 
@@ -496,6 +568,12 @@ function MatcherEditor({
               disabled={drafts.length <= 1}
               onClick={() => onChange(drafts.filter((item) => item.key !== draft.key))}
             />
+            <Checkbox
+              className="app-matchers__host"
+              checked={draft.terminal}
+              label="Runs in a terminal (command-line tool)"
+              onChange={(terminal) => update(draft.key, { terminal })}
+            />
             {error ? (
               <p className="app-inline-error app-matchers__error" id={errorId} role="alert">
                 {error}
@@ -509,12 +587,21 @@ function MatcherEditor({
         variant="ghost"
         icon={<IconPlus size={13} />}
         disabled={drafts.length >= MAX_MATCHERS}
-        onClick={() => onChange([...drafts, { key: ++matcherKey, exe: '', pathIncludes: '' }])}
+        onClick={() => {
+          // A new row continues the last one's kind (a CLI's extra names are CLI names too).
+          const terminal = drafts[drafts.length - 1]?.terminal ?? false;
+          onChange([...drafts, { key: ++matcherKey, exe: '', pathIncludes: '', terminal }]);
+        }}
       >
         Add matcher
       </Button>
       <p className="app-field-hint">
         Matching is case-insensitive. A matcher with a path wins over one without, and an exact name wins over a wildcard.
+      </p>
+      <p className="app-field-hint">
+        A command-line tool rarely owns a window of its own, so a plain matcher almost never sees it. Tick “runs in a
+        terminal” for one: it then counts only while a terminal it was started from is in front, and only with “Detect AI
+        coding tools in terminals” on.
       </p>
     </div>
   );
@@ -570,7 +657,7 @@ function MatchersDialog({
       size="md"
       dismissible={!pending}
       title={app ? `Matchers for ${app.displayName}` : 'Matchers'}
-      description="Studio Pulse recognises this application when the foreground process matches any row."
+      description="Studio Pulse recognises this application when the foreground process matches any row. A row that runs in a terminal matches a program started from the terminal in front instead."
       footerStart={<InlineError error={error} />}
       footer={
         <>
@@ -653,7 +740,7 @@ function AddApplicationDialog({
   function choose(source: RunningApplication) {
     setName(defaultName(source.exeName));
     setCategory('other');
-    setDrafts(toDrafts([{ exe: source.exeName, pathIncludes: null }]));
+    setDrafts(toDrafts([{ exe: source.exeName, pathIncludes: null, host: null }]));
     setEnabled(true);
     setIncludeInReports(true);
     setError(null);
@@ -664,7 +751,7 @@ function AddApplicationDialog({
   function startBlank() {
     setName('');
     setCategory('other');
-    setDrafts(toDrafts([{ exe: '', pathIncludes: null }]));
+    setDrafts(toDrafts([{ exe: '', pathIncludes: null, host: null }]));
     setEnabled(true);
     setIncludeInReports(true);
     setError(null);

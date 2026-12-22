@@ -24,6 +24,7 @@ export const APP_CATEGORIES = [
   'audio',
   'publishing',
   'code',
+  'ai',
   'other',
 ] as const;
 
@@ -38,16 +39,29 @@ export const APP_CATEGORY_LABELS: Readonly<Record<AppCategory, string>> = {
   audio: 'Audio',
   publishing: 'Publishing',
   code: 'Code',
+  ai: 'AI tools',
   other: 'Other',
 };
 
 /**
+ * Where a matcher looks for its process. `'terminal'`: a command-line tool that runs inside a
+ * terminal (Claude Code, Codex CLI). It is matched only by the opt-in terminal detection
+ * (`tracking.detectTerminalTools`), never against the window in front.
+ */
+export const MATCHER_HOSTS = ['terminal'] as const;
+
+export type MatcherHost = (typeof MATCHER_HOSTS)[number];
+
+/**
  * Identifies a process. `exe` is the image file name (case-insensitive, `*` wildcard allowed).
  * `pathIncludes` optionally narrows the match to images whose full path contains the substring.
+ * `host` absent or `null`: the process that owns the foreground window; `'terminal'`: see
+ * {@link MatcherHost}.
  */
 export interface ProcessMatcher {
   exe: string;
   pathIncludes?: string | null;
+  host?: MatcherHost | null;
 }
 
 /** Entry in `packages/shared-types/data/default-applications.json`. */
@@ -227,6 +241,14 @@ export interface TrackingSettings {
   checkpointSeconds: number;
   /** Intervals shorter than this are discarded (alt-tab flicker). */
   minimumIntervalSeconds: number;
+  /**
+   * Opt-in terminal detection. While a terminal is in front, or a console program named like an
+   * enabled tool (after its path and program-file header are checked), read the running-process
+   * list (names and parent links) and the start times of the terminal and of the processes started
+   * from it, plus the path and program-file kind of any that could be an enabled command-line tool,
+   * to credit that tool. Details: docs/privacy.md. Off by default.
+   */
+  detectTerminalTools: boolean;
 }
 
 export interface OnboardingState {
@@ -267,6 +289,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
     notifications: true,
     checkpointSeconds: 15,
     minimumIntervalSeconds: 2,
+    detectTerminalTools: false,
   },
   onboarding: {
     completed: false,

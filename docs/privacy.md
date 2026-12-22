@@ -1,6 +1,6 @@
 # Studio Pulse — Privacy
 
-Studio Pulse measures **which creative application is in the foreground and for how long**, so
+Studio Pulse measures **which of the apps you choose is in the foreground and for how long**, so
 designers can see where their time goes. It is not employee monitoring. This page lists exactly
 what it records, what it never records, and how you stay in control.
 
@@ -27,6 +27,24 @@ Only applications you enable are recorded. When any other application is in the 
 nothing is stored. Not even its name. Applications added to the built-in list by a later update
 arrive switched off: you opt in to them in Settings › Applications.
 
+**Terminal detection (off by default).** An AI coding tool such as Claude Code runs inside a
+terminal and owns no window, so by default the terminal's time is the terminal's. If you turn on
+**Settings › Applications › Detect AI coding tools in terminals** and switch on one of those tools,
+then while a terminal is in front (a terminal app such as Windows Terminal, or a console program
+named like an enabled tool, running in its own console window) Studio Pulse reads the list of
+running programs (process ids, parent links and program names, from one Windows process snapshot,
+at most once every 3 seconds for each terminal in front) and keeps only those started from that
+terminal. It reads the start time of the terminal and of each program started from it, to rule
+out reused process ids. For a program whose name could be an enabled tool it also reads the
+program's path, and the header of its program file to tell a console program from a windowed app,
+to make sure it is the right program. A program in front on its own is checked this way, by its
+file header, before anything else is read, so a windowed app that merely shares a tool's name
+never causes the list to be read. Programs started by a desktop app or an IDE that was itself
+started from the terminal are skipped. Names and paths are used in memory only. The record then
+holds the matched tool's id and name, exactly as for any application, and nothing about the other
+programs. It never reads command lines, window titles or what the tool is doing. Turning the
+setting off stops all of this at once.
+
 ## Never recorded
 
 - Screenshots or screen recordings
@@ -40,7 +58,9 @@ arrive switched off: you opt in to them in Settings › Applications.
 
 The executable path of the foreground process is read **in memory** to work out which
 application it is (for example to tell Affinity's `Designer.exe` apart from another program with
-the same file name). It is never written to disk with tracking records.
+the same file name). It is never written to disk with tracking records. With terminal detection on,
+the same holds for the programs started from the terminal in front: their names and paths stay in
+memory, and only the matched tool's name is stored.
 
 ## Where the data lives
 
@@ -70,7 +90,8 @@ notes.
 A small diagnostic log is kept at `%LOCALAPPDATA%\com.studiopulse.desktop\logs\studio-pulse.log`
 (2 MB, replaced when full). At its default level it records when Studio Pulse starts, recovery
 counts after a crash, warnings and errors. It never contains window titles, file names, executable
-paths or which application you used. History deletion doesn't touch this file. Delete it yourself if
+paths, the names of running programs or which application you used, including with terminal
+detection on. History deletion doesn't touch this file. Delete it yourself if
 you want it gone.
 
 ## You stay in control
@@ -81,6 +102,7 @@ you want it gone.
 | Pause for 15 minutes, 1 hour, or until resumed | Tray menu, sidebar, indicator, `Ctrl+Shift+P`. A pause survives restarts: "until resumed" means exactly that. |
 | Turn tracking off entirely | Settings › Tracking › Enable tracking |
 | Choose which applications are tracked | Onboarding, Settings › Applications |
+| Credit AI coding tools running in a terminal, or stop reading the running-program list | Settings › Applications › Detect AI coding tools in terminals (off by default) |
 | Hide an application from reports without deleting it | Settings › Applications › "In reports". This device's reports only. Synced time still appears in web Analytics (yours, and owners/admins under 'admins' visibility). To keep an application's time off the server, stop tracking it. |
 | See every stored field, row counts and the database location | Settings › Privacy |
 | Export your records (JSON or CSV) | Settings › Privacy › Export |

@@ -15,8 +15,9 @@ use studio_pulse_lib::registry::{
 };
 use studio_pulse_lib::settings::{Settings, ThemePreference};
 use studio_pulse_lib::store::{
-    export_csv, export_json, iso_from_ms, record_from_interval, PauseRecord, RecoveryReport, Store,
-    StoreError, TrackingEventRecord, EXPORT_FORMAT, MIGRATIONS, STORED_TRACKING_FIELDS,
+    export_csv, export_json, iso_from_ms, record_from_interval, PauseRecord, RecoveryReport,
+    SeedReport, Store, StoreError, TrackingEventRecord, EXPORT_FORMAT, MIGRATIONS,
+    STORED_TRACKING_FIELDS,
 };
 use studio_pulse_lib::tracker::IntervalKind::{Active, Idle};
 use studio_pulse_lib::tracker::{EndReason, Interval, IntervalKind};
@@ -130,6 +131,7 @@ fn input(id: Option<&str>, name: &str, exe: &str) -> ApplicationInput {
         matchers: vec![ProcessMatcher {
             exe: exe.to_owned(),
             path_includes: None,
+            host: None,
         }],
         enabled: true,
         include_in_reports: true,
@@ -985,7 +987,10 @@ fn seeding_inserts_every_default_once_and_never_overwrites_user_edits() {
     let defaults = defaults();
     assert!(defaults.len() > 5, "the embedded registry is not empty");
     let store = Store::open_in_memory().unwrap();
-    assert_eq!(store.seed_applications(&defaults).unwrap(), defaults.len());
+    assert_eq!(
+        store.seed_applications(&defaults).unwrap().added,
+        defaults.len()
+    );
 
     let apps = store.list_applications().unwrap();
     assert_eq!(apps.len(), defaults.len());
@@ -1007,21 +1012,25 @@ fn seeding_inserts_every_default_once_and_never_overwrites_user_edits() {
 
     assert_eq!(
         store.seed_applications(&defaults).unwrap(),
-        0,
-        "re-seed inserts nothing"
+        SeedReport::default(),
+        "re-seed inserts and refreshes nothing"
     );
 
-    // A user edit survives re-seeding.
+    // A user edit survives re-seeding, edited matchers included.
     let first = &defaults[0];
     let mut edit = input(Some(&first.id), "My renamed app", "Renamed.exe");
     edit.enabled = !first.enabled_by_default;
     edit.include_in_reports = false;
     store.save_application_with(&edit, validate).unwrap();
-    assert_eq!(store.seed_applications(&defaults).unwrap(), 0);
+    assert_eq!(
+        store.seed_applications(&defaults).unwrap(),
+        SeedReport::default()
+    );
     let edited = find(&store.list_applications().unwrap(), &first.id).clone();
     assert_eq!(edited.display_name, "My renamed app");
     assert_eq!(edited.enabled, !first.enabled_by_default);
     assert!(!edited.include_in_reports);
+    assert_eq!(edited.matchers[0].exe, "Renamed.exe");
 
     // A built-in added by a later release is inserted; edits stay.
     let mut upgraded = defaults.clone();
@@ -1033,9 +1042,10 @@ fn seeding_inserts_every_default_once_and_never_overwrites_user_edits() {
         matchers: vec![ProcessMatcher {
             exe: "NewTool.exe".to_owned(),
             path_includes: Some("Vendor".to_owned()),
+            host: None,
         }],
     });
-    assert_eq!(store.seed_applications(&upgraded).unwrap(), 1);
+    assert_eq!(store.seed_applications(&upgraded).unwrap().added, 1);
     let apps = store.list_applications().unwrap();
     assert_eq!(apps.len(), defaults.len() + 1);
     let added = find(&apps, "new-tool");
@@ -1637,7 +1647,7 @@ fn built_ins_added_after_onboarding_arrive_disabled() {
     store.save_settings(&settings).unwrap();
 
     // An upgrade adds two built-ins: they must not be tracked without opting in.
-    assert_eq!(store.seed_applications(&all).unwrap(), 2);
+    assert_eq!(store.seed_applications(&all).unwrap().added, 2);
     let apps = store.list_applications().unwrap();
     for app in later {
         assert!(
@@ -1647,6 +1657,72 @@ fn built_ins_added_after_onboarding_arrive_disabled() {
         );
     }
     assert!(find(&apps, &first[0].id).enabled, "existing rows untouched");
+}
+
+#[test]
+fn seeding_refreshes_untouched_built_in_matchers_and_keeps_everything_else() {
+    let dir = TempDir::new().unwrap();
+    let path = db_path(&dir);
+    let current = defaults();
+    // An older release shipped a guessed matcher for the last built-in.
+    let mut older = current.clone();
+    let guessed = older.last_mut().unwrap();
+    guessed.matchers = vec![ProcessMatcher {
+        exe: "Guessed.exe".to_owned(),
+        path_includes: None,
+        host: None,
+    }];
+    let id = guessed.id.clone();
+    let edited_id = current[0].id.clone();
+    {
+        let store = Store::open(&path).unwrap();
+        store.seed_applications(&older).unwrap();
+        let mut settings = Settings::default();
+        settings.onboarding.completed = true;
+        store.save_settings(&settings).unwrap();
+        store
+            .set_enabled_applications(&[id.clone(), edited_id.clone()])
+            .unwrap();
+        // The user edits another built-in's matchers.
+        store
+            .save_application_with(
+                &input(Some(&edited_id), &current[0].display_name, "Edited.exe"),
+                validate,
+            )
+            .unwrap();
+    }
+
+    // The next start, with the current release.
+    let store = Store::open(&path).unwrap();
+    let before = store.list_applications().unwrap();
+    assert_eq!(
+        store.seed_applications(&current).unwrap(),
+        SeedReport {
+            added: 0,
+            refreshed: 1
+        }
+    );
+    let after = store.list_applications().unwrap();
+    let refreshed = find(&after, &id);
+    assert_eq!(refreshed.matchers, current.last().unwrap().matchers);
+    let mut expected = find(&before, &id).clone();
+    expected.matchers = refreshed.matchers.clone();
+    assert_eq!(
+        refreshed, &expected,
+        "only the matchers change: enabled, order, name and timestamps stay"
+    );
+    assert!(refreshed.enabled);
+    for app in after.iter().filter(|app| app.id != id) {
+        assert_eq!(app, find(&before, &app.id), "{} untouched", app.id);
+    }
+    assert_eq!(find(&after, &edited_id).matchers[0].exe, "Edited.exe");
+
+    // Idempotent: a second start changes nothing.
+    assert_eq!(
+        store.seed_applications(&current).unwrap(),
+        SeedReport::default()
+    );
+    assert_eq!(store.list_applications().unwrap(), after);
 }
 
 #[test]

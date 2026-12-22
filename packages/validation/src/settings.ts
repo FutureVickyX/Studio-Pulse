@@ -55,6 +55,7 @@ const trackingShape = {
   notifications: z.boolean(),
   checkpointSeconds: checkpointSecondsSchema,
   minimumIntervalSeconds: minimumIntervalSecondsSchema,
+  detectTerminalTools: z.boolean(),
 };
 
 export const settingsSchema = z.object({
