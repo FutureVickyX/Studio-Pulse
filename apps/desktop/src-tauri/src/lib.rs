@@ -196,14 +196,16 @@ fn initialise(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let recovery = store
         .recover_open_intervals(i64::from(settings.tracking.minimum_interval_seconds) * 1_000)?;
     log::info!(
-        "Studio Pulse {} starting (schema {}, {} built-in app(s) added, recovered {} / discarded {} unfinished interval(s))",
+        "Studio Pulse {} starting (schema {}, {} built-in app(s) added, {} with refreshed matchers, recovered {} / discarded {} unfinished interval(s))",
         app.package_info().version,
         store.schema_version()?,
-        seeded,
+        seeded.added,
+        seeded.refreshed,
         recovery.closed,
         recovery.discarded
     );
 
+    // Read after seeding, so the tracker starts with the refreshed matchers.
     let registry = Arc::new(RwLock::new(Registry::new(store.list_applications()?)));
     let settings_lock = Arc::new(RwLock::new(settings.clone()));
     let launched_at_login = startup::launched_at_login(std::env::args());
@@ -260,7 +262,7 @@ fn initialise(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
             _ => notify(
                 &handle,
                 "Studio Pulse is running",
-                "Tracking your enabled creative apps in the background. Pause any time from the tray.",
+                "Tracking the apps you chose in the background. Pause any time from the tray.",
             ),
         }
     }

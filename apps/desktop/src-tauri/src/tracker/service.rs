@@ -20,6 +20,7 @@ use crate::settings::Settings;
 use crate::store::{iso_from_ms, PauseRecord, Store, StoreError};
 
 use super::engine::Engine;
+use super::terminal::TerminalDetector;
 use super::types::{
     EndReason, EngineActivity, EpochMs, Interval, IntervalKind, Sample, StepOutput, UuidV7Ids,
 };
@@ -200,6 +201,10 @@ pub struct TrackerCore {
     pending_writes: Vec<Interval>,
     pending_discards: Vec<String>,
     last_published: Option<TrackerStatus>,
+    /// `tracking.detectTerminalTools`, re-read on every settings change.
+    detect_terminal_tools: bool,
+    /// Opt-in terminal detection state (in memory only).
+    terminal: TerminalDetector,
 }
 
 fn read_settings(settings: &Arc<RwLock<Settings>>) -> Settings {
@@ -283,6 +288,8 @@ impl TrackerCore {
             pending_writes: Vec::new(),
             pending_discards: Vec::new(),
             last_published: None,
+            detect_terminal_tools: settings.tracking.detect_terminal_tools,
+            terminal: TerminalDetector::new(),
         };
         core.publish(false);
         Ok(core)
@@ -353,7 +360,10 @@ impl TrackerCore {
                 self.publish(wrote);
                 let _ = reply.send(());
             }
-            TrackerCommand::RegistryChanged => self.publish(false),
+            TrackerCommand::RegistryChanged => {
+                self.terminal.clear();
+                self.publish(false);
+            }
             TrackerCommand::DeleteHistory { before_ms, reply } => {
                 let result = self.delete_history(before_ms);
                 self.publish(true);
@@ -399,12 +409,7 @@ impl TrackerCore {
         let app = if session.is_away() {
             None
         } else {
-            self.deps.probe.foreground_process().and_then(|process| {
-                match self.deps.registry.read() {
-                    Ok(registry) => registry.tracked_app(&process),
-                    Err(poisoned) => poisoned.into_inner().tracked_app(&process),
-                }
-            })
+            self.foreground_app(mono)
         };
         Sample {
             wall_ms: wall,
@@ -413,6 +418,26 @@ impl TrackerCore {
             idle_ms,
             session,
         }
+    }
+
+    /// The application to credit for the foreground process: an enabled command-line tool found
+    /// by opt-in terminal detection while a terminal is in front, otherwise the registry's
+    /// ordinary window match.
+    fn foreground_app(&mut self, mono: u64) -> Option<super::TrackedApp> {
+        let process = self.deps.probe.foreground_process()?;
+        let registry = match self.deps.registry.read() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if self.detect_terminal_tools {
+            let found = self
+                .terminal
+                .detect(&registry, &process, self.deps.probe.as_mut(), mono);
+            if found.is_some() {
+                return found;
+            }
+        }
+        registry.tracked_app(&process)
     }
 
     /// Save or clear the user pause so it survives restarts. A failure is logged; the pause still
@@ -515,6 +540,8 @@ impl TrackerCore {
 
     fn reconfigure(&mut self) -> bool {
         let settings = read_settings(&self.deps.settings);
+        self.detect_terminal_tools = settings.tracking.detect_terminal_tools;
+        self.terminal.clear();
         self.checkpoint_ms = u64::from(settings.tracking.checkpoint_seconds) * 1_000;
         self.min_interval_ms = i64::from(settings.tracking.minimum_interval_seconds) * 1_000;
         let mut wrote = self.apply_config(&settings);

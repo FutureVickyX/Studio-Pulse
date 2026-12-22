@@ -2,13 +2,14 @@
 //! platform probe and a manual clock. No threads, no Tauri, no Win32, so it runs on any OS.
 //!
 //! Covers restart without duplicates, crash recovery, pause, timed pause, sleep gaps,
-//! onboarding consent, disabling, history deletion and the offline outbox.
+//! onboarding consent, disabling, history deletion, the offline outbox and opt-in terminal
+//! detection.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, RwLock};
 
-use studio_pulse_lib::platform::{ProcessInfo, SystemProbe};
+use studio_pulse_lib::platform::{exe_name_from_path, ProcessEntry, ProcessInfo, SystemProbe};
 use studio_pulse_lib::registry::Registry;
 use studio_pulse_lib::settings::Settings;
 use studio_pulse_lib::store::{Store, TrackingEventRecord};
@@ -32,6 +33,9 @@ struct WorldState {
     foreground: Option<ProcessInfo>,
     last_input_wall: i64,
     session: SessionState,
+    /// Running processes for terminal detection: (pid, parent pid, image path, creation time).
+    processes: Vec<(u32, u32, String, u64)>,
+    snapshots: usize,
 }
 
 impl World {
@@ -43,6 +47,8 @@ impl World {
                 foreground: None,
                 last_input_wall: BASE_WALL,
                 session: SessionState::Active,
+                processes: Vec::new(),
+                snapshots: 0,
             })),
         }
     }
@@ -55,6 +61,36 @@ impl World {
             exe_path: format!(r"C:\Program Files\Test\{exe}"),
         });
         s.last_input_wall = s.wall;
+    }
+
+    /// Bring the running process `pid` (see [`World::spawn`]) to the front.
+    fn focus_process(&self, pid: u32) {
+        let mut s = self.inner.lock().unwrap();
+        let path = s
+            .processes
+            .iter()
+            .find(|p| p.0 == pid)
+            .map(|p| p.2.clone())
+            .unwrap();
+        s.foreground = Some(ProcessInfo {
+            pid,
+            exe_name: exe_name_from_path(&path).to_string(),
+            exe_path: path,
+        });
+        s.last_input_wall = s.wall;
+    }
+
+    fn spawn(&self, pid: u32, parent: u32, path: &str, created: u64) {
+        let mut s = self.inner.lock().unwrap();
+        s.processes.push((pid, parent, path.to_string(), created));
+    }
+
+    fn exit(&self, pid: u32) {
+        self.inner.lock().unwrap().processes.retain(|p| p.0 != pid);
+    }
+
+    fn snapshots(&self) -> usize {
+        self.inner.lock().unwrap().snapshots
     }
 
     fn focus_nothing(&self) {
@@ -96,6 +132,34 @@ impl SystemProbe for World {
 
     fn session_state(&mut self) -> SessionState {
         self.inner.lock().unwrap().session
+    }
+
+    fn process_table(&mut self) -> Option<Vec<ProcessEntry>> {
+        let mut s = self.inner.lock().unwrap();
+        s.snapshots += 1;
+        Some(
+            s.processes
+                .iter()
+                .map(|(pid, parent, path, _)| ProcessEntry {
+                    pid: *pid,
+                    parent_pid: *parent,
+                    exe_name: exe_name_from_path(path).to_string(),
+                })
+                .collect(),
+        )
+    }
+
+    fn process_created(&mut self, pid: u32) -> Option<u64> {
+        let s = self.inner.lock().unwrap();
+        s.processes.iter().find(|p| p.0 == pid).map(|p| p.3)
+    }
+
+    fn process_image_path(&mut self, pid: u32, created: u64) -> Option<String> {
+        let s = self.inner.lock().unwrap();
+        s.processes
+            .iter()
+            .find(|p| p.0 == pid && p.3 == created)
+            .map(|p| p.2.clone())
     }
 }
 
@@ -670,5 +734,121 @@ fn deleting_old_history_keeps_recent_writes_that_were_waiting_to_be_retried() {
         .expect("Photoshop interval kept");
     assert_eq!(reason(photoshop), Some(EndReason::AppSwitch));
     assert!(rows.iter().any(|r| r.application_id == "blender"));
+    assert_no_overlaps(&rows);
+}
+
+// ---- opt-in terminal detection ------------------------------------------------------------------
+
+const WINDOWS_TERMINAL: &str = r"C:\Program Files\WindowsApps\Microsoft.WindowsTerminal_1.23.12811.0_x64__8wekyb3d8bbwe\WindowsTerminal.exe";
+const CLAUDE_CODE_CLI: &str = r"C:\Users\dell\.local\bin\claude.exe";
+
+/// Enable exactly `ids` and hand the tracker the new registry.
+fn enable_only(h: &mut Harness, ids: &[&str]) {
+    let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
+    h.store.set_enabled_applications(&ids).unwrap();
+    *h.registry.write().unwrap() = registry_from(&h.store);
+    h.core.handle(TrackerCommand::RegistryChanged);
+}
+
+/// Windows Terminal (100) in front, with a PowerShell tab (200).
+fn terminal_in_front(h: &Harness) {
+    h.world.spawn(100, 4, WINDOWS_TERMINAL, 10);
+    h.world
+        .spawn(200, 100, r"C:\Program Files\PowerShell\7\pwsh.exe", 11);
+    h.world.focus_process(100);
+}
+
+fn ids(rows: &[TrackingEventRecord]) -> Vec<(&str, &str)> {
+    rows.iter()
+        .map(|r| (r.application_id.as_str(), r.application_name.as_str()))
+        .collect()
+}
+
+#[test]
+fn terminal_detection_is_off_by_default_and_the_terminal_is_tracked_as_a_window() {
+    let mut h = harness();
+    assert!(!h.settings.read().unwrap().tracking.detect_terminal_tools);
+    enable_only(&mut h, &["terminal", "claude-code"]);
+    terminal_in_front(&h);
+    h.world.spawn(300, 200, CLAUDE_CODE_CLI, 12);
+    h.run_seconds(10, true);
+    assert_eq!(ids(&h.rows()), [("terminal", "Terminal")]);
+    assert_eq!(
+        h.world.snapshots(),
+        0,
+        "the process list is never read while off"
+    );
+}
+
+#[test]
+fn with_detection_on_a_cli_in_the_front_terminal_is_credited() {
+    let mut h = harness();
+    enable_only(&mut h, &["terminal", "claude-code"]);
+    h.update_settings(|s| s.tracking.detect_terminal_tools = true);
+    terminal_in_front(&h);
+
+    // No tool running yet: the terminal itself.
+    h.run_seconds(6, true);
+    // Claude Code starts in the tab: credited within the reuse window.
+    h.world.spawn(300, 200, CLAUDE_CODE_CLI, 12);
+    h.run_seconds(10, true);
+    // It exits: back to the terminal.
+    h.world.exit(300);
+    h.run_seconds(10, true);
+    h.send(|reply| TrackerCommand::Shutdown { reply });
+
+    let rows = h.rows();
+    assert_eq!(
+        ids(&rows),
+        [
+            ("terminal", "Terminal"),
+            ("claude-code", "Claude Code"),
+            ("terminal", "Terminal")
+        ]
+    );
+    assert_eq!(reason(&rows[0]), Some(EndReason::AppSwitch));
+    assert_no_overlaps(&rows);
+    // At most one snapshot per reuse window (3 s) while the same terminal is in front.
+    assert!(
+        h.world.snapshots() <= 10,
+        "{} snapshots",
+        h.world.snapshots()
+    );
+}
+
+#[test]
+fn a_cli_is_credited_even_with_the_terminal_app_off_and_nothing_else_is() {
+    let mut h = harness();
+    enable_only(&mut h, &["claude-code"]);
+    h.update_settings(|s| s.tracking.detect_terminal_tools = true);
+    terminal_in_front(&h);
+    h.world.spawn(300, 200, CLAUDE_CODE_CLI, 12);
+    h.run_seconds(10, true);
+    h.world.exit(300);
+    h.run_seconds(10, true);
+    let rows = h.rows();
+    assert_eq!(ids(&rows), [("claude-code", "Claude Code")]);
+    assert_eq!(reason(&rows[0]), Some(EndReason::Untracked));
+    assert_eq!(h.core.status().state, TrackerState::Untracked);
+}
+
+#[test]
+fn switching_detection_off_or_the_tool_off_takes_effect_at_once() {
+    let mut h = harness();
+    enable_only(&mut h, &["terminal", "claude-code"]);
+    h.update_settings(|s| s.tracking.detect_terminal_tools = true);
+    terminal_in_front(&h);
+    h.world.spawn(300, 200, CLAUDE_CODE_CLI, 12);
+    h.run_seconds(5, true);
+    h.update_settings(|s| s.tracking.detect_terminal_tools = false);
+    h.run_seconds(5, true);
+    h.update_settings(|s| s.tracking.detect_terminal_tools = true);
+    h.run_seconds(5, true);
+    enable_only(&mut h, &["terminal"]);
+    h.run_seconds(5, true);
+    h.send(|reply| TrackerCommand::Shutdown { reply });
+    let rows = h.rows();
+    let apps: Vec<&str> = rows.iter().map(|r| r.application_id.as_str()).collect();
+    assert_eq!(apps, ["claude-code", "terminal", "claude-code", "terminal"]);
     assert_no_overlaps(&rows);
 }

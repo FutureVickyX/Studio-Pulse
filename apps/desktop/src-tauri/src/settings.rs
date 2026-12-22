@@ -57,6 +57,13 @@ pub struct TrackingSettings {
     pub notifications: bool,
     pub checkpoint_seconds: u32,
     pub minimum_interval_seconds: u32,
+    /// Opt-in terminal detection (docs/ai-tools-plan.md, W8): while a terminal is in front, or a
+    /// console program named like an enabled tool (after its path and program-file header are
+    /// checked), read the running-process list (names and parent links), the start times of the
+    /// terminal and of the processes started from it and, for a candidate, its path and
+    /// program-file kind, to find an enabled command-line tool (`tracker::terminal`). Off by
+    /// default; a stored document without it reads as off.
+    pub detect_terminal_tools: bool,
 }
 
 impl Default for TrackingSettings {
@@ -69,6 +76,7 @@ impl Default for TrackingSettings {
             notifications: true,
             checkpoint_seconds: 15,
             minimum_interval_seconds: 2,
+            detect_terminal_tools: false,
         }
     }
 }
@@ -108,6 +116,7 @@ pub struct TrackingPatch {
     pub notifications: Option<bool>,
     pub checkpoint_seconds: Option<u32>,
     pub minimum_interval_seconds: Option<u32>,
+    pub detect_terminal_tools: Option<bool>,
 }
 
 /// Payload of `update_settings`. Onboarding is changed only by `complete_onboarding`.
@@ -189,6 +198,9 @@ impl Settings {
             if let Some(v) = t.minimum_interval_seconds {
                 next.tracking.minimum_interval_seconds = v;
             }
+            if let Some(v) = t.detect_terminal_tools {
+                next.tracking.detect_terminal_tools = v;
+            }
         }
         next.validate()?;
         Ok(next)
@@ -220,7 +232,33 @@ mod tests {
         assert_eq!(json["tracking"]["idleTimeoutMinutes"], 5);
         assert_eq!(json["tracking"]["checkpointSeconds"], 15);
         assert_eq!(json["tracking"]["minimumIntervalSeconds"], 2);
+        assert_eq!(json["tracking"]["detectTerminalTools"], false);
         assert_eq!(json["onboarding"]["completed"], false);
+    }
+
+    #[test]
+    fn terminal_detection_is_off_by_default_and_for_older_documents() {
+        assert!(!Settings::default().tracking.detect_terminal_tools);
+        // A document written before the setting existed.
+        let old = r#"{"general":{"theme":"light"},"tracking":{"enabled":true,"startAutomatically":true,
+            "pauseWhenIdle":true,"idleTimeoutMinutes":5,"notifications":true,
+            "checkpointSeconds":15,"minimumIntervalSeconds":2},
+            "onboarding":{"completed":true,"completedAt":"2026-01-01T00:00:00.000Z"}}"#;
+        let s: Settings = serde_json::from_str(old).unwrap();
+        assert!(!s.tracking.detect_terminal_tools);
+        assert!(s.onboarding.completed);
+
+        let patch: SettingsPatch =
+            serde_json::from_str(r#"{"tracking":{"detectTerminalTools":true}}"#).unwrap();
+        let on = Settings::default().apply_patch(&patch).unwrap();
+        assert!(on.tracking.detect_terminal_tools);
+        let round_trip: Settings =
+            serde_json::from_str(&serde_json::to_string(&on).unwrap()).unwrap();
+        assert_eq!(round_trip, on);
+        assert!(serde_json::from_str::<SettingsPatch>(
+            r#"{"tracking":{"detectTerminalTools":"yes"}}"#
+        )
+        .is_err());
     }
 
     #[test]

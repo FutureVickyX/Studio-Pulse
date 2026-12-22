@@ -6,7 +6,7 @@
  */
 
 import { z } from 'zod';
-import { APP_CATEGORIES } from '@studio-pulse/shared-types';
+import { APP_CATEGORIES, MATCHER_HOSTS } from '@studio-pulse/shared-types';
 import type {
   ApplicationInput,
   DefaultApplication,
@@ -74,6 +74,8 @@ const exeSchema = z
 export const processMatcherSchema = z.strictObject({
   exe: exeSchema,
   pathIncludes: boundedText(1, PATH_INCLUDES_MAX_LENGTH).nullable().optional(),
+  /** Absent or `null`: a window matcher. `'terminal'`: a command-line tool (terminal detection). */
+  host: z.enum(MATCHER_HOSTS).nullable().optional(),
 });
 
 const ID_MESSAGE = 'must be 2–64 lowercase letters, digits or hyphens, starting with a letter or digit';
@@ -101,8 +103,9 @@ const defaultApplicationSchema = z.strictObject({
   matchers: matchersSchema,
 });
 
+/** Two matchers are duplicates when exe, path filter (case-insensitively) and host all agree. */
 function matcherKey(matcher: ProcessMatcher): string {
-  return JSON.stringify([matcher.exe.toLowerCase(), matcher.pathIncludes?.toLowerCase() ?? null]);
+  return JSON.stringify([matcher.exe.toLowerCase(), matcher.pathIncludes?.toLowerCase() ?? null, matcher.host ?? null]);
 }
 
 export const defaultApplicationsFileSchema = z
@@ -159,7 +162,9 @@ export function validateApplicationInput(input: unknown): ValidationResult<Appli
 
 /**
  * The built-in registry file: unique ids, valid categories and matchers, no two applications
- * sharing an identical (exe, pathIncludes) matcher (compared case-insensitively).
+ * sharing an identical (exe, pathIncludes, host) matcher (exe and pathIncludes compared
+ * case-insensitively; `host: null` equals no host). A window matcher and a `host: 'terminal'`
+ * matcher on the same exe are different matchers, in one application or in two.
  */
 export function validateDefaultApplications(input: unknown): ValidationResult<DefaultApplicationsFile> {
   return runSchema(defaultApplicationsFileSchema, input);

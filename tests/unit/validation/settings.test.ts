@@ -62,6 +62,19 @@ describe('validateSettings', () => {
     ]);
   });
 
+  it('has terminal detection off by default and requires it as a boolean', () => {
+    expect(DEFAULT_SETTINGS.tracking.detectTerminalTools).toBe(false);
+    expect(validateSettings(withTracking('detectTerminalTools', true)).ok).toBe(true);
+    expect(issuesOf(validateSettings(withTracking('detectTerminalTools', 'on')))).toEqual([
+      'tracking.detectTerminalTools: must be true or false',
+    ]);
+    expect(validateSettingsPatch({ tracking: { detectTerminalTools: true } })).toEqual({
+      ok: true,
+      value: { tracking: { detectTerminalTools: true } },
+    });
+    expect(validateSettingsPatch({ tracking: { detectTerminalTools: 1 } }).ok).toBe(false);
+  });
+
   it('requires the full document', () => {
     const { tracking: _tracking, ...withoutTracking } = DEFAULT_SETTINGS;
     expect(issuesOf(validateSettings(withoutTracking))).toEqual(['tracking: is required']);

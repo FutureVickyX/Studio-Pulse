@@ -1,0 +1,26 @@
+{
+  "$comment": "Frozen copy of the id and matchers of every built-in as releases up to local schema version 2 shipped them (packages/shared-types/data/default-applications.json, file version 1, unchanged from f7cabc3 until migration 3). Migration 3 compares stored rows with this list, never with the running build's defaults, to set applications.matchers_customised, so a later release can change these matchers without untouched rows counting as edited. Never edit this file.",
+  "applications": [
+    { "id": "figma", "matchers": [{ "exe": "Figma.exe" }, { "exe": "Figma Beta.exe" }] },
+    { "id": "adobe-illustrator", "matchers": [{ "exe": "Illustrator.exe" }] },
+    { "id": "adobe-photoshop", "matchers": [{ "exe": "Photoshop.exe" }] },
+    { "id": "affinity-designer", "matchers": [{ "exe": "Designer.exe", "pathIncludes": "Affinity" }, { "exe": "Affinity Designer*.exe" }] },
+    { "id": "coreldraw", "matchers": [{ "exe": "CorelDRW.exe" }] },
+    { "id": "inkscape", "matchers": [{ "exe": "inkscape.exe" }] },
+    { "id": "adobe-after-effects", "matchers": [{ "exe": "AfterFX.exe" }, { "exe": "AfterFX*.exe" }] },
+    { "id": "adobe-premiere-pro", "matchers": [{ "exe": "Adobe Premiere Pro.exe" }, { "exe": "Adobe Premiere Pro*.exe" }] },
+    { "id": "davinci-resolve", "matchers": [{ "exe": "Resolve.exe" }] },
+    { "id": "adobe-media-encoder", "matchers": [{ "exe": "Adobe Media Encoder.exe" }, { "exe": "Adobe Media Encoder*.exe" }] },
+    { "id": "blender", "matchers": [{ "exe": "blender.exe" }] },
+    { "id": "cinema-4d", "matchers": [{ "exe": "Cinema 4D.exe" }, { "exe": "Cinema 4D*.exe" }] },
+    { "id": "houdini", "matchers": [{ "exe": "houdini.exe" }, { "exe": "houdinifx.exe" }, { "exe": "houdinicore.exe" }, { "exe": "happrentice.exe" }, { "exe": "hindie.exe" }] },
+    { "id": "adobe-indesign", "matchers": [{ "exe": "InDesign.exe" }] },
+    { "id": "adobe-audition", "matchers": [{ "exe": "Adobe Audition.exe" }, { "exe": "Adobe Audition*.exe" }] },
+    { "id": "adobe-lightroom", "matchers": [{ "exe": "Lightroom.exe" }] },
+    { "id": "adobe-substance-3d-painter", "matchers": [{ "exe": "Adobe Substance 3D Painter.exe" }, { "exe": "Substance Painter.exe" }] },
+    { "id": "krita", "matchers": [{ "exe": "krita.exe" }] },
+    { "id": "gimp", "matchers": [{ "exe": "gimp.exe" }, { "exe": "gimp-*.exe" }] },
+    { "id": "framer", "matchers": [{ "exe": "Framer.exe" }] },
+    { "id": "vscode", "matchers": [{ "exe": "Code.exe", "pathIncludes": "Microsoft VS Code" }, { "exe": "Code - Insiders.exe" }] }
+  ]
+}

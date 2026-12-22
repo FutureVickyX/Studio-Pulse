@@ -3,8 +3,30 @@
 use std::time::Duration;
 
 use rusqlite::{Connection, ErrorCode, TransactionBehavior};
+use serde::Deserialize;
 
+use super::applications::{self, ShippedMatchers};
 use super::{to_i64, StoreError, StoreResult, BUSY_TIMEOUT_MS, MIGRATIONS};
+
+/// `user_version` after `0003_ai_tools.sql`, which adds `applications.matchers_customised`.
+const MATCHERS_CUSTOMISED_VERSION: i64 = 3;
+
+/// The built-ins' matchers as every release up to schema version 2 shipped them, frozen. Migration
+/// 3 marks a row as customised by comparing it with this list, never with this build's defaults:
+/// a later release may change a built-in's matchers, and a user who upgrades to it straight from
+/// a version-2 build must still have their untouched rows refreshed.
+const V2_DEFAULT_MATCHERS_JSON: &str =
+    include_str!("../../migrations/0003_v2_default_matchers.json");
+
+#[derive(Deserialize)]
+struct ShippedMatchersFile {
+    applications: Vec<ShippedMatchers>,
+}
+
+/// [`V2_DEFAULT_MATCHERS_JSON`], parsed.
+pub(super) fn v2_default_matchers() -> StoreResult<Vec<ShippedMatchers>> {
+    Ok(serde_json::from_str::<ShippedMatchersFile>(V2_DEFAULT_MATCHERS_JSON)?.applications)
+}
 
 /// Pause between attempts at switching a database to WAL while another connection holds it.
 const WAL_RETRY_DELAY_MS: u64 = 50;
@@ -91,10 +113,22 @@ pub(super) fn migrate(conn: &mut Connection) -> StoreResult<()> {
             break;
         };
         tx.execute_batch(sql)?;
+        after_migration(&tx, current + 1)?;
         tx.pragma_update(None, "user_version", current + 1)?;
         tx.commit()?;
         current += 1;
         log::info!("applied local database migration {current}");
+    }
+    Ok(())
+}
+
+/// Data steps a migration needs from compiled-in data, run in its transaction (so a failure
+/// rolls the whole migration back and leaves `user_version` unchanged).
+fn after_migration(conn: &Connection, version: i64) -> StoreResult<()> {
+    if version == MATCHERS_CUSTOMISED_VERSION {
+        let shipped = v2_default_matchers()?;
+        let customised = applications::initialise_matchers_customised(conn, &shipped)?;
+        log::info!("marked {customised} applications as having customised matchers");
     }
     Ok(())
 }

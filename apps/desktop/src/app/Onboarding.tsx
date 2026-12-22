@@ -9,6 +9,7 @@ import { useStartupStatus } from '../hooks/useStartupStatus';
 import { call, toCommandError } from '../lib/api';
 import type { ApiError } from '../lib/api';
 import { plural } from '../lib/format';
+import { isTerminalTool, ONBOARDING_TERMINAL_HINT } from '../lib/terminalTools';
 import { RecordedLists } from '../views/settings/PrivacySettings';
 import { LaunchAtLoginSetting, SwitchSetting, useSettingsPatcher } from '../views/settings/shared';
 
@@ -149,7 +150,7 @@ function WelcomeStep({ headingRef }: { headingRef: HeadingRef }) {
       <StepHeading
         headingRef={headingRef}
         title="Welcome to Studio Pulse"
-        text="Studio Pulse notices which creative app you’re working in and separates active time from idle time, automatically. Here is exactly what that means."
+        text="Studio Pulse notices which of the apps you choose you’re working in and separates active time from idle time, automatically. Here is exactly what that means."
       />
       <RecordedLists />
       <Banner tone="info" compact>
@@ -228,6 +229,7 @@ function ApplicationsStep({
                     checked={selected.has(app.id)}
                     onChange={(on) => toggle(app.id, on)}
                     label={app.displayName}
+                    description={isTerminalTool(app) ? ONBOARDING_TERMINAL_HINT : undefined}
                   />
                 ))}
               </fieldset>
