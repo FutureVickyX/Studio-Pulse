@@ -185,6 +185,34 @@
   color: var(--sp-text-muted);
 }
 
+/* Parts of a total: a dot and a name per part, the values in one column, the total under a rule. */
+.sp-chart-tip__parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  margin-top: 6px;
+  row-gap: 3px;
+}
+
+.sp-chart-tip__parts .sp-chart-tip__label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding-right: 16px;
+  overflow-wrap: anywhere;
+}
+
+.sp-chart-tip__parts .sp-chart-tip__value {
+  justify-self: stretch;
+  justify-content: flex-end;
+}
+
+.sp-chart-tip__parts > .sp-chart-tip__row:last-child:not(:first-child) > * {
+  margin-top: 3px;
+  padding-top: 5px;
+  border-top: var(--sp-hairline) solid var(--sp-border);
+}
+
 /* ------------------------------------------------------------------------------------------ */
 /* Bar list (horizontal bars, one row per entity)                                             */
 /* ------------------------------------------------------------------------------------------ */
@@ -496,6 +524,18 @@
 .sp-area__hit {
   fill: transparent;
   cursor: crosshair;
+}
+
+/* Stacked area chart: the marks above, one per series, with its legend centred below. */
+.sp-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sp-stack .sp-legend {
+  justify-content: center;
 }
 
 .sp-chart-tip__row {

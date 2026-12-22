@@ -22,6 +22,7 @@ function ctrlDigit(digit: number): KeyInput {
 
 const ctrlShiftP = press({ key: 'P', code: 'KeyP', ctrlKey: true, shiftKey: true });
 const ctrlComma = press({ key: ',', code: 'Comma', ctrlKey: true });
+const ctrlB = press({ key: 'b', code: 'KeyB', ctrlKey: true });
 const questionMark = press({ key: '?', code: 'Slash', shiftKey: true });
 
 describe('matchShortcut: Ctrl+1…7 sections', () => {
@@ -134,6 +135,23 @@ describe('matchShortcut: Ctrl+Shift+P pause / resume', () => {
   });
 });
 
+describe('matchShortcut: Ctrl+B sidebar', () => {
+  it('collapses or expands it, once per press', () => {
+    expect(matchShortcut(ctrlB, NORMAL)).toEqual({ type: 'toggleSidebar' });
+    expect(matchShortcut({ ...ctrlB, repeat: true }, NORMAL)).toBeNull();
+  });
+
+  it('leaves the keys to a text field and to an open menu', () => {
+    expect(matchShortcut(ctrlB, { ...NORMAL, typing: true })).toBeNull();
+    expect(matchShortcut(ctrlB, { ...NORMAL, menuOpen: true })).toBeNull();
+  });
+
+  it('needs Ctrl, without Shift', () => {
+    expect(matchShortcut({ ...ctrlB, ctrlKey: false }, NORMAL)).toBeNull();
+    expect(matchShortcut({ ...ctrlB, shiftKey: true }, NORMAL)).toBeNull();
+  });
+});
+
 describe('matchShortcut: ? shortcuts sheet', () => {
   it('opens the sheet', () => {
     expect(matchShortcut(questionMark, NORMAL)).toEqual({ type: 'showShortcuts' });
@@ -153,6 +171,7 @@ describe('matchShortcut: suspended contexts', () => {
     ['Ctrl+1', ctrlDigit(1)],
     ['Ctrl+,', ctrlComma],
     ['Ctrl+Shift+P', ctrlShiftP],
+    ['Ctrl+B', ctrlB],
     ['?', questionMark],
   ])('%s does nothing while a modal dialog is open', (_label, input) => {
     expect(matchShortcut(input, { typing: false, modalOpen: true })).toBeNull();

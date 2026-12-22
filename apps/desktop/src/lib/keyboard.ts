@@ -1,7 +1,7 @@
 /**
  * Workspace keyboard map. Pure: takes the relevant key-event fields, returns an action.
  * Ctrl+1…7 sections (Tasks, Notes and Projects open the workspace window), Ctrl+,
- * Settings, Ctrl+Shift+P pause/resume,
+ * Settings, Ctrl+B sidebar, Ctrl+Shift+P pause/resume,
  * `?` shortcuts sheet. Unit-tested in tests/unit/desktop.
  */
 
@@ -12,6 +12,7 @@ export type ShortcutAction =
   | { type: 'navigate'; route: Route }
   | { type: 'openWorkspace'; section: WorkspaceSection }
   | { type: 'togglePause' }
+  | { type: 'toggleSidebar' }
   | { type: 'search' }
   | { type: 'showShortcuts' };
 
@@ -26,10 +27,12 @@ export interface KeyInput {
 }
 
 export interface KeyContext {
-  /** Focus is in a text field: plain-character shortcuts (`?`) are not triggered. */
+  /** Focus is in a text field: `?` and Ctrl+B (bold, to a writer) are not triggered. */
   typing: boolean;
   /** A modal dialog is open: workspace shortcuts are suspended. */
   modalOpen: boolean;
+  /** A menu is open: it hangs from a control the sidebar would move. */
+  menuOpen?: boolean;
 }
 
 /**
@@ -53,6 +56,9 @@ export function matchShortcut(input: KeyInput, context: KeyContext): ShortcutAct
 
   if (input.ctrlKey && !input.shiftKey) {
     if (input.code === 'KeyK' || input.key.toLowerCase() === 'k') return input.repeat ? null : { type: 'search' };
+    if (input.code === 'KeyB' || input.key.toLowerCase() === 'b') {
+      return input.repeat || context.typing || context.menuOpen ? null : { type: 'toggleSidebar' };
+    }
     if (input.key === ',' || input.code === 'Comma') return { type: 'navigate', route: 'settings' };
     const digit = digitOf(input);
     if (digit !== null) {
@@ -87,6 +93,7 @@ export const SHORTCUTS: readonly ShortcutDescription[] = [
     description: item.workspace ? `${item.label} (team workspace)` : item.label,
   })),
   { keys: ['Ctrl', 'K'], description: 'Find a page' },
+  { keys: ['Ctrl', 'B'], description: 'Collapse or expand the sidebar' },
   { keys: ['Ctrl', ','], description: 'Settings' },
   { keys: ['Ctrl', 'Shift', 'P'], description: 'Pause or resume tracking' },
   { keys: ['?'], description: 'Show keyboard shortcuts' },

@@ -45,10 +45,17 @@ export type {
   TimelineTick,
   TooltipAnchor,
 } from './charts';
+export { StackedAreaChart } from './StackedAreaChart';
+export type { StackedAreaChartProps, StackedAreaDatum, StackedAreaSeries } from './StackedAreaChart';
 export { durationTicks, formatAxisDuration, timelineTicks, timelineWindow } from './scales';
 export { assignApplicationColors, colorFor, OTHER_COLOR, SERIES_COLORS, SERIES_SLOT_COUNT, TOTAL_COLOR } from './seriesColors';
 export type { ColorCandidate } from './seriesColors';
 export * from './icons';
 export { ActivityGrid } from './ActivityGrid';
+export {
+  isSidebarShortcut, isTypingTarget, navItemOpen, parseSidebarPrefs, shortcutHint,
+  SidebarAlert, SidebarFrame, SidebarNav, SidebarProfile, SidebarRetry, SidebarSwitcher, SidebarTip, useSidebar,
+} from './sidebar';
+export type { NavItem, NavSubItem, SidebarControls } from './sidebar';
 export { SearchInput, type SearchInputProps } from './uistacks/search-input';
 export { Progress, type ProgressProps } from './uistacks/progress';

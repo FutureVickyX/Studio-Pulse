@@ -18,9 +18,11 @@ import {
 import type { BarListRow, ColumnDatum, LegendItem, TimelineItem } from '@studio-pulse/ui';
 import { useNow } from '../hooks/useLive';
 import { durationTicks, formatAxisDuration, timelineTicks, timelineWindow } from '../lib/chartScales';
-import { assignApplicationColors, colorFor, TOTAL_COLOR } from '../lib/colors';
+import { colorFor, TOTAL_COLOR } from '../lib/colors';
 import { addDaysToKey, dayAxisLabel } from '../lib/days';
 import { clockTime, timeRange, UI_LOCALE } from '../lib/format';
+import { pageApplicationColors } from '../lib/toolHistory';
+import type { ToolHistory } from '../lib/toolHistory';
 
 const long = (ms: number) => formatDuration(ms, 'long');
 const short = (ms: number) => formatDuration(ms, 'compact');
@@ -29,15 +31,16 @@ const short = (ms: number) => formatDuration(ms, 'compact');
 // Colour map
 // ---------------------------------------------------------------------------------------------
 
+/** The colour map of a page: from its 90-day history when it has one, else from its own summary. */
 export function useApplicationColors(
   summary: UsageSummary | null,
   applications: readonly ApplicationDefinition[] | undefined,
+  history: ToolHistory | null = null,
 ): Map<string, string> {
-  return useMemo(() => {
-    const order = new Map<string, number>();
-    (applications ?? []).forEach((app, index) => order.set(app.id, app.sortOrder * 10_000 + index));
-    return assignApplicationColors(summary?.byApplication ?? [], order);
-  }, [summary, applications]);
+  return useMemo(
+    () => pageApplicationColors(history, summary?.byApplication ?? [], applications ?? []),
+    [summary, applications, history],
+  );
 }
 
 export const ACTIVE_IDLE_LEGEND: LegendItem[] = [

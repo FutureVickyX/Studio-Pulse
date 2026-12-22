@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { IconChevronDown, IconPulse } from './icons';
 import { Skeleton } from './layout';
 import { Menu } from './overlay';
+import { SidebarTip, useSidebarCollapsed } from './sidebar';
 
 const ranges = { last7: 'Last 7 days', today: 'Today' } as const;
 
@@ -22,12 +23,25 @@ interface ActivityGridProps {
 export function ActivityGrid({
   label, empty, rows, days, timeZone, formatDay, formatDuration, openTime, message, destination = 'Time',
 }: ActivityGridProps) {
+  const collapsed = useSidebarCollapsed();
   const [period, setPeriod] = useState<keyof typeof ranges>('last7');
   const weekly = period === 'last7';
   const hours = (weekly ? rows : rows?.slice(-1))?.flat();
   const total = hours?.reduce((sum, ms) => sum + ms, 0) ?? 0;
   const max = Math.max(1, ...(hours ?? []));
   const dayLabels = (weekly ? days : days.slice(-1)).map((day) => formatDay(day));
+  const summary = `${formatDuration(total)} active, ${ranges[period]}`;
+
+  if (collapsed) {
+    const state = message ? 'Active time unavailable' : hours ? summary : 'Loading active time';
+    return (
+      <SidebarTip text={state}>
+        <button type="button" className="web-side-square web-side-activity" aria-label={`${state}. Open ${destination}`} onClick={openTime}>
+          <IconPulse size={18} />
+        </button>
+      </SidebarTip>
+    );
+  }
 
   return (
     <section className="web-activity" aria-label={label}>
@@ -42,7 +56,7 @@ export function ActivityGrid({
       </div>
       {message ?? (hours ? (
         <button className="web-activity__body" type="button" onClick={openTime}
-          aria-label={`${formatDuration(total)} active, ${ranges[period]}, local time. Open ${destination}`}>
+          aria-label={`${summary}, local time. Open ${destination}`}>
           <span className="web-activity__total">{formatDuration(total)}</span>
           <span aria-hidden="true" className={weekly ? 'web-activity__grid' : 'web-activity__bars'}>
             {hours.map((ms, index) => (

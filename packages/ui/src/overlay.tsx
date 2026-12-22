@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
 import { cx } from './cx';
 import { IconButton } from './Button';
-import { IconClose } from './icons';
+import { IconCheck, IconClose } from './icons';
 
 // ---------------------------------------------------------------------------------------------
 // Positioning helper
@@ -114,7 +114,8 @@ export function Dialog({
     if (!open && element.open) element.close();
   }, [open]);
 
-  useEffect(() => {
+  // Unmounted while open: closed before the element leaves the page, so focus goes back to where it was.
+  useLayoutEffect(() => {
     const element = ref.current;
     return () => {
       if (element?.open) element.close();
@@ -182,6 +183,8 @@ export interface MenuItem {
   icon?: ReactNode;
   disabled?: boolean;
   danger?: boolean;
+  /** One choice of several: true ticks the current one. Omit for a plain action. */
+  checked?: boolean;
   onSelect: () => void;
 }
 
@@ -198,6 +201,8 @@ export interface MenuProps {
   /** Render the trigger button and spread `props` onto it. */
   trigger: (props: MenuTriggerProps) => ReactNode;
   items: ReadonlyArray<MenuItem>;
+  /** Who or what the menu is about, above the items. Never focused; read as the menu's description. */
+  header?: ReactNode;
   /** Small heading inside the menu. */
   label?: ReactNode;
   /** Accessible name for the menu. */
@@ -205,7 +210,7 @@ export interface MenuProps {
   placement?: Placement;
 }
 
-export function Menu({ trigger, items, label, placement = 'bottom-start', 'aria-label': ariaLabel }: MenuProps) {
+export function Menu({ trigger, items, header, label, placement = 'bottom-start', 'aria-label': ariaLabel }: MenuProps) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -315,10 +320,16 @@ export function Menu({ trigger, items, label, placement = 'bottom-start', 'aria-
               id={menuId}
               role="menu"
               aria-label={ariaLabel}
-              className="sp-menu"
+              aria-describedby={header ? `${menuId}-header` : undefined}
+              className={cx('sp-menu', header != null && 'sp-menu--headed')}
               style={position ? { top: position.top, left: position.left } : { top: 0, left: 0, visibility: 'hidden' }}
               onKeyDown={onMenuKeyDown}
             >
+              {header ? (
+                <div className="sp-menu__header" id={`${menuId}-header`}>
+                  {header}
+                </div>
+              ) : null}
               {label ? (
                 <div className="sp-menu__label" aria-hidden="true">
                   {label}
@@ -331,7 +342,8 @@ export function Menu({ trigger, items, label, placement = 'bottom-start', 'aria-
                     itemRefs.current[index] = node;
                   }}
                   type="button"
-                  role="menuitem"
+                  role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                  aria-checked={item.checked}
                   tabIndex={-1}
                   disabled={item.disabled}
                   className={cx('sp-menu__item', item.danger && 'sp-menu__item--danger')}
@@ -340,6 +352,9 @@ export function Menu({ trigger, items, label, placement = 'bottom-start', 'aria-
                     item.onSelect();
                   }}
                 >
+                  {item.checked !== undefined ? (
+                    <span className="sp-menu__item-icon sp-menu__item-check">{item.checked ? <IconCheck size={16} /> : null}</span>
+                  ) : null}
                   {item.icon ? <span className="sp-menu__item-icon">{item.icon}</span> : null}
                   <span className="sp-menu__item-label">{item.label}</span>
                   {item.hint ? <span className="sp-menu__item-hint">{item.hint}</span> : null}
@@ -357,6 +372,7 @@ export function Menu({ trigger, items, label, placement = 'bottom-start', 'aria-
 // ---------------------------------------------------------------------------------------------
 
 export interface TooltipProps {
+  /** Nothing is shown while this is empty. */
   content: ReactNode;
   children: ReactNode;
   placement?: Placement;
@@ -413,7 +429,7 @@ export function Tooltip({ content, children, placement = 'top', delay = 350 }: T
       }}
     >
       {children}
-      {visible
+      {visible && content
         ? (
             <div
               ref={tipRef}

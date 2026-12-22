@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Route, WorkspaceSection } from '@studio-pulse/shared-types';
-import { Button, Dialog, Kbd } from '@studio-pulse/ui';
+import { isTypingTarget, useSidebar } from '@studio-pulse/ui';
 import { ErrorBoundary } from '../components/common';
 import { useTrackerActions } from '../hooks/useLive';
+import { ShortcutsDialog } from './ShortcutsDialog';
 import { Sidebar } from './Sidebar';
 import { call, subscribe } from '../lib/api';
 import { toCommandError } from '../lib/errors';
-import { matchShortcut, SHORTCUTS, workspaceShortcutNote } from '../lib/keyboard';
+import { matchShortcut } from '../lib/keyboard';
 import { isRoute, resolveNavigation, sectionOf, settingsTabOf } from '../lib/routes';
 import { pauseAction } from '../lib/status';
 import { trackerStatusStore } from '../lib/stores';
@@ -14,22 +15,14 @@ import { HomeView } from '../views/HomeView';
 import { SettingsView } from '../views/settings/SettingsView';
 import { TimeView } from '../views/TimeView';
 
-function isTypingTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return true;
-  if (target instanceof HTMLInputElement) {
-    return !['checkbox', 'radio', 'button', 'submit', 'reset', 'range', 'color'].includes(target.type);
-  }
-  return false;
-}
-
 export function Shell() {
   const [route, setRoute] = useState<Route>('home');
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const pauseActions = useTrackerActions();
+  const sidebar = useSidebar('studio-pulse:sidebar:desktop');
+  const { toggle: toggleSidebar } = sidebar;
 
   const navigate = useCallback((requested: Route) => {
     setRoute((current) => resolveNavigation(current, requested));
@@ -69,12 +62,14 @@ export function Shell() {
       const action = matchShortcut(event, {
         typing: isTypingTarget(event.target),
         modalOpen: document.querySelector('dialog[open]') !== null,
+        menuOpen: document.querySelector('[role="menu"]') !== null,
       });
       if (!action) return;
       event.preventDefault();
       if (action.type === 'navigate') navigate(action.route);
       else if (action.type === 'openWorkspace') void openWorkspace(action.section);
       else if (action.type === 'search') setSearchOpen(true);
+      else if (action.type === 'toggleSidebar') toggleSidebar();
       else if (action.type === 'showShortcuts') setShortcutsOpen(true);
       else {
         const state = trackerStatusStore.getSnapshot().data?.state;
@@ -86,13 +81,14 @@ export function Shell() {
     }
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [navigate, openWorkspace, pause, resume]);
+  }, [navigate, openWorkspace, pause, resume, toggleSidebar]);
 
   const settingsTab = settingsTabOf(route);
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-sidebar={sidebar.collapsed ? 'collapsed' : 'expanded'}>
       <Sidebar
+        controls={sidebar}
         route={route}
         onNavigate={navigate}
         onOpenWorkspace={openWorkspace}
@@ -109,45 +105,7 @@ export function Shell() {
           {section === 'settings' && settingsTab ? <SettingsView tab={settingsTab} onNavigate={navigate} /> : null}
         </ErrorBoundary>
       </main>
-      <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      {shortcutsOpen ? <ShortcutsDialog onClose={() => setShortcutsOpen(false)} /> : null}
     </div>
-  );
-}
-
-// ---------------------------------------------------------------------------------------------
-// Shortcuts sheet
-// ---------------------------------------------------------------------------------------------
-
-const workspaceNote = workspaceShortcutNote();
-
-function ShortcutsDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
-  return (
-    <Dialog
-      open={open}
-      onClose={onClose}
-      title="Keyboard shortcuts"
-      footer={
-        <Button variant="primary" onClick={onClose}>
-          Done
-        </Button>
-      }
-    >
-      <dl className="app-shortcuts">
-        {SHORTCUTS.map((shortcut) => (
-          <div key={shortcut.keys.join('+') + shortcut.description} className="app-shortcuts__row">
-            <dt>{shortcut.description}</dt>
-            <dd>
-              {shortcut.keys.map((key, index) => (
-                <span key={key}>
-                  {index > 0 ? <span className="app-shortcuts__plus">+</span> : null}
-                  <Kbd>{key}</Kbd>
-                </span>
-              ))}
-            </dd>
-          </div>
-        ))}
-      </dl>
-      {workspaceNote ? <p className="app-dialog-text sp-faint">{workspaceNote}</p> : null}
-    </Dialog>
   );
 }

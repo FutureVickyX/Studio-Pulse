@@ -1000,6 +1000,21 @@
   font-variation-settings: 'wdth' 100;
 }
 
+/* Wide enough for an email address; anything longer truncates. */
+.sp-menu--headed {
+  width: min(300px, calc(100vw - 16px));
+  max-width: none;
+}
+
+.sp-menu__header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 4px;
+  padding: 7px 10px 11px;
+  border-bottom: var(--sp-hairline) solid var(--sp-border);
+}
+
 /* Items are actions and may name user content (a workspace), so they stay sentence case. Corners
    are 2 px inside the 4 px menu (4 px padding). */
 .sp-menu__item {
@@ -1039,6 +1054,11 @@
 .sp-menu__item-icon {
   display: inline-flex;
   color: var(--sp-text-muted);
+}
+
+/* Keeps the labels aligned whether or not a choice is ticked. */
+.sp-menu__item-check {
+  width: 16px;
 }
 
 .sp-menu__item--danger .sp-menu__item-icon {

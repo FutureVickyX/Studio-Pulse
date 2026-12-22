@@ -16,7 +16,7 @@ the desktop build links to a workspace (§3.3).
 
 | Page | What it shows |
 | --- | --- |
-| **Overview** | Your work in progress (open tasks assigned to you, in progress, in review, overdue), your open tasks most urgent first, the team's open tasks that are overdue or due in the next 14 days, and recently updated projects and notes. A new, empty workspace gets a getting-started state; every list has its own empty state. The sidebar shows the workspace, you and your role. |
+| **Overview** | Your work in progress (open tasks assigned to you, in progress, in review, overdue), your open tasks most urgent first, the team's open tasks that are overdue or due in the next 14 days, and recently updated projects and notes. A new, empty workspace gets a getting-started state; every list has its own empty state. |
 | **Projects** | Projects with lead, start date, last update, task progress (done / total), due date and status. Views: Current, Completed, Archived and All; search. Owners and admins create projects. |
 | **Project** (`#/projects/<id>`) | Details, edit (version-checked), archive / restore, delete (only while nothing is attached). Tabs (Phase 4A), each with its own address `#/projects/<id>/<tab>`: **Overview** (status, task progress, current milestone, next deadline, who is responsible, recent activity, latest notes and links), **Tasks**, **Milestones**, **Resources**, **Deliverables**, **Time and analytics** (Insights on the time attributed to it, §8.3), **Activity** and **Client reports**. See [project-operations.md](project-operations.md). |
 | **Shared client report** (`#/r/<token>`) | The read-only page a client report's share link opens, for anyone with the link and without signing in. It shows the approved snapshot only, uses a client that never reads or stores a session, and says the same thing for an unknown, expired or revoked link. |
@@ -31,6 +31,12 @@ the desktop build links to a workspace (§3.3).
 The layout is a sidebar on desktop widths and a top bar with a slide-over menu at 760 px and below. It has one colour
 palette (no light or dark switch) and uses `@studio-pulse/ui`, the same tokens and
 primitives as the desktop app.
+
+The sidebar, from top to bottom: the workspace and your role (a menu when you belong to several),
+search (Ctrl/⌘+K) and quick create, your active time, the pages, up to five active projects, and your
+profile (Notifications, Account, Log out). Tasks lists My tasks and All tasks under it, Notes your
+pinned notes, and Analytics your saved reports. The button beside the workspace, the sidebar's edge
+or Ctrl/⌘+B collapses it to icons. This browser remembers that and which lists you left open.
 
 ## 2. Run it locally
 
@@ -124,8 +130,8 @@ appears. Debug builds also read the variable at runtime.
   are public by design. Everything else is decided by RLS for the signed-in user. The secret key,
   the database URL and service-role access never reach the browser.
 - **Session.** supabase-js keeps the session in the browser's `localStorage` for this site.
-  Anyone who can use that browser profile can use the session until it expires or you sign out.
-  **Sign out** ends the session on this browser only, so other devices stay signed in.
+  Anyone who can use that browser profile can use the session until it expires or you log out.
+  **Log out** ends the session on this browser only, so other devices stay signed in.
 - **Unsaved note text** (§5.2) is kept in the same `localStorage`, keyed by your account, so
   another account signing in on this browser never sees it. Signing out does not erase it: it is
   offered again when you sign back in here. On a shared computer, don't leave unsaved notes behind.
@@ -387,5 +393,5 @@ Use two accounts in two browsers, or one normal and one private window:
     screen changes it yet: the owner calls `set_time_entry_visibility`, [supabase.md
     §5](supabase.md#5-security-model)). As **A** (owner), press Refresh: *Workspace* now shows everyone's time and
     the Members table, alphabetical. Export a summary and **A**'s sessions, and check that the
-    sessions file holds only **A**'s sessions. Sign out and back in: the saved views are still
+    sessions file holds only **A**'s sessions. Log out and sign back in: the saved views are still
     there.

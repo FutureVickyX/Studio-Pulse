@@ -18,6 +18,7 @@ import {
 } from '@studio-pulse/ui';
 import type { SegmentedOption } from '@studio-pulse/ui';
 import { ErrorBanner, PageHeader } from '../components/common';
+import { ToolsOverTime } from '../components/ToolsOverTime';
 import {
   ACTIVE_IDLE_LEGEND,
   CategoryBars,
@@ -33,8 +34,10 @@ import {
 } from '../components/report';
 import { useReport } from '../hooks/useEvents';
 import { useApplications, useSettings, useToday } from '../hooks/useLive';
+import { useToolHistory } from '../hooks/useToolHistory';
 import { addDaysToKey } from '../lib/days';
 import { UI_LOCALE } from '../lib/format';
+import { excludedApplicationIds } from '../lib/toolHistory';
 
 const PRESETS: ReadonlyArray<SegmentedOption<RangePreset>> = [
   { value: 'today', label: 'Today' },
@@ -43,6 +46,8 @@ const PRESETS: ReadonlyArray<SegmentedOption<RangePreset>> = [
   { value: 'last30', label: 'Last 30 days' },
   { value: 'custom', label: 'Custom' },
 ];
+
+const NONE_HIDDEN: ReadonlySet<string> = new Set();
 
 /** The single-day interval list (the timeline's text twin) shows at most this many rows. */
 const INTERVAL_LIST_LIMIT = 200;
@@ -70,11 +75,9 @@ export function TimeView() {
     customEnd: view.custom?.end,
     includeExcluded: view.includeExcluded,
   });
-  const colors = useApplicationColors(report.summary, applications.data);
-  const excludedIds = useMemo(
-    () => new Set((applications.data ?? []).filter((app) => !app.includeInReports).map((app) => app.id)),
-    [applications.data],
-  );
+  const toolHistory = useToolHistory();
+  const colors = useApplicationColors(report.summary, applications.data, toolHistory.history);
+  const excludedIds = useMemo(() => excludedApplicationIds(applications.data ?? []), [applications.data]);
   const toggleId = useId();
 
   const tracking = settings.data?.tracking;
@@ -104,6 +107,14 @@ export function TimeView() {
   return (
     <div className="app-page">
       <PageHeader title="Activities" subtitle={subtitle} actions={<span className="app-page__note">Recorded on this device</span>} />
+
+      <ToolsOverTime
+        state={toolHistory}
+        colors={colors}
+        hiddenIds={view.includeExcluded ? NONE_HIDDEN : excludedIds}
+        timeZone={today.timeZone}
+        anchorMs={today.anchorMs}
+      />
 
       <div className="app-filters" role="group" aria-label="Report filters">
         <SegmentedControl

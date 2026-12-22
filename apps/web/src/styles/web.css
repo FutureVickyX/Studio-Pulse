@@ -63,7 +63,6 @@
 
 .web-shell {
   display: grid;
-  grid-template-columns: var(--web-sidebar-w) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
   min-height: 0;
@@ -110,12 +109,14 @@
     white-space: nowrap;
   }
 
-  .web-sidebar {
+  /* The drawer is always expanded and closes from the top bar. */
+  .web-shell .web-sidebar {
+    --side-w: min(314px, 89vw);
     position: fixed;
     top: var(--web-topbar-h);
     bottom: 0;
     left: 0;
-    width: min(314px, 89vw);
+    width: var(--side-w);
     z-index: 20;
     box-shadow: var(--sp-shadow-pop);
     visibility: hidden;
@@ -124,6 +125,8 @@
       opacity var(--sp-duration) var(--sp-ease),
       visibility var(--sp-duration) var(--sp-ease);
   }
+
+  .web-shell :is(.web-side-toggle, .web-rail) { display: none; }
 
   .web-menu-shade {
     position: fixed;
@@ -1374,13 +1377,6 @@ button.web-row:hover .web-row__title {
 .web-notice__close:hover {
   color: var(--sp-text);
   background: var(--sp-hover);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .web-sidebar,
-  .web-nav__item {
-    transition: none;
-  }
 }
 
 /* ---- Analytics -------------------------------------------------------------------------- */

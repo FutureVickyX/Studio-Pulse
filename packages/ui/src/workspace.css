@@ -14,9 +14,16 @@
   --web-text-metric: 25px;
   --web-panel-border: var(--sp-hairline) solid var(--sp-border);
   --web-sidebar-w: clamp(244px, 21vw, 288px);
+  /* The sidebar collapsed to icons. */
+  --web-sidebar-icon-w: 56px;
   --web-sidebar-bg: #160619;
   --web-topbar-h: 48px;
   --web-page-max: 1180px;
+  /* Active-time heatmap, from a little to a lot. */
+  --web-heat-1: color-mix(in srgb, var(--sp-accent) 76%, var(--sp-surface-1));
+  --web-heat-2: var(--sp-accent);
+  --web-heat-3: var(--sp-accent-text);
+  --web-heat-4: var(--sp-brand);
 }
 
 .sp-card,

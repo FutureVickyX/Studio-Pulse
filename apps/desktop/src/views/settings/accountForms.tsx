@@ -203,59 +203,58 @@ export function AuthCard({
 }
 
 // ---------------------------------------------------------------------------------------------
-// Sign out (always confirmed)
+// Log out (always confirmed: every way to log out opens this dialog)
 // ---------------------------------------------------------------------------------------------
 
-export function SignOutButton({ label = 'Sign out', variant = 'secondary' }: { label?: string; variant?: 'secondary' | 'ghost' }) {
-  const [open, setOpen] = useState(false);
+/** Mount it to ask; it calls `onClose` when cancelled and once the account is signed out. */
+export function SignOutDialog({ onClose }: { onClose: () => void }) {
   const signOut = useCommandAction(() => call('sign_out'));
 
   async function confirm() {
     const result = await signOut.run();
     if (!result) return;
-    setOpen(false);
+    onClose();
     storeAccount(result);
   }
 
   return (
+    <Dialog
+      open
+      onClose={onClose}
+      dismissible={!signOut.pending}
+      title="Log out on this device?"
+      description="Your tracking history stays on this device, and tracking carries on as before."
+      footerStart={<InlineError error={signOut.error} />}
+      footer={
+        <>
+          <Button onClick={onClose} disabled={signOut.pending}>
+            Cancel
+          </Button>
+          <Button variant="primary" icon={<IconSignOut size={14} />} pending={signOut.pending} onClick={() => void confirm()}>
+            Log out
+          </Button>
+        </>
+      }
+    >
+      <p className="app-dialog-text">
+        Intervals that haven’t uploaded yet stay here and upload the next time you sign in with this account.
+      </p>
+      <p className="app-dialog-text">
+        While you’re logged out, new intervals are kept on this device only. Nothing is deleted locally or in your
+        workspaces.
+      </p>
+    </Dialog>
+  );
+}
+
+export function SignOutButton({ label = 'Log out', variant = 'secondary' }: { label?: string; variant?: 'secondary' | 'ghost' }) {
+  const [open, setOpen] = useState(false);
+  return (
     <>
-      <Button
-        size="sm"
-        variant={variant}
-        icon={<IconSignOut size={14} />}
-        onClick={() => {
-          signOut.clearError();
-          setOpen(true);
-        }}
-      >
+      <Button size="sm" variant={variant} icon={<IconSignOut size={14} />} onClick={() => setOpen(true)}>
         {label}
       </Button>
-      <Dialog
-        open={open}
-        onClose={() => setOpen(false)}
-        dismissible={!signOut.pending}
-        title="Sign out on this device?"
-        description="Your tracking history stays on this device, and tracking carries on as before."
-        footerStart={<InlineError error={signOut.error} />}
-        footer={
-          <>
-            <Button onClick={() => setOpen(false)} disabled={signOut.pending}>
-              Cancel
-            </Button>
-            <Button variant="primary" icon={<IconSignOut size={14} />} pending={signOut.pending} onClick={() => void confirm()}>
-              Sign out
-            </Button>
-          </>
-        }
-      >
-        <p className="app-dialog-text">
-          Intervals that haven’t uploaded yet stay here and upload the next time you sign in with this account.
-        </p>
-        <p className="app-dialog-text">
-          While you’re signed out, new intervals are kept on this device only. Nothing is deleted locally or in your
-          workspaces.
-        </p>
-      </Dialog>
+      {open ? <SignOutDialog onClose={() => setOpen(false)} /> : null}
     </>
   );
 }

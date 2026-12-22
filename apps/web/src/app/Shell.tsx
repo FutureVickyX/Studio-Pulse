@@ -1,13 +1,13 @@
 /** Sidebar navigation, the current page, the task panel and teammates' live changes. */
 
 import { useEffect, useRef, useState } from 'react';
-import { BellButton, BrandMark, IconButton, IconClose, IconMore } from '@studio-pulse/ui';
+import { BellButton, BrandMark, IconButton, IconClose, IconMore, useSidebar } from '@studio-pulse/ui';
 
 import { browserStorage, readPreferences } from '../lib/analytics';
 import { Sidebar } from './Sidebar';
 import type { Problem } from '../lib/errors';
 import { watchWorkspace, type ConnectionState } from '../lib/realtime';
-import { formatRoute, pageKey, sectionOf } from '../lib/router';
+import { formatRoute, pageKey } from '../lib/router';
 import type { Route } from '../lib/router';
 import { useAutomationRefresh, useNotificationFeed } from './automation';
 import { NotificationsView } from '../views/NotificationsView';
@@ -30,10 +30,10 @@ export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Prob
   const unread = useNotificationFeed().data?.unread;
   const { location } = nav;
   const { route, taskId } = location;
-  const section = sectionOf(route);
   const mainRef = useRef<HTMLElement>(null);
   const shownPage = useRef<{ page: string; route: string; taskId: string | null } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const sidebar = useSidebar('studio-pulse:sidebar:web', { drawer: true });
 
   const [connection, setConnection] = useState<ConnectionState>(() => typeof navigator !== 'undefined' && !navigator.onLine ? 'Offline' : 'Connecting');
   const [reports, setReports] = useState(() => readPreferences(browserStorage(), user.id, workspace.id).presets);
@@ -78,7 +78,7 @@ export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Prob
   }, [location]);
 
   return (
-    <div className="web-shell" data-menu={menuOpen ? 'open' : 'closed'}>
+    <div className="web-shell" data-menu={menuOpen ? 'open' : 'closed'} data-sidebar={sidebar.collapsed ? 'collapsed' : 'expanded'}>
       <header className="web-topbar">
         <IconButton label={menuOpen ? 'Close menu' : 'Open menu'} icon={menuOpen ? <IconClose size={16} /> : <IconMore size={16} />} onClick={() => setMenuOpen((v) => !v)} />
         <BrandMark size={18} />
@@ -86,7 +86,7 @@ export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Prob
         <BellButton key={workspace.id} count={unread} onClick={() => nav.navigate({ name: 'notifications' })} />
       </header>
       {menuOpen && <div className="web-menu-shade" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
-      <Sidebar section={section} unread={unread} connection={connection} reports={reports} openReport={openReport} />
+      <Sidebar controls={sidebar} unread={unread} connection={connection} reports={reports} openReport={openReport} />
       <main className="web-main" ref={mainRef} inert={menuOpen} tabIndex={-1}>
         {membersProblem ? (
           <div className="web-page web-page--banner">

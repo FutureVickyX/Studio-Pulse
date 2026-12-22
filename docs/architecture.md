@@ -558,10 +558,14 @@ field, row counts, the database location, export (JSON/CSV) and deletion. See `d
   Windows' Cascadia Mono, so nothing is fetched at runtime.
 - Desktop navigation has Home, Activities (the existing `time` route) and Team (Workspace settings).
   The heatmap opens Activities. The separate team window has Overview, Projects, Tasks, Notes,
-  Time, Analytics and Notifications. Its Time page shows synced entries. The profile menu
-  includes Automation, account controls and shortcut help. The gear opens Settings.
-  Ctrl+K finds pages and settings. Ctrl+1 through Ctrl+7 keep the original section shortcuts.
-  Ctrl+Shift+P pauses or resumes.
+  Time, Analytics, Notifications and Automation. Its Time page shows synced entries. The settings
+  pages are listed under Settings. The profile menu has Notifications, Account and Log out;
+  shortcut help is in Settings › About. Both apps share the sidebar (`sidebar.tsx` in the UI
+  package): Ctrl+B collapses it to icons. Ctrl+K finds pages and settings. Ctrl+1 through Ctrl+7
+  keep the original section shortcuts. Ctrl+Shift+P pauses or resumes.
+- Activities opens with "Tools over time", a stacked area chart of daily active time in the major
+  apps over the last 3 months, 30 or 7 days, apart from the page's own filters. The finished days
+  are read once per local day and only today is polled; the same 90 days set the page's app colours.
 
 ---
 

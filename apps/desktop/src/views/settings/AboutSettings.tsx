@@ -1,4 +1,6 @@
-import { Badge, BrandMark, Card, SkeletonLines } from '@studio-pulse/ui';
+import { useState } from 'react';
+import { Badge, BrandMark, Button, Card, IconKeyboard, SkeletonLines } from '@studio-pulse/ui';
+import { ShortcutsDialog } from '../../app/ShortcutsDialog';
 import { ErrorBanner } from '../../components/common';
 import { useAppInfo } from '../../hooks/useLive';
 
@@ -11,6 +13,7 @@ const PLATFORM_NAMES: Readonly<Record<string, string>> = {
 export function AboutSettings() {
   const info = useAppInfo();
   const app = info.data;
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   return (
     <>
       <Card>
@@ -49,6 +52,16 @@ export function AboutSettings() {
           </dl>
         ) : null}
       </Card>
+      <Card
+        title="Keyboard shortcuts"
+        description="Press ? anywhere to see them."
+        actions={
+          <Button size="sm" icon={<IconKeyboard size={14} />} onClick={() => setShortcutsOpen(true)}>
+            Show shortcuts
+          </Button>
+        }
+      />
+      {shortcutsOpen ? <ShortcutsDialog onClose={() => setShortcutsOpen(false)} /> : null}
       <Card title="Privacy">
         <p className="app-prose">
           Studio Pulse records which tracked application is in front, when, and whether you were active or idle. It never

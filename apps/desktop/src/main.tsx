@@ -4,6 +4,7 @@ import '@studio-pulse/ui/styles.css';
 import '@studio-pulse/ui/workspace.css';
 import '@studio-pulse/ui/sidebar.css';
 import './styles/app.css';
+import './styles/activities.css';
 import './styles/indicator.css';
 import { useSettings } from './hooks/useLive';
 import { MainApp } from './app/MainApp';
