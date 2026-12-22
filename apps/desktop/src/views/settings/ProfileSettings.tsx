@@ -1,29 +1,29 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { AccountStatus, Route, SyncOverview } from '@studio-pulse/shared-types';
-import { currentTimeZone } from '@studio-pulse/time-engine';
+import type { AccountStatus, SyncOverview } from '@studio-pulse/shared-types';
 import {
   Banner,
   Button,
   Card,
   Field,
   IconCloud,
+  IconLock,
   IconPlus,
   IconRefresh,
   Select,
   Separator,
   SkeletonLines,
-  StatusDot,
   TextInput,
 } from '@studio-pulse/ui';
-import type { SelectOption, StatusTone } from '@studio-pulse/ui';
+import type { SelectOption } from '@studio-pulse/ui';
 import { ErrorBanner, InlineError, SettingRow } from '../../components/common';
-import { storeAccount, storeSyncOverview, useAccount, useCommandAction, useSyncStatus } from '../../hooks/useCloud';
+import { storeAccount, storeSyncOverview, useAccount, useCommandAction, useFreshMemberships, useSyncStatus } from '../../hooks/useCloud';
 import type { CloudResource } from '../../hooks/useCloud';
-import { useNow } from '../../hooks/useLive';
+import { useAppInfo } from '../../hooks/useLive';
 import {
   accountName,
   addedWorkspaces,
+  describeSharing,
   inviteCodeError,
   NAME_MAX_LENGTH,
   normalizeInviteCode,
@@ -32,20 +32,13 @@ import {
   workspaceNameError,
 } from '../../lib/account';
 import { call } from '../../lib/api';
-import { count, dateTime, parseIso, plural } from '../../lib/format';
-import {
-  canSyncNow,
-  claimDismissKey,
-  claimPrompt,
-  claimQuestion,
-  describeSyncPhase,
-  relativeSchedule,
-  relativeTime,
-} from '../../lib/sync';
+import { count, plural } from '../../lib/format';
+import { claimDismissKey, claimPrompt, claimQuestion, uploadProblem } from '../../lib/sync';
 import { AuthCard, SignOutButton } from './accountForms';
+import type { WorkspaceSettingsProps } from './WorkspaceSettings';
 
-/** Settings › Sync: account, sync workspace, consent for earlier history, and the uploader's state. */
-export function SyncSettings({ onNavigate }: { onNavigate: (route: Route) => void }) {
+/** Settings › Profile: your account, the workspace your time goes to, and creating or joining one. */
+export function ProfileSettings(props: WorkspaceSettingsProps) {
   const account = useAccount();
   const sync = useSyncStatus();
 
@@ -66,8 +59,8 @@ export function SyncSettings({ onNavigate }: { onNavigate: (route: Route) => voi
         <>
           <AuthCard
             key="sign-in"
-            title="Sign in to sync"
-            description="Sync uploads closed intervals from this device to a workspace you choose. Until you sign in and choose one, nothing leaves this device."
+            title="Sign in"
+            description="Sign in to show your time in a workspace. Until you sign in and choose one, nothing leaves this device."
           />
           <SignedOutHistoryNote overview={sync.data} />
         </>
@@ -80,7 +73,7 @@ export function SyncSettings({ onNavigate }: { onNavigate: (route: Route) => voi
             title="Your session expired"
             action={<SignOutButton label="Use another account" variant="ghost" />}
           >
-            Sign in again to resume syncing. Nothing was deleted: everything recorded meanwhile stays on this device
+            Sign in again to update your workspace. Nothing was deleted: everything recorded meanwhile stays on this device
             {sync.data && sync.data.pendingCount > 0
               ? ` (${plural(sync.data.pendingCount, 'interval', 'intervals')} waiting to upload)`
               : ''}
@@ -96,7 +89,7 @@ export function SyncSettings({ onNavigate }: { onNavigate: (route: Route) => voi
         </>
       );
     case 'signedIn':
-      return <SignedIn account={status} sync={sync} onNavigate={onNavigate} />;
+      return <SignedIn account={status} sync={sync} {...props} />;
   }
 }
 
@@ -112,9 +105,9 @@ function NotConfigured({ configurationError }: { configurationError: string | nu
           <IconCloud size={18} />
         </span>
         <div>
-          <p className="app-phase-note__title">Sync isn’t configured in this build</p>
+          <p className="app-phase-note__title">Signing in isn’t available in this build</p>
           <p className="app-phase-note__text">
-            This copy of Studio Pulse has no usable sync server configuration, so there is nothing to sign in to.
+            This copy of Studio Pulse has no usable server configuration, so there is nothing to sign in to.
             Tracking works normally and everything stays on this device.
           </p>
           {configurationError ? (
@@ -152,17 +145,29 @@ function SignedIn({
   account,
   sync,
   onNavigate,
-}: {
+  onOpenWorkspace,
+  linkError,
+}: WorkspaceSettingsProps & {
   account: AccountStatus;
   sync: CloudResource<SyncOverview>;
-  onNavigate: (route: Route) => void;
 }) {
+  const linked = Boolean(useAppInfo().data?.workspaceUrl);
   const [claimedNotice, setClaimedNotice] = useState<string | null>(null);
   return (
     <>
       <Card
         title="Account"
-        actions={<SignOutButton />}
+        actions={
+          <>
+            {linked ? (
+              <Button size="sm" variant="ghost" icon={<IconLock size={14} />} title="Open Password and security in the workspace window"
+                onClick={() => onOpenWorkspace('security')}>
+                Password and security
+              </Button>
+            ) : null}
+            <SignOutButton />
+          </>
+        }
       >
         <div className="app-account">
           <span className="app-account__avatar" aria-hidden="true">
@@ -175,7 +180,10 @@ function SignedIn({
             ) : null}
           </div>
         </div>
+        {linkError ? <p className="app-inline-error" role="alert">{linkError}</p> : null}
       </Card>
+
+      <UploadProblem sync={sync} />
 
       {sync.data ? (
         <ClaimHistoryCard account={account} overview={sync.data} onClaimed={setClaimedNotice} />
@@ -188,10 +196,35 @@ function SignedIn({
 
       <WorkspaceCard account={account} onNavigate={onNavigate} />
 
-      <SyncStatusCard sync={sync} />
-
       <AddWorkspaceCard account={account} />
     </>
+  );
+}
+
+/** Uploading needs no attention, so it only shows here when something is in the way. */
+function UploadProblem({ sync }: { sync: CloudResource<SyncOverview> }) {
+  const retry = useCommandAction(async () => storeSyncOverview(await call('sync_now')));
+  const found = sync.data ? uploadProblem(sync.data, { formatCount: count }) : null;
+  // While trying again there is no problem to report, but the button mustn't vanish under the keyboard.
+  const kept = useRef(found);
+  if (!retry.pending) kept.current = found;
+  if (!sync.data) {
+    return sync.error ? (
+      <ErrorBanner title="Upload status is unavailable" error={sync.error} onRetry={() => void sync.reload()} />
+    ) : null;
+  }
+  const problem = kept.current;
+  if (!problem) return null;
+
+  return (
+    <Banner
+      tone={problem.tone}
+      title={problem.title}
+      action={problem.canRetry ? <Button size="sm" pending={retry.pending} onClick={() => void retry.run()}>Try again</Button> : null}
+    >
+      {problem.text}
+      <InlineError error={retry.error} />
+    </Banner>
   );
 }
 
@@ -225,7 +258,7 @@ function ClaimHistoryCard({
     return (
       <Banner tone="info" title="Earlier history on this device">
         {plural(n, 'interval was', 'intervals were')} recorded on this device while no account was signed in. Choose a
-        sync workspace below first; then you decide whether to upload {n === 1 ? 'it' : 'them'}. Nothing is uploaded
+        workspace below first; then you decide whether to upload {n === 1 ? 'it' : 'them'}. Nothing is uploaded
         without your consent.
       </Banner>
     );
@@ -241,7 +274,7 @@ function ClaimHistoryCard({
     if (!result) return;
     storeSyncOverview(result);
     onClaimed(
-      `The earlier history now belongs to your account and uploads to ${workspaceName ? `“${workspaceName}”` : 'your sync workspace'}.`,
+      `The earlier history now belongs to your account and uploads to ${workspaceName ? `“${workspaceName}”` : 'your workspace'}.`,
     );
   }
 
@@ -258,7 +291,7 @@ function ClaimHistoryCard({
       <p className="app-consent__text">{claimQuestion(n, workspaceName, { formatCount: count })}</p>
       <p className="app-consent__hint">
         Uploading adds {n === 1 ? 'it' : 'them'} to your account with the same fields and privacy as everything else you
-        sync. If you keep {n === 1 ? 'it' : 'them'} local, nothing is uploaded; you’ll be asked again the next time Studio
+        share. If you keep {n === 1 ? 'it' : 'them'} local, nothing is uploaded; you’ll be asked again the next time Studio
         Pulse starts.
       </p>
       <div className="app-button-row">
@@ -275,19 +308,22 @@ function ClaimHistoryCard({
 }
 
 // ---------------------------------------------------------------------------------------------
-// Sync workspace picker
+// The workspace this device's time goes to
 // ---------------------------------------------------------------------------------------------
 
 const NO_WORKSPACE = '';
 
-function WorkspaceCard({ account, onNavigate }: { account: AccountStatus; onNavigate: (route: Route) => void }) {
+function WorkspaceCard({ account, onNavigate }: Pick<WorkspaceSettingsProps, 'onNavigate'> & { account: AccountStatus }) {
   const select = useCommandAction((workspaceId: string | null) => call('select_sync_workspace', { workspaceId }));
   const refresh = useCommandAction(() => call('refresh_workspaces'));
+  const fresh = useFreshMemberships(account.state === 'signedIn');
+  // Read again without being asked: an earlier failure is over.
+  useEffect(refresh.clearError, [account, refresh.clearError]);
   const selectedId = account.syncWorkspaceId ?? NO_WORKSPACE;
   const known = account.workspaces.some((workspace) => workspace.id === selectedId);
 
   const options: SelectOption<string>[] = [
-    { value: NO_WORKSPACE, label: 'Don’t sync (keep everything on this device)' },
+    { value: NO_WORKSPACE, label: 'None (keep everything on this device)' },
     ...account.workspaces.map((workspace) => ({ value: workspace.id, label: `${workspace.name} · ${ROLE_LABELS[workspace.role]}` })),
   ];
   if (selectedId !== NO_WORKSPACE && !known) {
@@ -305,14 +341,9 @@ function WorkspaceCard({ account, onNavigate }: { account: AccountStatus; onNavi
     if (result) storeAccount(result);
   }
 
-  const description =
-    selectedId === NO_WORKSPACE
-      ? 'Nothing is uploaded until you choose a workspace.'
-      : 'Closed intervals from this device upload here. The interval being recorded uploads after it closes.';
-
   return (
     <Card
-      title="Sync workspace"
+      title="Workspace"
       actions={
         <Button size="sm" variant="ghost" icon={<IconRefresh size={13} />} pending={refresh.pending} onClick={() => void reload()}>
           Refresh
@@ -326,8 +357,8 @@ function WorkspaceCard({ account, onNavigate }: { account: AccountStatus; onNavi
         </p>
       ) : (
         <SettingRow
-          title="Upload to"
-          description={description}
+          title="Show my time in"
+          description={describeSharing(account, fresh)}
           control={({ controlId, descriptionId }) => (
             <Select<string>
               id={controlId}
@@ -403,7 +434,7 @@ function CreateWorkspaceForm({ account }: { account: AccountStatus }) {
     const label = `“${added?.name ?? normalizeName(name)}”`;
     setNotice(
       added && result.syncWorkspaceId === added.id
-        ? `Created ${label}. It is now your sync workspace.`
+        ? `Created ${label}. Your time now goes there.`
         : `Created ${label}. You are its owner.`,
     );
   }
@@ -414,7 +445,7 @@ function CreateWorkspaceForm({ account }: { account: AccountStatus }) {
       <Field
         label="Workspace name"
         htmlFor={id}
-        hint="You become its owner. If no sync workspace is chosen yet, this one is selected."
+        hint="You become its owner. If you haven’t chosen a workspace yet, this one is selected."
         error={showError ? error ?? undefined : undefined}
         errorId={`${id}-error`}
       >
@@ -466,8 +497,8 @@ function JoinWorkspaceForm({ account }: { account: AccountStatus }) {
     storeAccount(result);
     setCode('');
     if (!joined) setNotice('Invitation accepted.');
-    else if (result.syncWorkspaceId === joined.id) setNotice(`Joined “${joined.name}” as ${ROLE_LABELS[joined.role].toLowerCase()}. It is now your sync workspace.`);
-    else setNotice(`Joined “${joined.name}” as ${ROLE_LABELS[joined.role].toLowerCase()}. Choose it above to upload your time there.`);
+    else if (result.syncWorkspaceId === joined.id) setNotice(`Joined “${joined.name}” as ${ROLE_LABELS[joined.role].toLowerCase()}. Your time now goes there.`);
+    else setNotice(`Joined “${joined.name}” as ${ROLE_LABELS[joined.role].toLowerCase()}. Choose it above to show your time there.`);
   }
 
   return (
@@ -505,116 +536,5 @@ function JoinWorkspaceForm({ account }: { account: AccountStatus }) {
         </p>
       ) : null}
     </form>
-  );
-}
-
-// ---------------------------------------------------------------------------------------------
-// Sync status panel
-// ---------------------------------------------------------------------------------------------
-
-function SyncStatusCard({ sync }: { sync: CloudResource<SyncOverview> }) {
-  const syncNow = useCommandAction(() => call('sync_now'));
-  const overview = sync.data;
-  const available = overview ? canSyncNow(overview.phase) : false;
-
-  async function run() {
-    const result = await syncNow.run();
-    if (result) storeSyncOverview(result);
-  }
-
-  return (
-    <Card
-      title="Sync status"
-      actions={
-        overview ? (
-          <Button
-            size="sm"
-            icon={<IconRefresh size={13} />}
-            pending={syncNow.pending}
-            disabled={!available}
-            title={available ? 'Upload waiting intervals now instead of at the next scheduled attempt' : 'Sync can’t run until the step above is done'}
-            onClick={() => void run()}
-          >
-            Sync now
-          </Button>
-        ) : null
-      }
-    >
-      {overview ? <SyncPanel overview={overview} /> : null}
-      <InlineError error={syncNow.error} />
-      {!overview && sync.error ? (
-        <ErrorBanner title="Sync status is unavailable" error={sync.error} onRetry={() => void sync.reload()} />
-      ) : null}
-      {!overview && !sync.error ? <SkeletonLines lines={4} label="Loading sync status" /> : null}
-    </Card>
-  );
-}
-
-function SyncPanel({ overview }: { overview: SyncOverview }) {
-  const now = useNow(30_000);
-  const timeZone = currentTimeZone();
-  const phase = describeSyncPhase(overview, { formatCount: count });
-
-  /** Local date and time plus a relative hint. Past events never read "in …" (clock skew). */
-  function when(iso: string | null, empty: string, kind: 'past' | 'scheduled') {
-    const ms = parseIso(iso);
-    if (ms === null) return empty;
-    const relative = kind === 'past' ? relativeTime(Math.min(ms, now), now) : relativeSchedule(ms, now);
-    return `${dateTime(iso, timeZone)} (${relative})`;
-  }
-
-  return (
-    <>
-      <div className="app-sync-phase" role="status" aria-live="polite">
-        <span className="app-status-label">
-          <StatusDot tone={phase.tone as StatusTone} />
-          <span>{phase.label}</span>
-        </span>
-        <p className="app-setting__status">{phase.explanation}</p>
-      </div>
-      {overview.lastError ? (
-        <Banner tone={overview.phase === 'error' ? 'danger' : 'warning'} compact title="Last problem">
-          {overview.lastError}
-        </Banner>
-      ) : null}
-      <dl className="app-facts app-facts--spaced">
-        <div>
-          <dt>Workspace</dt>
-          <dd className="sp-truncate">{overview.workspaceName ?? 'None chosen'}</dd>
-        </div>
-        <div>
-          <dt>Waiting to upload</dt>
-          <dd className="sp-num">{count(overview.pendingCount)}</dd>
-        </div>
-        <div>
-          <dt>Last successful sync</dt>
-          <dd>{when(overview.lastSuccessAt, 'Never', 'past')}</dd>
-        </div>
-        <div>
-          <dt>Next attempt</dt>
-          <dd>{when(overview.nextAttemptAt, 'Not scheduled', 'scheduled')}</dd>
-        </div>
-        <div>
-          <dt>Recorded while signed out</dt>
-          <dd className="sp-num">
-            {count(overview.unclaimedCount)}
-            {overview.unclaimedCount > 0 ? <span className="sp-faint"> (uploaded only if you agree)</span> : null}
-          </dd>
-        </div>
-        <div>
-          <dt>Rejected by the server</dt>
-          <dd className="sp-num">{count(overview.rejectedCount)}</dd>
-        </div>
-        <div>
-          <dt>Last attempt</dt>
-          <dd>{when(overview.lastAttemptAt, 'None yet', 'past')}</dd>
-        </div>
-      </dl>
-      {overview.rejectedCount > 0 ? (
-        <p className="app-footnote app-sync-footnote">
-          Rejected intervals failed the server’s checks. They are kept on this device and are not retried automatically.
-        </p>
-      ) : null}
-    </>
   );
 }

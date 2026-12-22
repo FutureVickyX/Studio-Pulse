@@ -12,8 +12,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use studio_pulse_lib::cloud::account::AccountManager;
 use studio_pulse_lib::cloud::api::{
-    AuthSession, AuthUser, EntryOutcome, EntryResult, InvitationCreated, RemoteApi, RemoteError,
-    RemoteTimeEntry, SignUpOutcome, TimeEntryVisibility, WorkspaceRole, WorkspaceSummary,
+    AuthSession, AuthUser, EntryOutcome, EntryResult, InvitationCreated, LiveInterval, RemoteApi,
+    RemoteError, RemoteTimeEntry, SignUpOutcome, TimeEntryVisibility, WorkspaceRole,
+    WorkspaceSummary,
 };
 use studio_pulse_lib::cloud::config::SupabaseConfig;
 use studio_pulse_lib::cloud::credentials::{CredentialStore, MemoryCredentialStore, StoredSession};
@@ -332,6 +333,14 @@ impl SyncLedger for FakeLedger {
             .collect())
     }
 
+    fn interval_owner(&self, id: &str) -> Result<Option<String>, LedgerError> {
+        let state = self.state();
+        Ok(match state.rows.iter().find(|row| row.entry.id == id) {
+            Some(row) => row.user_id.clone(),
+            None => state.account_user.clone(),
+        })
+    }
+
     fn record_attempt_failure(&self, ids: &[String], error: &str) -> Result<(), LedgerError> {
         let mut state = self.state();
         for row in state.rows.iter_mut() {
@@ -399,6 +408,13 @@ pub enum Call {
     DeleteEntries {
         ids: Vec<String>,
     },
+    Live {
+        workspace_id: String,
+        device_id: String,
+        /// The open interval's id, or `None` when nothing is recorded.
+        entry_id: Option<String>,
+        uploaded: bool,
+    },
 }
 
 #[derive(Debug, Clone)]
@@ -449,8 +465,12 @@ pub struct RemoteState {
     pub sign_in_failures: VecDeque<RemoteError>,
     /// Returned (in order) by `my_workspaces` before doing anything.
     pub workspaces_failures: VecDeque<RemoteError>,
+    /// Runs once after `my_workspaces` has read its answer and before it is delivered.
+    pub before_workspaces_arrive: Option<Box<dyn FnOnce() + Send>>,
     /// Returned (in order) by `delete_time_entries` before doing anything.
     pub delete_failures: VecDeque<RemoteError>,
+    /// Returned (in order) by `set_live_activity` before doing anything.
+    pub live_failures: VecDeque<RemoteError>,
     /// Sign-up answers without a session (email confirmation on).
     pub require_confirmation: bool,
 
@@ -564,6 +584,13 @@ impl FakeRemote {
         self.calls()
             .into_iter()
             .filter(|c| matches!(c, Call::Sync { .. }))
+            .collect()
+    }
+
+    pub fn live_calls(&self) -> Vec<Call> {
+        self.calls()
+            .into_iter()
+            .filter(|c| matches!(c, Call::Live { .. }))
             .collect()
     }
 
@@ -694,7 +721,13 @@ impl RemoteApi for FakeRemote {
             return Err(err);
         }
         let user = Self::user_for_access(&state, access_token, now)?;
-        Ok(state.memberships.get(&user).cloned().unwrap_or_default())
+        let answer = state.memberships.get(&user).cloned().unwrap_or_default();
+        let meanwhile = state.before_workspaces_arrive.take();
+        drop(state);
+        if let Some(meanwhile) = meanwhile {
+            meanwhile();
+        }
+        Ok(answer)
     }
 
     fn create_workspace(&self, access_token: &str, name: &str) -> Result<String, RemoteError> {
@@ -776,6 +809,39 @@ impl RemoteApi for FakeRemote {
             _ => Err(RemoteError::Forbidden(
                 "only owners and admins can invite".into(),
             )),
+        }
+    }
+
+    fn set_live_activity(
+        &self,
+        access_token: &str,
+        workspace_id: &str,
+        device_id: &str,
+        interval: Option<&LiveInterval>,
+        uploaded: bool,
+    ) -> Result<(), RemoteError> {
+        let now = self.clock.now();
+        let mut state = self.state();
+        state.calls.push(Call::Live {
+            workspace_id: workspace_id.into(),
+            device_id: device_id.into(),
+            entry_id: interval.map(|i| i.entry_id.clone()),
+            uploaded,
+        });
+        if let Some(err) = state.live_failures.pop_front() {
+            return Err(err);
+        }
+        let user = Self::user_for_access(&state, access_token, now)?;
+        let member = state
+            .memberships
+            .get(&user)
+            .is_some_and(|l| l.iter().any(|w| w.id == workspace_id));
+        if member {
+            Ok(())
+        } else {
+            Err(RemoteError::Forbidden(
+                "not a member of this workspace".into(),
+            ))
         }
     }
 

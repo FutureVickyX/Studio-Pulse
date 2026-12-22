@@ -892,8 +892,22 @@ fn claiming_takes_only_unowned_rows_that_are_not_synced() {
         .unwrap();
     assert_eq!(f.counts(Some(USER_1)), counts(1, 1, 1));
     let before_synced = f.row("n-synced");
+    assert_eq!(f.store.interval_owner("n-open").unwrap(), None);
+    // Not stored yet: it will belong to whoever is signed in when it is.
+    f.store.set_account_user(None).unwrap();
+    assert_eq!(f.store.interval_owner("unknown").unwrap(), None);
+    f.store.set_account_user(Some(USER_1)).unwrap();
+    assert_eq!(
+        f.store.interval_owner("unknown").unwrap().as_deref(),
+        Some(USER_1)
+    );
+    assert_eq!(f.store.interval_owner("n-open").unwrap(), None);
 
     assert_eq!(f.store.claim_unowned(USER_1).unwrap(), 3);
+    assert_eq!(
+        f.store.interval_owner("n-open").unwrap().as_deref(),
+        Some(USER_1)
+    );
     for id in ["n-pending", "n-rejected", "n-open"] {
         assert_eq!(f.owner(id).as_deref(), Some(USER_1), "{id}");
     }

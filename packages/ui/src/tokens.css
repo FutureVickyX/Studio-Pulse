@@ -19,18 +19,18 @@
 :root {
   color-scheme: dark;
 
-  /* Type */
+  /* Type. --sp-text-scale is the text size chosen in Settings › Appearance. */
   --sp-font-ui: 'Instrument Sans Variable', 'Instrument Sans', 'Segoe UI Variable Text', 'Segoe UI', system-ui, sans-serif;
   --sp-font-display: 'Instrument Sans Variable', 'Instrument Sans', 'Segoe UI Variable Display', 'Segoe UI', system-ui, sans-serif;
   --sp-font-serif: 'Redaction 35', Georgia, 'Times New Roman', serif;
   --sp-font-mono: 'Cascadia Mono', 'Cascadia Code', Consolas, monospace;
-  --sp-text-xs: 11px;
-  --sp-text-sm: 12px;
-  --sp-text-md: 13px;
-  --sp-text-lg: 15px;
-  --sp-text-xl: 18px;
-  --sp-text-2xl: 22px;
-  --sp-text-3xl: 28px;
+  --sp-text-xs: calc(11px * var(--sp-text-scale, 1));
+  --sp-text-sm: calc(12px * var(--sp-text-scale, 1));
+  --sp-text-md: calc(13px * var(--sp-text-scale, 1));
+  --sp-text-lg: calc(15px * var(--sp-text-scale, 1));
+  --sp-text-xl: calc(18px * var(--sp-text-scale, 1));
+  --sp-text-2xl: calc(22px * var(--sp-text-scale, 1));
+  --sp-text-3xl: calc(28px * var(--sp-text-scale, 1));
   /* Small uppercase labels (buttons, tabs, eyebrows) */
   --sp-caps-tracking: 0.01em;
 

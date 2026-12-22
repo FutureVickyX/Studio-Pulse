@@ -5,7 +5,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isSidebarShortcut, navItemOpen, parseSidebarPrefs } from '@studio-pulse/ui';
 import type { SidebarControls } from '@studio-pulse/ui';
 
-import { AccountDialog } from '../../../apps/web/src/app/AccountDialog';
 import { activeProjects, pinnedNotes, profileItems, Sidebar } from '../../../apps/web/src/app/Sidebar';
 import { WorkspaceContext, keys } from '../../../apps/web/src/app/workspace';
 import type { WorkspaceContextValue } from '../../../apps/web/src/app/workspace';
@@ -47,7 +46,7 @@ interface Options {
 function render(route: Route, { controls, reports = [], unread = 0, workspaces }: Options = {}): string {
   return renderToStaticMarkup(createElement(WorkspaceContext.Provider, { value: context(route, workspaces) },
     createElement(Sidebar, {
-      controls: { collapsed: false, open: {}, toggle: noop, setOpen: noop, ...controls },
+      controls: { collapsed: false, sliding: false, open: {}, toggle: noop, setOpen: noop, ...controls },
       connection: 'Live', unread, reports, openReport: noop,
     })));
 }
@@ -63,7 +62,7 @@ const groups = (html: string) => [...html.matchAll(/<nav [^>]*>(.*?)<\/nav>/gs)]
 const current = (html: string) =>
   [...html.matchAll(/<(a|button)[^>]*aria-current="page".*?<\/\1>/gs)].map(([item]) => text(item));
 
-const MAIN = ['Workspace', 'Overview', 'Projects', 'Tasks', 'Notes', 'Time', 'Analytics', 'Automation'];
+const MAIN = ['Workspace', 'Overview', 'Projects', 'Tasks', 'Notes', 'Time', 'Analytics', 'Automation', 'Settings'];
 
 function seed() {
   seedQueryData(keys.projects('ws'), [project('a', 3), project('b', 5), project('c', 9, 'archived')]);
@@ -93,7 +92,7 @@ describe('Web sidebar', () => {
         'Tasks, 1 open task assigned to you', 'My tasks', 'All tasks',
         'Notes', 'Note n2', 'Note n1, private', 'Time',
         'Analytics', 'Report 4', 'Report 3', 'Report 2', 'Manage saved reports',
-        'Automation',
+        'Automation', 'Settings',
       ],
       ['Active projects', 'Project b', 'Project a', 'All projects'],
     ]);
@@ -109,9 +108,16 @@ describe('Web sidebar', () => {
     ['a listed project', { name: 'project', id: 'a' }, 'Project a'],
     ['any other project', { name: 'project', id: 'c' }, 'Projects, 2 active projects'],
     ['all projects', { name: 'projects' }, 'Projects, 2 active projects'],
+    ['a settings page', { name: 'settings', tab: 'export' }, 'Export'],
   ])('marks exactly one current page on %s', (_name, route, name) => {
     seed();
     expect(current(render(route))).toEqual([name]);
+  });
+
+  it('lists the settings pages under Settings', () => {
+    const html = render({ name: 'time' }, { controls: { open: { settings: true } } });
+    expect(groups(html)[0]?.slice(-6)).toEqual(['Settings', 'Profile', 'Workspace', 'Appearance', 'Export', 'Security']);
+    expect(current(html)).toEqual(['Time']);
   });
 
   it('collapsed, keeps every name and marks the page a hidden entry belongs to', () => {
@@ -119,7 +125,7 @@ describe('Web sidebar', () => {
     const html = render({ name: 'project', id: 'a' }, { controls: { collapsed: true, open: { tasks: true } }, unread: 1 });
     expect(groups(html)).toEqual([[
       'Workspace', 'Overview', 'Projects, 2 active projects', 'Tasks, 1 open task assigned to you', 'Notes', 'Time',
-      'Analytics', 'Automation',
+      'Analytics', 'Automation', 'Settings',
     ]]);
     expect(current(html)).toEqual(['Projects, 2 active projects']);
     for (const name of [
@@ -178,15 +184,6 @@ describe('Web profile menu', () => {
     expect(html).toMatch(/class="web-side-card"[^>]*data-current="true"[^>]*aria-label="Account: /);
     const go = { unread: 0, onNotifications: noop, onAccount: noop, onLogOut: noop };
     expect(profileItems({ ...go, current: true }).map((item) => item.current)).toEqual([true, undefined, undefined]);
-  });
-
-  it('Account shows who is signed in and every workspace', () => {
-    const html = renderToStaticMarkup(createElement(WorkspaceContext.Provider, { value: context({ name: 'time' }) },
-      createElement(AccountDialog, { onClose: noop })));
-    expect([...html.matchAll(/<dt>(.*?)<\/dt><dd>(.*?)<\/dd>/g)].map(([, name, value = '']) => [name, text(value)])).toEqual([
-      ['Name', 'Ana Member'], ['Email', 'ana@northwind.example'], ['Workspace', 'Northwind'], ['Your role', 'Admin'],
-      ['Other workspaces', 'Fable House · Member'],
-    ]);
   });
 });
 

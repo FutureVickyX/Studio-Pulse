@@ -196,7 +196,7 @@ describe('describeVisibility', () => {
   it('says plainly who can see entries when the owner widened it', () => {
     const text = describeVisibility('admins');
     expect(text.label).toMatch(/Owners and admins can see/);
-    expect(text.description).toMatch(/including yours/);
+    expect(text.description).toMatch(/including yours and what you’re working in right now/);
   });
 });
 
@@ -220,31 +220,24 @@ describe('account helpers', () => {
     expect(addedWorkspaces([], [])).toEqual([]);
   });
 
-  it('describes where data goes, and never implies an upload unless signed in with a workspace', () => {
-    expect(describeSharing(undefined)).toBeNull();
-    const notUploading = [
+  it('never implies an upload unless signed in with a workspace', () => {
+    expect(describeSharing(undefined, true)).toBeNull();
+    for (const status of [
       account({ state: 'notConfigured', userId: null, email: null }),
       account({ state: 'signedOut', userId: null, email: null }),
       account({ state: 'sessionExpired', workspaces: [a], syncWorkspaceId: 'a' }),
       account({ workspaces: [a], syncWorkspaceId: null }),
-    ];
-    for (const status of notUploading) {
-      const text = describeSharing(status) ?? '';
-      expect(text, status.state).toMatch(/nothing (leaves this device|is being uploaded)/);
-      expect(text, status.state).not.toMatch(/This device uploads/);
-    }
+    ]) expect(describeSharing(status, true), status.state).toMatch(/^Nothing leaves this device/);
   });
 
-  it('names the workspace and who can see the entries when uploading', () => {
-    expect(describeSharing(account({ workspaces: [a], syncWorkspaceId: 'a' }))).toBe(
-      'This device uploads closed intervals to “Studio a”. Your entries there are private to you.',
-    );
-    expect(describeSharing(account({ workspaces: [b], syncWorkspaceId: 'b' }))).toMatch(
-      /^This device uploads closed intervals to “Studio b”\. Owners and admins can see .* so they can see yours\.$/,
-    );
-    expect(describeSharing(account({ workspaces: [], syncWorkspaceId: 'zzz' }))).toBe(
-      'This device uploads closed intervals to your selected sync workspace.',
-    );
+  it('says that it shows live, and to whom', () => {
+    const live = 'What you’re working in, and for how long, shows there as it happens.';
+    expect(describeSharing(account({ workspaces: [a], syncWorkspaceId: 'a' }), true)).toBe(`${live} Only you can see it.`);
+    expect(describeSharing(account({ workspaces: [b], syncWorkspaceId: 'b' }), false)).toBe(`${live} The workspace’s owners and admins can see it too.`);
+    // Its owner may have opened it to the admins since this was last read.
+    expect(describeSharing(account({ workspaces: [a], syncWorkspaceId: 'a' }), false)).toBe(live);
+    // Not in the list this device last fetched: nothing is claimed about who sees it.
+    expect(describeSharing(account({ workspaces: [], syncWorkspaceId: 'zzz' }), true)).toBe(live);
   });
 
   it('names the account by display name, then email, then a neutral fallback', () => {

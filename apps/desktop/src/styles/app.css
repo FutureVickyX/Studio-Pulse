@@ -12,60 +12,12 @@
   --app-page-max: 1120px;
 }
 
-/* Local windows share the same tokens. Leave the separately hosted workspace untouched. */
-:root[data-theme='light'] {
-  color-scheme: light;
-  --web-sidebar-bg: #f6f0ed;
-  --sp-bg: #fcf9f6;
-  --sp-surface-1: #fffefd;
-  --sp-surface-2: #f1e7e5;
-  --sp-surface-3: #e9dcdb;
-  --sp-surface-overlay: #fffefd;
-  --sp-text: #28132b;
-  --sp-text-muted: #624e60;
-  --sp-text-faint: #705d69;
-  --sp-text-disabled: #917f89;
-  --sp-hover: rgb(56 18 53 / 5%);
-  --sp-pressed: rgb(56 18 53 / 9%);
-  --sp-border: rgb(56 18 53 / 12%);
-  --sp-border-strong: rgb(56 18 53 / 24%);
-  --sp-shadow-pop: 0 10px 30px rgb(56 18 53 / 12%), 0 2px 4px rgb(56 18 53 / 6%);
-  --sp-backdrop: rgb(35 10 32 / 34%);
-  --sp-brand: #923711;
-  --sp-accent: #b74717;
-  --sp-accent-text: #9d3912;
-  --sp-accent-hover: #a23a10;
-  --sp-focus: #b74717;
-  --sp-on-accent: #fff9f5;
-  --sp-primary-bg: var(--sp-selected);
-  --sp-primary-text: var(--sp-on-selected);
-  --sp-status-tracking: #11734d;
-  --sp-status-idle: #8b5600;
-  --sp-status-paused: #736275;
-  --sp-status-away: #4854ab;
-  --sp-status-danger: #ab293b;
-  --sp-success-text: var(--sp-status-tracking);
-  --sp-warning-text: var(--sp-status-idle);
-  --sp-danger-text: var(--sp-status-danger);
-  --sp-viz-total: #5d415b;
-  --sp-viz-track: var(--sp-hover);
-  --sp-viz-grid: var(--sp-border);
-  --sp-viz-axis: var(--sp-border-strong);
-  --sp-viz-idle: #796575;
-  --web-heat-1: #f2b899;
-  --web-heat-2: #df8354;
-  --web-heat-3: var(--sp-accent);
-  --web-heat-4: var(--sp-selected);
-}
-
-:root[data-theme='light'] .sp-brandmark__img { filter: brightness(0.52) saturate(2.3); }
-
 .app-entry__card, .app-onboarding__card, .app-custom-range {
   border: var(--web-panel-border);
   border-radius: var(--sp-radius-lg);
 }
 
-.app-hero, .app-finish, .app-invite-code {
+.app-hero, .app-invite-code {
   border-radius: var(--sp-radius-lg);
 }
 
@@ -319,20 +271,9 @@
   max-width: 760px;
 }
 
-.app-inline-icon {
-  display: inline-flex;
-  vertical-align: -2px;
-  margin-right: 6px;
-}
-
 .app-break {
   overflow-wrap: anywhere;
   word-break: break-all;
-}
-
-.app-prose {
-  color: var(--sp-text-muted);
-  max-width: 640px;
 }
 
 .app-dialog-text {
@@ -774,13 +715,24 @@
 /* Settings                                                                                   */
 /* ------------------------------------------------------------------------------------------ */
 
-/* Section tabs: the selected one is the maroon selected state. The 4 px padding keeps the focus
-   ring inside the scroll box; the seven labels (415.6 px at 12 px / 500) fit the 620 px content
-   width of the minimum window without scrolling. */
+/* Section tabs wrap when they don't fit: a small window with large text. */
 .sp-tabs.app-tabs {
   align-self: flex-start;
+  flex-wrap: wrap;
   max-width: 100%;
-  flex: none;
+  height: auto;
+  min-height: var(--web-control-height);
+}
+
+.app-tabs > .sp-seg__item {
+  min-height: calc(var(--web-control-height) - 6px);
+}
+
+/* All nine on one line at the 880 px minimum. */
+@media (max-width: 960px) {
+  .app-tabs > .sp-seg__item {
+    padding-inline: 6px;
+  }
 }
 
 .app-settings {
@@ -877,7 +829,7 @@
 }
 
 .app-setting__mono code {
-  font-size: 11.5px;
+  font-size: var(--sp-text-xs);
   color: var(--sp-text-muted);
   word-break: break-all;
 }
@@ -992,7 +944,7 @@
 
 /* A command-line tool's "needs terminal detection" note, under its name. */
 .app-apps__hint {
-  font-size: 11px;
+  font-size: var(--sp-text-xs);
   color: var(--sp-text-muted);
 }
 
@@ -1119,7 +1071,7 @@
 
 .app-running__path {
   grid-area: path;
-  font-size: 11px;
+  font-size: var(--sp-text-xs);
   color: var(--sp-text-faint);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1219,10 +1171,8 @@
   gap: 16px 24px;
 }
 
-.app-facts--spaced {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: var(--sp-hairline) solid var(--sp-border);
+.app-facts--row {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
 
 /* Eyebrow labels over each value. */
@@ -1240,27 +1190,7 @@
 }
 
 .app-facts code {
-  font-size: 11.5px;
-  color: var(--sp-text-muted);
-}
-
-.app-facts__wide {
-  grid-column: 1 / -1;
-}
-
-.app-fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.app-fields li code {
-  display: inline-block;
-  padding: 2px 7px;
-  border-radius: var(--sp-radius-md);
-  border: var(--sp-hairline) solid var(--sp-border);
-  background: var(--sp-hover);
-  font-size: 11px;
+  font-size: var(--sp-text-xs);
   color: var(--sp-text-muted);
 }
 
@@ -1274,6 +1204,10 @@
   margin-top: 10px;
 }
 
+.app-confirm {
+  margin-bottom: 14px;
+}
+
 .app-confirm-label {
   display: block;
   margin-bottom: 8px;
@@ -1283,6 +1217,23 @@
 .app-confirm-label + .sp-input {
   width: 100%;
   font-family: var(--sp-font-mono);
+}
+
+/* Export ---------------------------------------------------------------------------------- */
+
+.app-export {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.app-export__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  color: var(--sp-text-muted);
 }
 
 /* Phase-2 notes, about, shortcuts ------------------------------------------------------- */
@@ -1318,28 +1269,6 @@
   color: var(--sp-text-muted);
   font-size: var(--sp-text-md);
   max-width: 600px;
-}
-
-.app-about {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.app-about__name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--sp-text);
-  font-size: var(--sp-text-xl);
-  font-weight: 600;
-  line-height: 1.1;
-}
-
-.app-about__version {
-  margin-top: 6px;
-  color: var(--sp-text-muted);
-  font-size: var(--sp-text-md);
 }
 
 .app-shortcuts {
@@ -1400,10 +1329,6 @@
 }
 
 .app-onboarding__header {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
   padding: 24px 24px 0;
 }
 
@@ -1411,7 +1336,7 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: 28px 24px 16px;
+  padding: 24px;
   overflow-y: auto;
   min-height: 0;
   flex: 1;
@@ -1426,23 +1351,19 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 24px 24px;
+  padding: 16px 24px;
   border-top: var(--sp-hairline) solid var(--sp-border);
-  margin-top: 8px;
 }
 
-/* The 48 px primary action of the entry screens. */
-.app-onboarding__next {
-  min-width: 200px;
+/* Its label, not its invisible box, lines up with the text above. */
+.app-onboarding__footer > .sp-btn--ghost {
+  margin-left: -13px;
 }
 
 .app-onboarding__intro {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 8px;
-  text-align: center;
+  gap: 8px;
 }
 
 .app-onboarding__title {
@@ -1465,60 +1386,6 @@
 
 .app-onboarding__settings > .app-setting:first-child {
   border-top: 0;
-}
-
-/* Setup steps: compact chips; the current one is the maroon selected state. */
-.app-steps {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 4px;
-}
-
-.app-steps__item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: var(--sp-radius-md);
-  color: var(--sp-text-faint);
-  font-size: var(--sp-text-sm);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.app-steps__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1px var(--sp-border-strong);
-}
-
-.app-steps__item[data-state='current'] {
-  background: var(--sp-selected);
-  color: var(--sp-on-selected);
-}
-
-.app-steps__item[data-state='current'] .app-steps__dot {
-  background: var(--sp-on-selected);
-  box-shadow: none;
-}
-
-.app-steps__item[data-state='done'] {
-  color: var(--sp-text-muted);
-}
-
-.app-steps__item[data-state='done'] .app-steps__dot {
-  background: var(--sp-text-muted);
-  box-shadow: none;
-}
-
-@media (max-width: 760px) {
-  .app-steps__item:not([data-state='current']) .app-steps__label {
-    display: none;
-  }
 }
 
 .app-select-bar {
@@ -1559,13 +1426,10 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 16px;
-  border: var(--sp-hairline) solid var(--sp-border);
-  background: var(--sp-surface-2);
 }
 
 /* ------------------------------------------------------------------------------------------ */
-/* Account, workspace and sync (Settings › Sync, Team, Privacy)                               */
+/* Account and workspace (Settings › Profile, Team)                                           */
 /* ------------------------------------------------------------------------------------------ */
 
 .app-auth {
@@ -1687,20 +1551,6 @@
   display: none;
 }
 
-.app-sync-phase {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.app-sync-phase + .sp-banner {
-  margin-top: 12px;
-}
-
-.app-sync-footnote {
-  margin-top: 12px;
-}
-
 .app-facts__note {
   margin-top: 4px;
   font-size: var(--sp-text-md);
@@ -1762,26 +1612,4 @@
   list-style: disc;
   font-size: var(--sp-text-md);
   color: var(--sp-text-muted);
-}
-
-.app-sharing-state {
-  margin-top: 12px;
-  padding: 8px 12px;
-  border-radius: var(--sp-radius-md);
-  border: var(--sp-hairline) solid var(--sp-border);
-  background: var(--sp-surface-2);
-  color: var(--sp-text);
-  max-width: 760px;
-}
-
-.app-fields--spaced {
-  margin-top: 12px;
-}
-
-.app-sharing-footnote {
-  margin-top: 12px;
-}
-
-.app-sharing-footnote code {
-  font-size: 11px;
 }

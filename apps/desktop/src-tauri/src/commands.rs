@@ -43,12 +43,12 @@ const ROUTES: &[&str] = &[
     "team",
     "settings",
     "settings/general",
+    "settings/appearance",
     "settings/tracking",
     "settings/applications",
-    "settings/privacy",
+    "settings/export",
     "settings/workspace",
-    "settings/sync",
-    "settings/about",
+    "settings/profile",
 ];
 
 /// Longest range `list_tracking_events` serves in one call (a little over a year).
@@ -658,7 +658,16 @@ pub async fn sign_up(
 #[tauri::command]
 pub async fn sign_out(state: State<'_, AppState>) -> CommandResult<AccountStatus> {
     let account = Arc::clone(&state.account);
-    run_blocking(move || account.sign_out()).await
+    let sync = state.sync.clone();
+    run_blocking(move || {
+        // While the session still works, stop showing this device in the workspace. The row
+        // lapses by itself, so signing out never waits long for it.
+        let (reply, done) = std::sync::mpsc::channel();
+        sync.send(SyncCommand::StopSharing { reply });
+        let _ = done.recv_timeout(std::time::Duration::from_millis(1_500));
+        account.sign_out()
+    })
+    .await
 }
 
 #[tauri::command]

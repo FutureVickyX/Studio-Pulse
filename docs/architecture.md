@@ -538,8 +538,8 @@ first checked by its PE subsystem. All of it is used in memory and never stored 
 record holds only the matched tool's id and name, exactly like any other application. Nothing new
 is uploaded.
 
-Local-first: in Phase 1 nothing leaves the device. The Privacy settings page shows every stored
-field, row counts, the database location, export (JSON/CSV) and deletion. See `docs/privacy.md`.
+Local-first: nothing leaves the device until you sign in and choose a workspace. Export (JSON/CSV) has
+its own settings page and deletion is under General. See `docs/privacy.md`.
 
 ---
 
@@ -562,7 +562,8 @@ field, row counts, the database location, export (JSON/CSV) and deletion. See `d
   window: Overview, Projects, Tasks, Notes, Time (synced entries) and Analytics. Automation and "Open
   workspace in browser" are links on the Team page. Tracking status, pause and the profile stay at
   the bottom while the navigation scrolls; the profile menu has Notifications, Account and Log out.
-  The version and shortcut help are in Settings › About. Both apps share the sidebar
+  Account opens Settings › Profile, where you sign in and choose the workspace. The version is at the end
+  of Settings › General, and `?` lists the shortcuts. Both apps share the sidebar
   (`sidebar.tsx` in the UI package): Ctrl+B collapses it to icons. Ctrl+K finds pages and settings. Ctrl+1 through Ctrl+7
   keep the original section shortcuts. Ctrl+Shift+P pauses or resumes.
 - Activities opens with "Tools over time", a stacked area chart of daily active time in the major
@@ -601,7 +602,8 @@ Phase 2A is built; the full operator guide is [docs/supabase.md](supabase.md).
   result per entry. Rows are marked `synced` only on confirmation. Invalid rows are kept as
   `failed`. Transient failures back off (5 s to 15 min, ±20 % jitter). This deliberately differs
   from the Phase 1 seam note: only **closed** intervals sync, so remote rows are immutable and no
-  revision merge is needed.
+  revision merge is needed. The open interval goes to a separate table, `live_activity`, one row per
+  device ([supabase.md §6](supabase.md#live-activity)).
 - **Identity**. Sign-in happens in Rust (Supabase Auth REST). The refresh token lives in Windows
   Credential Manager; the access token stays in memory; the webview never sees either. New
   intervals are stamped with the signed-in user id. Intervals recorded while signed out are

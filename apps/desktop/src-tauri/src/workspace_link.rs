@@ -21,6 +21,8 @@ pub enum WorkspaceSection {
     Analytics,
     Notifications,
     Automation,
+    WorkspaceSettings,
+    Security,
 }
 
 impl WorkspaceSection {
@@ -35,6 +37,8 @@ impl WorkspaceSection {
             Self::Analytics => "#/analytics",
             Self::Notifications => "#/notifications",
             Self::Automation => "#/automation",
+            Self::WorkspaceSettings => "#/settings/workspace",
+            Self::Security => "#/settings/security",
         }
     }
 }
@@ -254,8 +258,14 @@ mod tests {
 
     #[test]
     fn workspace_tools_use_fixed_routes() {
-        for route in ["analytics", "notifications", "automation"] {
-            let section = serde_json::from_value(serde_json::json!(route)).unwrap();
+        for (name, route) in [
+            ("analytics", "analytics"),
+            ("notifications", "notifications"),
+            ("automation", "automation"),
+            ("workspaceSettings", "settings/workspace"),
+            ("security", "settings/security"),
+        ] {
+            let section = serde_json::from_value(serde_json::json!(name)).unwrap();
             assert_eq!(
                 link("https://studio.example.com", section),
                 format!("https://studio.example.com/#/{route}")

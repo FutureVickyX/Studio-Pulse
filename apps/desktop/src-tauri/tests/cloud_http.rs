@@ -10,11 +10,12 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use studio_pulse_lib::cloud::api::{
-    EntryOutcome, RemoteApi, RemoteError, RemoteTimeEntry, SignUpOutcome, TimeEntryVisibility,
-    WorkspaceRole,
+    EntryOutcome, LiveInterval, RemoteApi, RemoteError, RemoteTimeEntry, SignUpOutcome,
+    TimeEntryVisibility, WorkspaceRole,
 };
 use studio_pulse_lib::cloud::config::SupabaseConfig;
 use studio_pulse_lib::cloud::http::SupabaseHttp;
+use studio_pulse_lib::tracker::IntervalKind;
 
 const KEY: &str = "sb_publishable_stub_key_123";
 const ACCESS: &str = "eyJ-stub-access-token";
@@ -739,4 +740,39 @@ fn delete_time_entries_filters_by_id_as_the_user_in_chunks() {
         RemoteError::Unauthorized
     );
     stub.finish();
+}
+
+#[test]
+fn live_activity_sends_the_open_interval_or_null() {
+    let stub = Stub::serve(vec![raw(204, ""), raw(204, "")]);
+    let http = stub.http();
+    let interval = LiveInterval {
+        entry_id: "0190a7f0-0000-7000-8000-000000000001".into(),
+        application_id: "figma".into(),
+        application_name: "Figma".into(),
+        kind: IntervalKind::Active,
+        started_at: "2026-10-13T09:15:00.000Z".into(),
+    };
+    http.set_live_activity(ACCESS, "ws", "device", Some(&interval), true)
+        .unwrap();
+    http.set_live_activity(ACCESS, "ws", "device", None, false)
+        .unwrap();
+    let requests = stub.finish();
+    assert_user_request(&requests[0], "/rest/v1/rpc/set_live_activity");
+    assert_eq!(
+        requests[0].json(),
+        json!({
+            "p_workspace_id": "ws", "p_device_id": "device", "p_uploaded": true,
+            "p_interval": {
+                "entryId": "0190a7f0-0000-7000-8000-000000000001", "applicationId": "figma",
+                "applicationName": "Figma", "kind": "active",
+                "startedAt": "2026-10-13T09:15:00.000Z"
+            }
+        })
+    );
+    assert_eq!(
+        requests[1].json(),
+        json!({ "p_workspace_id": "ws", "p_device_id": "device", "p_uploaded": false,
+                "p_interval": null })
+    );
 }

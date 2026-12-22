@@ -11,6 +11,7 @@ import { matchShortcut } from '../lib/keyboard';
 import { isRoute, resolveNavigation, sectionOf, settingsTabOf } from '../lib/routes';
 import { pauseAction } from '../lib/status';
 import { trackerStatusStore } from '../lib/stores';
+import { SIDEBAR_KEY } from '../lib/preferences';
 import { HomeView } from '../views/HomeView';
 import { SettingsView } from '../views/settings/SettingsView';
 import { TimeView } from '../views/TimeView';
@@ -21,13 +22,13 @@ export function Shell() {
   const [searchOpen, setSearchOpen] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
   const pauseActions = useTrackerActions();
-  const sidebar = useSidebar('studio-pulse:sidebar:desktop');
+  const sidebar = useSidebar(SIDEBAR_KEY);
   const { toggle: toggleSidebar } = sidebar;
 
   // Why the team workspace did not open, shown where the click was (a shortcut or a search result
   // counts as the sidebar) until the next attempt or page.
-  const [linkError, setLinkError] = useState<{ message: string; from: 'sidebar' | 'team' } | null>(null);
-  const linkErrorAt = (place: 'sidebar' | 'team') => (linkError?.from === place ? linkError.message : null);
+  const [linkError, setLinkError] = useState<{ message: string; from: 'sidebar' | 'page' } | null>(null);
+  const linkErrorAt = (place: 'sidebar' | 'page') => (linkError?.from === place ? linkError.message : null);
 
   const navigate = useCallback((requested: Route) => {
     setLinkError(null);
@@ -49,9 +50,9 @@ export function Shell() {
     [navigate],
   );
 
-  // One path for the sidebar, Ctrl+2/3/4 and the Team page's links, so all report a failure the same
+  // One path for the sidebar, Ctrl+2/3/4 and the links in Settings, so all report a failure the same
   // way (including "this build doesn't link to a team workspace", which Rust answers).
-  const openWorkspace = useCallback(async (target: WorkspaceSection, browser = false, from: 'sidebar' | 'team' = 'sidebar') => {
+  const openWorkspace = useCallback(async (target: WorkspaceSection, browser = false, from: 'sidebar' | 'page' = 'sidebar') => {
     setLinkError(null);
     try {
       await call('open_workspace', { section: target, browser });
@@ -111,8 +112,8 @@ export function Shell() {
             <SettingsView
               tab={settingsTab}
               onNavigate={navigate}
-              onOpenWorkspace={(target, browser) => void openWorkspace(target, browser, 'team')}
-              linkError={linkErrorAt('team')}
+              onOpenWorkspace={(target, browser) => void openWorkspace(target, browser, 'page')}
+              linkError={linkErrorAt('page')}
             />
           ) : null}
         </ErrorBoundary>

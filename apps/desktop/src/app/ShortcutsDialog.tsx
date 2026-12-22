@@ -3,7 +3,7 @@ import { SHORTCUTS, workspaceShortcutNote } from '../lib/keyboard';
 
 const workspaceNote = workspaceShortcutNote();
 
-/** The shortcuts sheet: `?`, the page search and Settings › About open it. */
+/** The shortcuts sheet: `?` and the page search open it. */
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   return (
     <Dialog

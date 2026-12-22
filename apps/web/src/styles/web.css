@@ -186,7 +186,7 @@
 .web-page__title {
   color: var(--sp-text);
   font-family: var(--sp-font-ui);
-  font-size: 22px;
+  font-size: calc(22px * var(--sp-text-scale, 1));
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.025em;
@@ -613,6 +613,21 @@ button.web-row:hover .web-row__title {
   font-size: var(--sp-text-sm);
 }
 
+.web-live__who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.web-live__time {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
 .web-row__project {
   flex-direction: column;
   align-items: flex-end;
@@ -934,10 +949,6 @@ button.web-row:hover .web-row__title {
   font-size: var(--sp-text-sm);
 }
 
-.web-meta + .sp-separator {
-  margin-block: 12px;
-}
-
 .web-meta div {
   display: flex;
   justify-content: space-between;
@@ -1233,7 +1244,7 @@ button.web-row:hover .web-row__title {
 
 .web-session {
   display: grid;
-  grid-template-columns: 24px minmax(120px, 1.2fr) 110px 56px 70px minmax(0, 1.5fr);
+  grid-template-columns: 24px minmax(120px, 1.2fr) 150px 56px 70px minmax(0, 1.5fr);
   align-items: center;
   gap: 12px;
   min-height: 40px;
@@ -1259,6 +1270,7 @@ button.web-row:hover .web-row__title {
 
 .web-session__time,
 .web-session__duration {
+  white-space: nowrap;
   color: var(--sp-text-muted);
   font-variant-numeric: tabular-nums;
 }

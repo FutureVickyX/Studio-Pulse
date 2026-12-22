@@ -3,7 +3,9 @@
 @import '@fontsource-variable/instrument-sans/standard.css';
 @import '@fontsource/redaction-35/400.css';
 @import './tokens.css';
+@import './theme-light.css';
 @import './base.css';
 @import './components.css';
 @import './charts.css';
 @import './uistacks/controls.css';
+@import './settings.css';

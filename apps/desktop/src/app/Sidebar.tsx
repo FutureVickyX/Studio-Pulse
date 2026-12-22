@@ -4,7 +4,7 @@ import type { AccountStatus, Route, WorkspaceSection } from '@studio-pulse/share
 import { currentTimeZone, formatDayLabel, groupActivityByHour } from '@studio-pulse/time-engine';
 import {
   ActivityGrid, Dialog, IconApps, IconBell, IconChart, IconCheckCircle, IconClock, IconExternal, IconHome,
-  IconKeyboard, IconMonitor, IconNotes, IconProjects, IconPulse, IconSettings, IconSignOut, IconTasks, IconTeam,
+  IconKeyboard, IconLock, IconMonitor, IconNotes, IconProjects, IconPulse, IconSettings, IconSignOut, IconTasks, IconTeam,
   IconUser, SearchInput, Separator, SidebarAlert, SidebarFrame, SidebarNav, SidebarProfile, SidebarRetry, SidebarTip, StatusDot,
 } from '@studio-pulse/ui';
 import type { MenuItem, NavItem, SidebarControls } from '@studio-pulse/ui';
@@ -89,10 +89,12 @@ export function Sidebar({
   }));
   const pages: Destination[] = [
     ...results('This device', local),
-    // The last two are also links on the Team page; the sidebar leaves them out.
+    // The rest are links on the Team page and in Settings › Profile; the sidebar leaves them out.
     ...(linked ? [
       ...results('Team workspace', team),
       { name: 'Automation', group: 'Team workspace', icon: <IconSettings size={18} />, open: () => onOpenWorkspace('automation') },
+      { name: 'Workspace settings', group: 'Team workspace', icon: <IconTeam size={18} />, open: () => onOpenWorkspace('workspaceSettings') },
+      { name: 'Password and security', group: 'Team workspace', icon: <IconLock size={18} />, open: () => onOpenWorkspace('security') },
       {
         name: 'Open workspace in browser', group: 'Team workspace', icon: <IconExternal size={18} />,
         open: () => onOpenWorkspace('overview', true),
@@ -201,7 +203,7 @@ export function profileItems(state: AccountStatus['state'] | undefined, { linked
     },
     {
       id: 'account', label: 'Account', icon: <IconUser />, hint: expired || state === 'signedOut' ? 'Sign in' : undefined,
-      onSelect: () => onNavigate('settings/sync'),
+      onSelect: () => onNavigate('settings/profile'),
     },
     ...(expired || state === 'signedIn' ? [{ id: 'log-out', label: 'Log out', icon: <IconSignOut />, separated: true, onSelect: onLogOut }] : []),
   ];
@@ -217,9 +219,10 @@ function Profile(props: ProfileProps) {
   const initials = name.split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join('').toLocaleUpperCase();
   const label = sidebarSyncLabel({ account: user?.state, overview: sync.data, nowMs: now, formatCount: count });
   const failure = account.error ?? (user?.state === 'signedIn' ? sync.error : null);
-  const status = failure ? 'Sync status unavailable' : label?.text ?? 'Checking sync…';
-  const upToDate = !failure && user?.state === 'signedIn' && sync.data?.phase === 'idle'
-    && sync.data.pendingCount === 0 && sync.data.rejectedCount === 0 && sync.data.workspaceId === workspace?.id;
+  const status = failure ? 'Upload status unavailable' : label?.text ?? 'Checking…';
+  // Every switch of application uploads: only a problem is worth a line, or it would flicker.
+  const upToDate = !failure && user?.state === 'signedIn' && (sync.data?.phase === 'idle' || sync.data?.phase === 'syncing')
+    && sync.data.rejectedCount === 0 && sync.data.workspaceId === workspace?.id;
 
   return (
     <SidebarProfile

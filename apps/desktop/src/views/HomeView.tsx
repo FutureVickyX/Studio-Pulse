@@ -18,6 +18,7 @@ import { toCommandError } from '../lib/api';
 import type { ApiError } from '../lib/api';
 import { clockTime, longDate } from '../lib/format';
 import { describeStatus, hasLiveSession } from '../lib/status';
+import { GettingStarted } from './GettingStarted';
 
 const HOME_APP_LIMIT = 4;
 
@@ -44,6 +45,8 @@ export function HomeView({ onNavigate }: { onNavigate: (route: Route) => void })
       />
 
       <StatusHero />
+
+      <GettingStarted onNavigate={onNavigate} recordedToday={summary !== null && !empty} />
 
       {report.error ? (
         <ErrorBanner title="Today’s activity could not be loaded" error={report.error} onRetry={report.reload} />

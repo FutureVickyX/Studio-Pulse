@@ -7,6 +7,7 @@ import { ActivityGrid } from '@studio-pulse/ui';
 import type { SidebarControls } from '@studio-pulse/ui';
 import { profileItems, Sidebar } from '../../../apps/desktop/src/app/Sidebar';
 import { SignOutButton, SignOutDialog } from '../../../apps/desktop/src/views/settings/accountForms';
+import { ProfileSettings } from '../../../apps/desktop/src/views/settings/ProfileSettings';
 import { WorkspaceSettings } from '../../../apps/desktop/src/views/settings/WorkspaceSettings';
 
 const state = vi.hoisted(() => ({ linked: true, signedIn: true, offline: false, tracking: false, rejected: 0 }));
@@ -30,6 +31,7 @@ vi.mock('../../../apps/desktop/src/hooks/useCloud', () => ({
     pendingCount: 0, rejectedCount: state.rejected, lastSuccessAt: null,
   } }),
   useCommandAction: () => ({ pending: false, error: null }),
+  useFreshMemberships: () => false,
 }));
 vi.mock('../../../apps/desktop/src/hooks/useEvents', () => ({
   useReport: () => ({ timeZone: 'UTC', summary: null }),
@@ -39,7 +41,7 @@ const noop = () => {};
 
 function render(route: Route, controls: Partial<SidebarControls> = {}, linkError: string | null = null, searchOpen = false) {
   return renderToStaticMarkup(createElement(Sidebar, {
-    controls: { collapsed: false, open: {}, toggle: noop, setOpen: noop, ...controls },
+    controls: { collapsed: false, sliding: false, open: {}, toggle: noop, setOpen: noop, ...controls },
     route, onNavigate: noop, onOpenWorkspace: noop, onSearch: noop, searchOpen,
     linkError, onShowShortcuts: noop, shortcutError: null,
   }));
@@ -61,7 +63,7 @@ const current = (html: string) =>
 
 const MAIN = ['Main', 'Home', 'Activities', 'Team', 'Settings'];
 const TEAM = ['Team workspace', 'Overview', 'Projects', 'Tasks', 'Notes', 'Time', 'Analytics'];
-const SETTINGS = ['General', 'Tracking', 'Applications', 'Privacy', 'Sync', 'About'];
+const SETTINGS = ['General', 'Appearance', 'Tracking', 'Applications', 'Export', 'Profile'];
 
 describe('Desktop sidebar', () => {
   beforeEach(() => {
@@ -90,7 +92,7 @@ describe('Desktop sidebar', () => {
 
   it('finds the pages the sidebar leaves out, unless there is no workspace link', () => {
     const found = () => [...render('home', {}, null, true).matchAll(/<\/svg><span>([^<]*)<\/span><small>([^<]*)</g)].map(([, name, group]) => `${name} · ${group}`);
-    const extra = ['Automation · Team workspace', 'Open workspace in browser · Team workspace'];
+    const extra = ['Automation', 'Workspace settings', 'Password and security', 'Open workspace in browser'].map((name) => `${name} · Team workspace`);
     expect(found()).toEqual(expect.arrayContaining(['Activities · This device', 'Time · Team workspace', ...extra]));
     // The Team page is also a tab of Settings; it is one result.
     expect(found().filter((entry) => /^(Team|Workspace) · /.test(entry))).toEqual(['Team · This device']);
@@ -100,7 +102,7 @@ describe('Desktop sidebar', () => {
   });
 
   it('opens the settings pages while one of them is shown', () => {
-    const html = render('settings/about');
+    const html = render('settings/export');
     expect(groups(html)[0]).toEqual([...MAIN, ...SETTINGS]);
     const [, controlled] = /aria-expanded="true" aria-controls="([^"]+)" aria-label="Settings pages"/.exec(html) ?? [];
     expect(controlled).toBeTruthy();
@@ -109,18 +111,18 @@ describe('Desktop sidebar', () => {
 
   it('keeps them open elsewhere only if the user chose so', () => {
     expect(render('home')).toContain('aria-expanded="false" aria-label="Settings pages"');
-    expect(groups(render('home', { open: { settings: true } }))[0]).toContain('Privacy');
+    expect(groups(render('home', { open: { settings: true } }))[0]).toContain('Export');
   });
 
   it.each<[Route, string]>([
-    ['home', 'Home'], ['time', 'Activities'], ['settings/workspace', 'Team'], ['settings/general', 'General'], ['settings/sync', 'Sync'],
+    ['home', 'Home'], ['time', 'Activities'], ['settings/workspace', 'Team'], ['settings/general', 'General'], ['settings/profile', 'Profile'],
   ])('marks exactly one current page on %s', (route, name) => {
     expect(current(render(route))).toEqual([name]);
     expect(current(render(route, { open: { settings: true } }))).toEqual([name]);
   });
 
   it('collapsed, keeps every name and marks the parent of a hidden page', () => {
-    const html = render('settings/about', { collapsed: true });
+    const html = render('settings/export', { collapsed: true });
     expect(html).toContain('data-collapsed="true"');
     expect(groups(html)).toEqual([MAIN, TEAM]);
     expect(current(html)).toEqual(['Settings']);
@@ -216,7 +218,7 @@ describe('Desktop profile menu', () => {
     const go = { onNavigate: vi.fn(), onOpenWorkspace: vi.fn(), onLogOut: vi.fn() };
     for (const item of profileItems('signedIn', { ...props, ...go })) item.onSelect();
     expect(go.onOpenWorkspace.mock.calls).toEqual([['notifications']]);
-    expect(go.onNavigate.mock.calls).toEqual([['settings/sync']]);
+    expect(go.onNavigate.mock.calls).toEqual([['settings/profile']]);
     expect(go.onLogOut).toHaveBeenCalledOnce();
   });
 
@@ -234,18 +236,36 @@ describe('Team page links', () => {
 
   beforeEach(() => { state.linked = state.signedIn = true; });
 
-  it.each([true, false])('lead to the browser and Automation (signed in: %s)', (signedIn) => {
+  it.each([true, false])('lead to the browser, Automation and the workspace settings (signed in: %s)', (signedIn) => {
     state.signedIn = signedIn;
-    expect(page()).toMatch(/Open workspace in browser<.*>Automation</s);
+    expect(page()).toMatch(/Open workspace in browser<.*>Automation<.*>Workspace settings</s);
     expect(page()).not.toContain('role="alert"');
   });
 
   it('say beside them why one did not open', () => {
-    expect(page('No browser found.')).toMatch(/Automation<.*role="alert">No browser found\.</s);
+    expect(page('No browser found.')).toMatch(/Workspace settings<.*role="alert">No browser found\.</s);
   });
 
   it('are left out of a build without a workspace link', () => {
     state.linked = false;
-    expect(page()).not.toMatch(/Open workspace in browser|Automation/);
+    expect(page()).not.toMatch(/Open workspace in browser|Automation|Workspace settings/);
+  });
+});
+
+describe('Settings › Profile link to the password', () => {
+  const page = (linkError: string | null = null) =>
+    renderToStaticMarkup(createElement(ProfileSettings, { onNavigate: noop, onOpenWorkspace: noop, linkError }));
+
+  beforeEach(() => { state.linked = state.signedIn = true; });
+
+  it('is beside the account, with the reason if it did not open', () => {
+    expect(page()).toMatch(/Account<.*Password and security<.*Log out</s);
+    expect(page()).not.toContain('role="alert"');
+    expect(page('No browser found.')).toMatch(/sam@studio\.example<.*role="alert">No browser found\.<.*Show my time in</s);
+  });
+
+  it.each(['linked', 'signedIn'] as const)('is left out unless %s', (needed) => {
+    state[needed] = false;
+    expect(page()).not.toContain('Password and security');
   });
 });

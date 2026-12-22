@@ -1,9 +1,10 @@
 /** Sidebar navigation, the current page, the task panel and teammates' live changes. */
 
 import { useEffect, useRef, useState } from 'react';
-import { BellButton, BrandMark, IconButton, IconClose, IconMore, useSidebar } from '@studio-pulse/ui';
+import { BellButton, BrandMark, IconButton, IconClose, IconMore, useAppearance, useApplyAppearance, useSidebar } from '@studio-pulse/ui';
 
 import { browserStorage, readPreferences } from '../lib/analytics';
+import { APPEARANCE_KEY, SIDEBAR_KEY } from '../lib/preferences';
 import { Sidebar } from './Sidebar';
 import type { Problem } from '../lib/errors';
 import { watchWorkspace, type ConnectionState } from '../lib/realtime';
@@ -21,6 +22,8 @@ import { ProjectsView } from '../views/ProjectsView';
 import { TaskPanel } from '../views/TaskPanel';
 import { TasksView } from '../views/TasksView';
 import { TimeView } from '../views/TimeView';
+import { SettingsView } from '../views/settings/SettingsView';
+import { watchLive } from './live';
 import { refreshTable, useWorkspace } from './workspace';
 
 export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Problem | null; onRetryMembers: () => void }) {
@@ -33,7 +36,9 @@ export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Prob
   const mainRef = useRef<HTMLElement>(null);
   const shownPage = useRef<{ page: string; route: string; taskId: string | null } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const sidebar = useSidebar('studio-pulse:sidebar:web', { drawer: true });
+  const sidebar = useSidebar(SIDEBAR_KEY, { drawer: true });
+  const [appearance] = useAppearance(APPEARANCE_KEY);
+  useApplyAppearance(appearance);
 
   const [connection, setConnection] = useState<ConnectionState>(() => typeof navigator !== 'undefined' && !navigator.onLine ? 'Offline' : 'Connecting');
   const [reports, setReports] = useState(() => readPreferences(browserStorage(), user.id, workspace.id).presets);
@@ -62,6 +67,8 @@ export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Prob
 
   // Teammates' changes: refetch what is on screen.
   useEffect(() => watchWorkspace(client, workspace.id, (table) => refreshTable(workspace.id, table), setConnection), [client, workspace.id]);
+
+  useEffect(() => watchLive(client, workspace.id, user.id), [client, workspace.id, user.id]);
 
   // The mobile menu closes on any navigation. A page (or the current one picked again) starts at
   // the top, but opening or closing the task panel, which only changes ?task=, keeps the scroll,
@@ -118,5 +125,6 @@ function Page({ route }: { route: Exclude<Route, { name: 'analytics' }> }) {
       return <TimeView />;
     case 'notifications': return <NotificationsView/>;
     case 'automation': return <AutomationView/>;
+    case 'settings': return <SettingsView tab={route.tab} />;
   }
 }

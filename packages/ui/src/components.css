@@ -1143,6 +1143,11 @@
   border-top: var(--sp-hairline) solid var(--sp-border);
 }
 
+/* Nothing above it to set it apart from. */
+.sp-disclosure:first-child {
+  border-top: 0;
+}
+
 .sp-disclosure > summary {
   display: flex;
   align-items: center;

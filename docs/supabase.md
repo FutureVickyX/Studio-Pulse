@@ -69,6 +69,7 @@ Migrations live in `supabase/migrations/` and run in filename order:
 | `20261112120200_automation_scheduler_extensions.sql` | Phase 3B. Enables available hosting extensions (`pg_cron`, `pg_net`) and restricts HTTP queue access; creates no schedule or credential |
 | `20261204090000_project_operations.sql` | Phase 4A. `project_milestones`, `project_deliverables` (with `project_deliverable_items` checklists), task links for both, `project_resources` (http(s) links only), the trigger-written `project_activity` feed, immutable `project_reports` snapshots and `project_report_links` (sha256 of the token only). Archived projects become read-only for these; the project delete guard counts them. RPCs: `reorder_project_milestones`, `preview_project_report`, `publish_project_report`, `create_project_report_link`, `revoke_project_report_link`, and `read_shared_project_report`, the one function `anon` may execute |
 | `20261119090000_automation_hardening.sql` | Phase 3C integration fixes. Preferences stored canonically (integer settings as integers, tz-database zone spelling) and read defensively; the planner isolates each membership, so one unusable schedule cannot stop planning for every workspace; a reminder hour inside quiet hours is planned when quiet hours end; a time-zone change retires pending calendar jobs from the old zone; claiming tolerates a requeued job; administrator outcomes no longer reveal members' private preferences. Redefines functions only: no table, policy or grant changes |
+| `20261222190000_live_activity.sql` | What each device is recording right now: `live_activity` (read under the same rule as time entries, for 90 seconds after its last write) and `set_live_activity`, its only way in. Joins `supabase_realtime` |
 
 Phase 3B hosting is a separate explicit step: [automation.md](automation.md). The client needs
 no new key. The Edge worker uses its built-in server credential; cron uses a limited key generated
@@ -185,8 +186,8 @@ $env:STUDIO_PULSE_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_…"
 npm run build
 ```
 
-Without them the app still builds and tracks normally. **Settings › Sync** then says sync isn't
-configured in this build. Debug builds also read the two variables at runtime.
+Without them the app still builds and tracks normally. **Settings › Profile** then says signing in
+isn't available in this build. Debug builds also read the two variables at runtime.
 
 ## 5. Security model
 
@@ -320,7 +321,7 @@ Rules in full: [project-operations.md](project-operations.md). The security-rele
 | Rule | How |
 | --- | --- |
 | Local writes never wait for the network | The tracker writes SQLite exactly as in Phase 1. Closed intervals are the outbox (`sync_status = 'pending'`). |
-| Only the owner's data is uploaded | While signed in, new intervals are stamped with the account's user id. Intervals recorded while signed out have no owner and are uploaded only after an explicit **claim** in Settings › Sync. Another account's intervals are never uploaded. |
+| Only the owner's data is uploaded | While signed in, new intervals are stamped with the account's user id. Intervals recorded while signed out have no owner and are uploaded only after an explicit **claim** in Settings › Profile. Another account's intervals are never uploaded. |
 | Never marked synced without confirmation | `sync_time_entries` returns a result per entry. Only `synced` results are marked locally. |
 | No duplicates after retries | The primary key is the tracker's stable UUIDv7. Re-sending an entry the server already has (e.g. after a lost response) returns `synced` / `already present`. |
 | Partial failures | Invalid entries come back `rejected`. They are kept locally (`sync_status = 'failed'`) and never retried automatically; valid siblings still sync. |
@@ -332,6 +333,20 @@ Rules in full: [project-operations.md](project-operations.md). The security-rele
 | History deleted during an upload | Once the server confirms a batch, intervals deleted on this device meanwhile are deleted from Supabase too (best effort; a failure is logged). |
 | Signing out | The saved sign-in, the sync workspace and the account stamp are cleared first. If one of them can't be, you stay signed in and the error is shown; the app never looks signed out while the saved sign-in survives. |
 | Removed from the workspace | The upload is refused (`42501`). Entries stay pending until another workspace is chosen. |
+
+### Live activity
+
+`live_activity` has one row per device: the interval being recorded now, or nothing. It is written only
+by `set_live_activity(workspace, device, interval, uploaded)`, which acts for the signed-in user alone.
+
+| Rule | How |
+| --- | --- |
+| Shown at once | The desktop sends a row about a quarter of a second after the application changes, once the interval that ended is uploaded. |
+| Every second | The row says when the interval began, and each screen counts from there. Nothing is sent per second. |
+| Gone when the computer is | The desktop repeats the row every 30 seconds. The read policy hides a row 90 seconds after its last write. Pausing, signing out and quitting empty it. |
+| Same readers as time entries | Yourself, plus owners and admins under 'admins' visibility. Only an interval that was started while signed in to the same account is sent. |
+| New time without a feed of it | `time_entries` stays out of Realtime. `uploaded_at` on this row changes when time was uploaded, and open pages then read what is new. |
+| Never in the way of uploads | A failed live call is dropped, not queued. A refusal (no access, or the migration isn't applied) pauses it for 10 minutes. |
 
 ## 7. Time zones
 
@@ -357,6 +372,9 @@ Each closed interval uploads these fields:
 - end reason
 - local revision and recorded-at time
 - workspace id and user id (both assigned by the server, from the session)
+
+The interval that is open sends its `id`, application id and name, `kind` and start, with the device,
+to `live_activity` (§6). The next one replaces it.
 
 Never uploaded: window titles, executable paths, keystrokes, screenshots, clipboard, file names or
 contents. This is the Phase 1 privacy boundary, unchanged.
@@ -411,12 +429,12 @@ Phase 2B (`tests/integration/supabase/collaboration.test.ts` and the updated sui
 
 | Symptom | Cause |
 | --- | --- |
-| "Sync isn't configured in this build" | Build without `STUDIO_PULSE_SUPABASE_URL` / `…_PUBLISHABLE_KEY`, or the key was rejected (the message says why) |
+| "Signing in isn't available in this build" | Build without `STUDIO_PULSE_SUPABASE_URL` / `…_PUBLISHABLE_KEY`, or the key was rejected (the message says why) |
 | "Confirm your email address before signing in" | The project requires email confirmation |
 | "This invitation was sent to a different email address" | Sign in with the invited email |
-| Pending count doesn't fall, status "Can't reach Supabase" | Offline or project paused; retries continue automatically. "Sync now" retries immediately |
+| "You're offline" or "The server isn't accepting uploads" on the Profile page | Offline or project paused; retries continue automatically |
 | "Couldn't finish signing out" | Windows Credential Manager or the local database refused a change. You are still signed in; try again |
-| Entries marked rejected | The server judged the entry invalid. It is kept locally; the reason is in Settings › Sync |
+| Entries marked rejected | The server judged the entry invalid. It is kept locally with the reason (`sync_error`); Settings › Profile says how many |
 | "This project has tasks, notes or tracked time; archive it instead" | Deleting a project with work attached is refused, to keep history. Archive it |
 | "Archived projects take no new time" | Restore the project (or task) before attributing time to it |
 | "Only the note's owner can change its sharing, project, pin or archive state" | Ask the owner to change it |

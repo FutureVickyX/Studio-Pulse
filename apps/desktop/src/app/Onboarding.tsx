@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 import { APP_CATEGORIES, APP_CATEGORY_LABELS } from '@studio-pulse/shared-types';
 import type { ApplicationDefinition, Settings } from '@studio-pulse/shared-types';
-import { Banner, BrandMark, Button, Checkbox, IconChevronLeft, IconChevronRight, IconShield, SkeletonLines } from '@studio-pulse/ui';
+import { Banner, Button, Checkbox, IconChevronLeft, IconChevronRight, SkeletonLines, Stepper } from '@studio-pulse/ui';
 import { ErrorBanner, InlineError } from '../components/common';
 import { storeSettings, useApplications } from '../hooks/useLive';
 import { useStartupStatus } from '../hooks/useStartupStatus';
@@ -10,7 +10,7 @@ import { call, toCommandError } from '../lib/api';
 import type { ApiError } from '../lib/api';
 import { plural } from '../lib/format';
 import { isTerminalTool, ONBOARDING_TERMINAL_HINT } from '../lib/terminalTools';
-import { RecordedLists } from '../views/settings/PrivacySettings';
+import { RecordedLists } from '../components/RecordedLists';
 import { LaunchAtLoginSetting, SwitchSetting, useSettingsPatcher } from '../views/settings/shared';
 
 type Step = 'welcome' | 'applications' | 'startup' | 'finish';
@@ -66,20 +66,7 @@ export function Onboarding({ settings }: { settings: Settings }) {
     <div className="app-onboarding">
       <div className="app-onboarding__card" role="region" aria-label="Set up Studio Pulse">
         <header className="app-onboarding__header">
-          <BrandMark size={44} />
-          <ol className="app-steps" aria-label="Setup steps">
-            {STEPS.map((item, itemIndex) => (
-              <li
-                key={item.step}
-                className="app-steps__item"
-                data-state={itemIndex < index ? 'done' : itemIndex === index ? 'current' : 'todo'}
-                aria-current={itemIndex === index ? 'step' : undefined}
-              >
-                <span className="app-steps__dot" aria-hidden="true" />
-                <span className="app-steps__label">{item.label}</span>
-              </li>
-            ))}
-          </ol>
+          <Stepper label="Setup steps" steps={STEPS.map((item) => item.label)} current={index} />
         </header>
 
         <div className="app-onboarding__body">
@@ -103,21 +90,19 @@ export function Onboarding({ settings }: { settings: Settings }) {
         <InlineError error={finishError} />
         <footer className="app-onboarding__footer">
           {index > 0 ? (
-            <Button variant="ghost" size="lg" icon={<IconChevronLeft size={14} />} disabled={finishing} onClick={() => go(-1)}>
+            <Button variant="ghost" icon={<IconChevronLeft size={14} />} disabled={finishing} onClick={() => go(-1)}>
               Back
             </Button>
           ) : (
             <span />
           )}
           {step === 'finish' ? (
-            <Button variant="primary" size="lg" className="app-onboarding__next" pending={finishing} onClick={() => void finish()}>
+            <Button variant="primary" pending={finishing} onClick={() => void finish()}>
               Start tracking
             </Button>
           ) : (
             <Button
               variant="primary"
-              size="lg"
-              className="app-onboarding__next"
               iconAfter={<IconChevronRight size={14} />}
               disabled={step === 'applications' && !applications.data}
               onClick={() => go(1)}
@@ -154,9 +139,6 @@ function WelcomeStep({ headingRef }: { headingRef: HeadingRef }) {
       />
       <RecordedLists />
       <Banner tone="info" compact>
-        <span className="app-inline-icon">
-          <IconShield size={14} />
-        </span>
         Your data stays on this device unless you later sign in and choose a workspace to sync with. Nothing is
         recorded until you finish setup.
       </Banner>

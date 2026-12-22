@@ -7,7 +7,8 @@ import type { Route, WorkspaceSection } from '@studio-pulse/shared-types';
 
 export type Section = 'home' | 'tasks' | 'notes' | 'projects' | 'time' | 'team' | 'settings';
 
-export type SettingsTab = 'general' | 'tracking' | 'applications' | 'privacy' | 'workspace' | 'sync' | 'about';
+export type SettingsTab =
+  | 'general' | 'appearance' | 'tracking' | 'applications' | 'export' | 'workspace' | 'profile';
 
 export interface NavItem {
   section: Section;
@@ -33,13 +34,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
 
 export const SETTINGS_TABS: ReadonlyArray<{ tab: SettingsTab; label: string }> = [
   { tab: 'general', label: 'General' },
+  { tab: 'appearance', label: 'Appearance' },
   { tab: 'tracking', label: 'Tracking' },
   { tab: 'applications', label: 'Applications' },
-  { tab: 'privacy', label: 'Privacy' },
+  { tab: 'export', label: 'Export' },
   // Also in the main navigation, under the same name.
   { tab: 'workspace', label: 'Team' },
-  { tab: 'sync', label: 'Sync' },
-  { tab: 'about', label: 'About' },
+  // Account, workspace choice and joining. Also opened by Account in the profile menu.
+  { tab: 'profile', label: 'Profile' },
 ];
 
 const ALL_ROUTES: ReadonlySet<string> = new Set<Route>([
@@ -51,12 +53,12 @@ const ALL_ROUTES: ReadonlySet<string> = new Set<Route>([
   'team',
   'settings',
   'settings/general',
+  'settings/appearance',
   'settings/tracking',
   'settings/applications',
-  'settings/privacy',
+  'settings/export',
   'settings/workspace',
-  'settings/sync',
-  'settings/about',
+  'settings/profile',
 ]);
 
 /** Validate an untrusted value (e.g. an `app://navigate` payload). */

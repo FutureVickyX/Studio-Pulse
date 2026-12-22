@@ -1,12 +1,11 @@
-import {
-  createContext, useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
-} from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
 import { BrandMark } from './BrandMark';
 import { cx } from './cx';
 import { IconAlertCircle, IconChevronDown, IconChevronRight, IconChevronsUpDown, IconRefresh, IconSidebar } from './icons';
 import { Menu, Tooltip } from './overlay';
 import type { MenuItem } from './overlay';
+import { usePreference } from './prefs';
 
 // The sidebar both apps share. It collapses to icons; every icon then keeps its words as a tooltip
 // and as its accessible name.
@@ -78,6 +77,8 @@ export function shortcutHint(key: string): string {
 export interface SidebarControls {
   /** Only icons are shown. Never true while the sidebar is a drawer. */
   collapsed: boolean;
+  /** It is a drawer right now, which has no collapsed form. */
+  sliding: boolean;
   open: SidebarPrefs['open'];
   toggle: () => void;
   setOpen: (id: string, open: boolean) => void;
@@ -91,48 +92,26 @@ function subscribeDrawer(notify: () => void) {
   return () => drawerQuery?.removeEventListener('change', notify);
 }
 
-function readPrefs(key: string): SidebarPrefs {
-  try {
-    return parseSidebarPrefs(window.localStorage.getItem(key));
-  } catch {
-    return parseSidebarPrefs(null);
-  }
-}
-
-function writePrefs(key: string, prefs: SidebarPrefs): void {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(prefs));
-  } catch {
-    // Storage is blocked or full: the choice lasts for this window only.
-  }
-}
-
 /** Collapsed or not, and which items are open, kept under `key` in this browser or window. */
 export function useSidebar(key: string, { drawer = false }: { drawer?: boolean } = {}): SidebarControls {
-  const [prefs, setPrefs] = useState(() => readPrefs(key));
-  const latest = useRef(prefs);
+  const [prefs, save] = usePreference(key, parseSidebarPrefs);
   const narrow = useSyncExternalStore(subscribeDrawer, () => drawerQuery?.matches ?? false, () => false);
   const sliding = drawer && narrow;
 
-  const save = useCallback((next: SidebarPrefs) => {
-    latest.current = next;
-    setPrefs(next);
-    writePrefs(key, next);
-  }, [key]);
   const toggle = useCallback(() => {
-    if (!sliding) save({ ...latest.current, collapsed: !latest.current.collapsed });
+    if (!sliding) save((current) => ({ ...current, collapsed: !current.collapsed }));
   }, [save, sliding]);
   const setOpen = useCallback((id: string, open: boolean) => {
-    save({ ...latest.current, open: { ...latest.current.open, [id]: open } });
+    save((current) => ({ ...current, open: { ...current.open, [id]: open } }));
   }, [save]);
 
   return useMemo(
-    () => ({ collapsed: prefs.collapsed && !sliding, open: prefs.open, toggle, setOpen }),
+    () => ({ collapsed: prefs.collapsed && !sliding, sliding, open: prefs.open, toggle, setOpen }),
     [prefs, sliding, toggle, setOpen],
   );
 }
 
-const SidebarContext = createContext<SidebarControls>({ collapsed: false, open: {}, toggle: () => {}, setOpen: () => {} });
+const SidebarContext = createContext<SidebarControls>({ collapsed: false, sliding: false, open: {}, toggle: () => {}, setOpen: () => {} });
 
 /** False outside a sidebar. */
 export function useSidebarCollapsed(): boolean {
@@ -331,8 +310,14 @@ export function SidebarNav({ label, labelHidden = false, items, children }: {
 }) {
   const collapsed = useSidebarCollapsed();
   const id = useId();
+  const nav = useRef<HTMLElement>(null);
+  const current = items.flatMap((item) => [item, ...(item.items ?? [])]).filter((item) => item.current).at(-1)?.id;
+  useEffect(() => {
+    // Opened from the page, it may be below the fold of a short window.
+    if (current) nav.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+  }, [current]);
   return (
-    <nav className="web-group" aria-labelledby={id}>
+    <nav ref={nav} className="web-group" aria-labelledby={id}>
       <h2 id={id} className={cx('web-group__label', (collapsed || labelHidden) && 'sp-visually-hidden')}>{label}</h2>
       {children}
       <ul className="web-nav">{items.map((item) => <NavEntry key={item.id} item={item} />)}</ul>

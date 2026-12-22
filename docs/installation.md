@@ -8,8 +8,8 @@ modern browser; building and hosting it is covered in [workspace.md](workspace.m
 
 For an upgrade, right-click the Studio Pulse tray icon and select **Quit Studio Pulse** first.
 Run the new setup file over the existing installation. The app ID and local database location
-are unchanged. Find the installed version under **Settings › About**. Settings is in the main navigation.
-Choose Dark, Light or Use system setting under **Settings › General › Theme**.
+are unchanged. Find the installed version at the end of **Settings › General**. Settings is in the main navigation.
+Choose Light, Dark or System under **Settings › Appearance**.
 
 1. Run `Studio Pulse_<version>_x64-setup.exe`.
    - It installs **per user** into `%LOCALAPPDATA%\Studio Pulse` and needs no administrator rights.
@@ -28,7 +28,7 @@ Choose Dark, Light or Use system setting under **Settings › General › Theme*
 
 Uninstall with **Settings › Apps › Installed apps › Studio Pulse › Uninstall**. Your local data
 stays in `%APPDATA%\com.studiopulse.desktop` until you delete that folder. You can also use
-**Settings › Privacy › Delete history** before uninstalling.
+**Settings › General › Delete history** before uninstalling.
 
 ## 2. Launch at Windows sign-in
 
@@ -126,7 +126,7 @@ See [testing.md](testing.md) for the full manual checklist.
 
 Sync needs a Supabase project. Set `STUDIO_PULSE_SUPABASE_URL` and
 `STUDIO_PULSE_SUPABASE_PUBLISHABLE_KEY` before `npm run build`. Without them the app tracks
-locally and Settings › Sync explains that sync isn't configured. Setup, migrations and
+locally and Settings › Profile says that signing in isn't available. Setup, migrations and
 verification are in [supabase.md](supabase.md).
 
 ### Linking to the team workspace (Phase 2B)

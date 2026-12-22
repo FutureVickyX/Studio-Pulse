@@ -176,13 +176,6 @@
   font-variation-settings: 'wdth' 100;
 }
 
-/* A sentence under the title (onboarding) sits closer to it than the 32 px between blocks. */
-.web-entry__lead {
-  margin-top: -16px;
-  color: var(--sp-text-muted);
-  text-align: center;
-}
-
 .web-entry__content {
   display: flex;
   flex-direction: column;

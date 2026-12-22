@@ -12,8 +12,8 @@ use std::time::{Duration, Instant};
 use cloud_common::*;
 use studio_pulse_lib::cloud::account::{AccountManager, AccountState};
 use studio_pulse_lib::cloud::api::{
-    AuthSession, EntryOutcome, EntryResult, InvitationCreated, RemoteApi, RemoteError,
-    RemoteTimeEntry, SignUpOutcome, WorkspaceRole, WorkspaceSummary,
+    AuthSession, EntryOutcome, EntryResult, InvitationCreated, LiveInterval, RemoteApi,
+    RemoteError, RemoteTimeEntry, SignUpOutcome, WorkspaceRole, WorkspaceSummary,
 };
 use studio_pulse_lib::cloud::config::ConfigError;
 use studio_pulse_lib::cloud::credentials::{CredentialStore, MemoryCredentialStore};
@@ -342,6 +342,16 @@ fn results_for_ids_that_were_not_sent_are_ignored() {
                 })
                 .collect())
         }
+        fn set_live_activity(
+            &self,
+            a: &str,
+            w: &str,
+            d: &str,
+            i: Option<&LiveInterval>,
+            u: bool,
+        ) -> Result<(), RemoteError> {
+            self.0.set_live_activity(a, w, d, i, u)
+        }
         fn delete_time_entries(&self, a: &str, ids: &[String]) -> Result<(), RemoteError> {
             self.0.delete_time_entries(a, ids)
         }
@@ -424,6 +434,16 @@ impl RemoteApi for AfterUpload {
         let result = self.inner.sync_time_entries(a, w, entries);
         (self.hook)(self.uploads.fetch_add(1, Ordering::SeqCst));
         result
+    }
+    fn set_live_activity(
+        &self,
+        a: &str,
+        w: &str,
+        d: &str,
+        i: Option<&LiveInterval>,
+        u: bool,
+    ) -> Result<(), RemoteError> {
+        self.inner.set_live_activity(a, w, d, i, u)
     }
     fn delete_time_entries(&self, a: &str, ids: &[String]) -> Result<(), RemoteError> {
         self.inner.delete_time_entries(a, ids)
@@ -1135,7 +1155,7 @@ fn a_kick_uploads_after_the_debounce() {
         w.ledger.ids_with(RowStatus::Synced) == ids
     }));
     assert!(
-        kicked.elapsed() >= Duration::from_millis(1_500),
+        kicked.elapsed() >= Duration::from_millis(150),
         "kicks are debounced"
     );
     assert_eq!(w.remote.sync_calls().len(), 1, "two kicks, one upload");

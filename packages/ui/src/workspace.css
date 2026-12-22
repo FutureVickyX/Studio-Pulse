@@ -10,8 +10,8 @@
   --web-radius-inset: 6px;
   --web-control-height: 37px;
   --web-control-compact: 31px;
-  --web-text-row: 14px;
-  --web-text-metric: 25px;
+  --web-text-row: calc(14px * var(--sp-text-scale, 1));
+  --web-text-metric: calc(25px * var(--sp-text-scale, 1));
   --web-panel-border: var(--sp-hairline) solid var(--sp-border);
   --web-sidebar-w: clamp(244px, 21vw, 288px);
   /* The sidebar collapsed to icons. */

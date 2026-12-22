@@ -60,3 +60,9 @@ export {
 export type { NavItem, NavSubItem, SidebarControls } from './sidebar';
 export { SearchInput, type SearchInputProps } from './uistacks/search-input';
 export { Progress, type ProgressProps } from './uistacks/progress';
+export { AppearancePanel, type AppearancePanelProps } from './AppearancePanel';
+export { DEFAULT_APPEARANCE, parseAppearance, TEXT_SIZE, useAppearance, useApplyAppearance, useDeviceTheme } from './appearance';
+export type { Appearance, Density, ThemeChoice } from './appearance';
+export { CopyText, PanelRow, SplitPanel } from './panel';
+export { usePreference } from './prefs';
+export { nextSetupTask, SetupChecklist, Stepper, type SetupTask } from './setup';

@@ -247,6 +247,10 @@ Cache keys sit under `ws:<id>:time:`, so Refresh, a task move (`refreshTable('ta
 and a workspace switch all clear them. The previous-period reference is a neutral line under the
 Active tile ("Previous 7 days (…): 31h 10m"), never a delta, and is not shown for a teammate.
 
+New uploads refresh the report and a one-day timeline by themselves, at most every 10 seconds
+(`watchLive`). A Recent sessions list on screen isn't reloaded: that would close pages opened with
+"Show more". It is read again on Refresh, or when the page is next opened.
+
 `apps/web/src/lib/download.ts` saves a generated file through a Blob, an object URL and a temporary
 `<a download>`, revoked after one second. The file is built in the tab; nothing is sent anywhere.
 
@@ -425,6 +429,8 @@ runs: the per-island lookup fetched the matching rows a second time, under RLS.
 - **The Time page groups by start day.** It lists sessions under the day they started, while
   Analytics splits them at midnight and counts overlap once, so day totals can differ. The Time
   page says so.
-- **Realtime does not cover time.** `time_entries` is not in the realtime publication; reports
-  refresh on Refresh, when the tab becomes visible again or the browser comes back online, and
-  after a task changes (a task move moves its time).
+- **Reports follow new time after up to ten seconds.** `time_entries` is not in the realtime publication.
+  `live_activity` says when someone's time was uploaded ([supabase.md §6](supabase.md#live-activity)), and
+  an open report is then read again, at most every ten seconds. It is also read on Refresh, when the tab
+  becomes visible again or the browser comes back online, and after a task changes (a task move moves its
+  time). The session still open is not in reports.

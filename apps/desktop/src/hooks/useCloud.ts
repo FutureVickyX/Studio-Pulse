@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { AccountStatus, SyncOverview } from '@studio-pulse/shared-types';
-import { toCommandError } from '../lib/api';
+import { call, toCommandError } from '../lib/api';
 import type { ApiError } from '../lib/api';
 import type { ResourceState } from '../lib/resource';
 import { accountStore, syncStatusStore } from '../lib/stores';
@@ -30,6 +30,31 @@ export function storeAccount(status: AccountStatus): void {
 /** Store a confirmed sync overview (a command result). */
 export function storeSyncOverview(overview: SyncOverview): void {
   syncStatusStore.set(overview);
+}
+
+/**
+ * Reads the memberships again when a page opens and when the window comes back to it: a workspace's
+ * owner can change who sees tracked time at any moment. True once the server has answered.
+ */
+export function useFreshMemberships(signedIn: boolean): boolean {
+  const [fresh, setFresh] = useState(false);
+  useEffect(() => {
+    if (!signedIn) return;
+    let left = false;
+    const refresh = async () => {
+      const status = await call('refresh_workspaces').catch(() => null); // Offline, say: not known then.
+      if (left) return;
+      if (status) storeAccount(status);
+      setFresh(status !== null);
+    };
+    void refresh();
+    window.addEventListener('focus', refresh);
+    return () => {
+      left = true;
+      window.removeEventListener('focus', refresh);
+    };
+  }, [signedIn]);
+  return signedIn && fresh;
 }
 
 export interface CommandAction<A extends unknown[], R> {

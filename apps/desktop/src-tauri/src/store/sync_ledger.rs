@@ -12,7 +12,7 @@
 //!   parameter limit and a duplicated id still changes its row once.
 //! - Error text stored in `last_sync_error` is cut to [`MAX_SYNC_ERROR_CHARS`] characters.
 
-use rusqlite::{params, Row};
+use rusqlite::{params, OptionalExtension, Row};
 
 use crate::cloud::ledger::{LedgerError, OutboxCounts, PendingEntry, SyncLedger};
 use crate::tracker::EpochMs;
@@ -176,6 +176,20 @@ impl SyncLedger for Store {
             let mut stmt = conn.prepare_cached(EXISTING_IDS)?;
             let rows = stmt.query_map(params![ids], |row| row.get::<_, String>(0))?;
             Ok(rows.collect::<Result<_, _>>()?)
+        })
+        .map_err(ledger_error)
+    }
+
+    fn interval_owner(&self, id: &str) -> Result<Option<String>, LedgerError> {
+        self.with_conn(|conn| {
+            let owner = conn
+                .prepare_cached("SELECT user_id FROM tracking_events WHERE id = ?1")?
+                .query_row(params![id], |row| row.get::<_, Option<String>>(0))
+                .optional()?;
+            match owner {
+                Some(owner) => Ok(owner),
+                None => preferences::account_user(conn),
+            }
         })
         .map_err(ledger_error)
     }

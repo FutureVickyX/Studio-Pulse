@@ -1,14 +1,15 @@
-import type { Settings, ThemePreference } from '@studio-pulse/shared-types';
-import { Card, Select } from '@studio-pulse/ui';
-import { InlineError, SettingRow } from '../../components/common';
+import type { Route, Settings } from '@studio-pulse/shared-types';
+import { Card } from '@studio-pulse/ui';
+import { useAppInfo } from '../../hooks/useLive';
 import { useStartupStatus } from '../../hooks/useStartupStatus';
+import { DeleteHistory } from './DeleteHistory';
 import { LaunchAtLoginSetting, SwitchSetting, useSettingsPatcher } from './shared';
 
-export function GeneralSettings({ settings }: { settings: Settings }) {
+export function GeneralSettings({ settings, onNavigate }: { settings: Settings; onNavigate: (route: Route) => void }) {
+  const app = useAppInfo().data;
   const patcher = useSettingsPatcher();
   const startup = useStartupStatus();
   const general = settings.general;
-  const themeError = patcher.errorFor('theme');
 
   return (
     <>
@@ -50,29 +51,13 @@ export function GeneralSettings({ settings }: { settings: Settings }) {
           onChange={(minimizeToTray) => void patcher.apply('minimizeToTray', { general: { minimizeToTray } })}
         />
       </Card>
-
-      <Card title="Appearance">
-        <SettingRow
-          title="Theme"
-          description="Applies to this device and the compact tracker."
-          control={({ controlId, descriptionId }) => (
-            <Select<ThemePreference>
-              id={controlId}
-              aria-describedby={descriptionId}
-              value={general.theme}
-              options={[
-                { value: 'dark', label: 'Dark' },
-                { value: 'light', label: 'Light' },
-                { value: 'system', label: 'Use system setting' },
-              ]}
-              disabled={patcher.isPending('theme')}
-              onChange={(theme) => void patcher.apply('theme', { general: { theme } })}
-            />
-          )}
-        >
-          {themeError && <InlineError error={themeError} />}
-        </SettingRow>
-      </Card>
+      <DeleteHistory onExport={() => onNavigate('settings/export')} />
+      {app ? (
+        <p className="app-footnote">
+          Studio Pulse {app.version}
+          {app.isDevelopmentBuild ? ' (development build)' : ''}
+        </p>
+      ) : null}
     </>
   );
 }

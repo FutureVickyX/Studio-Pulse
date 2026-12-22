@@ -5,11 +5,11 @@ import { ErrorBanner, ErrorBoundary, PageHeader } from '../../components/common'
 import { useSettings } from '../../hooks/useLive';
 import { SETTINGS_TABS, settingsRoute } from '../../lib/routes';
 import type { SettingsTab } from '../../lib/routes';
-import { AboutSettings } from './AboutSettings';
+import { AppearanceSettings } from './AppearanceSettings';
 import { ApplicationsSettings } from './ApplicationsSettings';
+import { ExportSettings } from './ExportSettings';
 import { GeneralSettings } from './GeneralSettings';
-import { PrivacySettings } from './PrivacySettings';
-import { SyncSettings } from './SyncSettings';
+import { ProfileSettings } from './ProfileSettings';
 import { TrackingSettings } from './TrackingSettings';
 import { WorkspaceSettings } from './WorkspaceSettings';
 import type { WorkspaceSettingsProps } from './WorkspaceSettings';
@@ -39,13 +39,13 @@ export function SettingsView({ tab, onNavigate, ...links }: WorkspaceSettingsPro
         panelClassName="app-settings"
       >
         <ErrorBoundary key={tab} label={`${label} settings`}>
-          {tab === 'general' ? needsSettings((value) => <GeneralSettings settings={value} />) : null}
+          {tab === 'general' ? needsSettings((value) => <GeneralSettings settings={value} onNavigate={onNavigate} />) : null}
+          {tab === 'appearance' ? needsSettings((value) => <AppearanceSettings settings={value} />) : null}
           {tab === 'tracking' ? needsSettings((value) => <TrackingSettings settings={value} />) : null}
           {tab === 'applications' ? <ApplicationsSettings /> : null}
-          {tab === 'privacy' ? <PrivacySettings /> : null}
+          {tab === 'export' ? <ExportSettings /> : null}
           {tab === 'workspace' ? <WorkspaceSettings onNavigate={onNavigate} {...links} /> : null}
-          {tab === 'sync' ? <SyncSettings onNavigate={onNavigate} /> : null}
-          {tab === 'about' ? <AboutSettings /> : null}
+          {tab === 'profile' ? <ProfileSettings onNavigate={onNavigate} {...links} /> : null}
         </ErrorBoundary>
       </Tabs>
     </div>

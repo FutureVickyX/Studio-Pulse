@@ -129,6 +129,8 @@ struct Inner {
     /// `workspaces` was fetched for the current session (false after an offline restore, or
     /// when the fetch failed), so [`AccountManager::ensure_workspaces_loaded`] has work to do.
     workspaces_loaded: bool,
+    /// Bumped whenever `workspaces` is replaced, so an answer that was asked for earlier can tell.
+    workspaces_epoch: u64,
     /// Bumped whenever the identity changes (sign-in, sign-out, expiry): network results that
     /// started under an older generation are discarded.
     generation: u64,
@@ -147,6 +149,7 @@ impl Inner {
             expires_at_ms: 0,
             workspaces: Vec::new(),
             workspaces_loaded: false,
+            workspaces_epoch: 0,
             generation: 0,
             token_epoch: 0,
         }
@@ -196,6 +199,9 @@ enum Revoke {
 enum Selection<'a> {
     /// Only drop a selection that is no longer a membership.
     Keep,
+    /// The same, unless another list was applied since this epoch: this one may be from before a
+    /// create or join, and would undo it.
+    KeepUnlessNewer(u64),
     /// Also select the only membership when nothing is selected.
     AutoSingle,
     /// Also select this workspace when nothing is selected.
@@ -516,9 +522,10 @@ impl AccountManager {
     }
 
     pub fn refresh_workspaces(&self) -> Result<AccountStatus, AccountError> {
+        let epoch = lock(&self.inner).workspaces_epoch;
         let (workspaces, ctx) =
             self.with_access(|api, ctx| api.my_workspaces(&ctx.access_token))?;
-        self.apply_workspaces(&ctx.user_id, workspaces, Selection::Keep)?;
+        self.apply_workspaces(&ctx.user_id, workspaces, Selection::KeepUnlessNewer(epoch))?;
         self.notify();
         Ok(self.status())
     }
@@ -816,6 +823,10 @@ impl AccountManager {
         if inner.state != AccountState::SignedIn || inner.user_id() != Some(user_id) {
             return Ok(());
         }
+        if matches!(selection, Selection::KeepUnlessNewer(epoch) if epoch != inner.workspaces_epoch)
+        {
+            return Ok(());
+        }
         let selected = self.ledger.sync_workspace().map_err(local)?;
         let selected = match selected {
             Some(id) if !workspaces.iter().any(|w| same_id(&w.id, &id)) => {
@@ -830,7 +841,7 @@ impl AccountManager {
         };
         if selected.is_none() {
             let pick = match selection {
-                Selection::Keep => None,
+                Selection::Keep | Selection::KeepUnlessNewer(_) => None,
                 Selection::AutoSingle => match workspaces.as_slice() {
                     [only] => Some(only.id.clone()),
                     _ => None,
@@ -846,6 +857,7 @@ impl AccountManager {
         }
         inner.workspaces = workspaces;
         inner.workspaces_loaded = true;
+        inner.workspaces_epoch += 1;
         Ok(())
     }
 

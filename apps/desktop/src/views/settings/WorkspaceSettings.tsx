@@ -20,7 +20,7 @@ import {
   TextInput,
 } from '@studio-pulse/ui';
 import { ErrorBanner, InlineError } from '../../components/common';
-import { storeAccount, useAccount, useCommandAction } from '../../hooks/useCloud';
+import { storeAccount, useAccount, useCommandAction, useFreshMemberships } from '../../hooks/useCloud';
 import { useAppInfo, useNow } from '../../hooks/useLive';
 import {
   canInvite,
@@ -37,6 +37,7 @@ import { call } from '../../lib/api';
 import { dateTime, parseIso } from '../../lib/format';
 import { relativeTime } from '../../lib/sync';
 
+/** What the pages with links into the team workspace get. */
 export interface WorkspaceSettingsProps {
   onNavigate: (route: Route) => void;
   /** Opens the team workspace in its own window, or in the browser. */
@@ -62,6 +63,10 @@ export function WorkspaceSettings({ onNavigate, onOpenWorkspace, linkError }: Wo
               onClick={() => onOpenWorkspace('automation')}>
               Automation
             </Button>
+            <Button size="sm" variant="ghost" icon={<IconTeam size={14} />} title="Open Workspace settings in the workspace window"
+              onClick={() => onOpenWorkspace('workspaceSettings')}>
+              Workspace settings
+            </Button>
           </div>
           {linkError ? <p className="app-inline-error" role="alert">{linkError}</p> : null}
         </div>
@@ -72,6 +77,7 @@ export function WorkspaceSettings({ onNavigate, onOpenWorkspace, linkError }: Wo
 
 function WorkspaceDetails({ onNavigate }: Pick<WorkspaceSettingsProps, 'onNavigate'>) {
   const account = useAccount();
+  const fresh = useFreshMemberships(account.data?.state === 'signedIn');
 
   if (!account.data) {
     return account.error ? (
@@ -84,10 +90,13 @@ function WorkspaceDetails({ onNavigate }: Pick<WorkspaceSettingsProps, 'onNaviga
   const workspace = selectedWorkspace(account.data);
   if (!workspace) return <NoWorkspace account={account.data} onNavigate={onNavigate} />;
 
-  const visibility = describeVisibility(workspace.timeEntryVisibility);
+  // Its owner may have changed this since: it is called private only when the server just said so.
+  const visibility = workspace.timeEntryVisibility === 'private' && !fresh
+    ? { label: 'Checking…', description: 'The workspace’s owner decides who can see tracked time.' }
+    : describeVisibility(workspace.timeEntryVisibility);
   return (
     <>
-      <Card title={<span className="sp-keep-case">{workspace.name}</span>} description="Your sync workspace. Closed intervals from this device upload here.">
+      <Card title={<span className="sp-keep-case">{workspace.name}</span>} description="Your time on this device shows here as it happens.">
         <div className="app-split">
           <dl className="app-fact">
             <dt>Your role</dt>
@@ -98,7 +107,7 @@ function WorkspaceDetails({ onNavigate }: Pick<WorkspaceSettingsProps, 'onNaviga
           </dl>
           <Separator orientation="vertical" />
           <dl className="app-fact">
-            <dt>Time-entry visibility</dt>
+            <dt>Who sees tracked time</dt>
             <dd>
               {visibility.label}
               <p className="app-facts__note">{visibility.description}</p>
@@ -121,31 +130,32 @@ function WorkspaceDetails({ onNavigate }: Pick<WorkspaceSettingsProps, 'onNaviga
 
 function NoWorkspace({ account, onNavigate }: { account: AccountStatus; onNavigate: (route: Route) => void }) {
   const refresh = useCommandAction(() => call('refresh_workspaces'));
+  useEffect(refresh.clearError, [account, refresh.clearError]);
   let title: string;
   let text: string;
-  let action: string | null = 'Open Settings › Sync';
+  let action: string | null = 'Open your profile';
   switch (account.state) {
     case 'notConfigured':
       title = 'Workspaces aren’t available in this build';
-      text = 'This copy of Studio Pulse has no sync server configured. Tracking works normally and stays on this device.';
+      text = 'This copy of Studio Pulse has no server configured. Tracking works normally and stays on this device.';
       action = null;
       break;
     case 'signedOut':
       title = 'Sign in to use a workspace';
-      text = 'A workspace is shared space for your studio. Sign in under Settings › Sync, then create or join one.';
+      text = 'A workspace is shared space for your studio. Sign in on your profile, then create or join one.';
       break;
     case 'sessionExpired':
       title = 'Your session expired';
-      text = 'Sign in again under Settings › Sync to see your workspace. Everything recorded meanwhile stays on this device.';
+      text = 'Sign in again on your profile to see your workspace. Everything recorded meanwhile stays on this device.';
       break;
     case 'signedIn':
       if (account.syncWorkspaceId) {
         title = 'Workspace details aren’t available';
-        text = 'Your sync workspace isn’t in the membership list this device last fetched. Refresh it; if it’s still missing, you may have been removed from the workspace.';
+        text = 'Your workspace isn’t in the membership list this device last fetched. Refresh it; if it’s still missing, you may have been removed from the workspace.';
         action = null;
       } else {
-        title = 'No sync workspace chosen';
-        text = 'Choose, create or join a workspace under Settings › Sync. Nothing is uploaded until you do.';
+        title = 'No workspace chosen';
+        text = 'Choose, create or join a workspace on your profile. Nothing is uploaded until you do.';
       }
       break;
   }
@@ -166,7 +176,7 @@ function NoWorkspace({ account, onNavigate }: { account: AccountStatus; onNaviga
           <p className="app-phase-note__text">{text}</p>
           <div className="app-button-row app-cloud__note-actions">
             {action ? (
-              <Button size="sm" onClick={() => onNavigate('settings/sync')}>
+              <Button size="sm" onClick={() => onNavigate('settings/profile')}>
                 {action}
               </Button>
             ) : null}

@@ -163,13 +163,13 @@ export function describeVisibility(visibility: TimeEntryVisibility): VisibilityP
       return {
         label: 'Private to each member',
         description:
-          'Each person’s detailed time entries are visible only to them. This is the default; only the workspace owner can change it.',
+          'Each person’s time, and what they’re working in right now, is visible only to them. This is the default; only the workspace owner can change it.',
       };
     case 'admins':
       return {
-        label: 'Owners and admins can see members’ entries',
+        label: 'Owners and admins can see members’ time',
         description:
-          'The workspace owner allowed owners and admins to see every member’s detailed time entries in this workspace, including yours.',
+          'The workspace owner lets owners and admins see every member’s detailed time in this workspace, including yours and what you’re working in right now.',
       };
   }
 }
@@ -199,30 +199,17 @@ export function accountName(account: Pick<AccountStatus, 'displayName' | 'email'
 }
 
 /**
- * Where this device's intervals go right now (Settings › Privacy), derived only from the account
- * status. Every state other than "signed in with a sync workspace" says plainly that nothing is
- * uploaded. Null while the status is unknown, rather than guessing either way.
+ * Where this device's time goes right now, derived only from the account status. Null while that is
+ * unknown, rather than guessing either way. It is called private only when `fresh`, just confirmed
+ * by the server: the owner may have changed that since.
  */
-export function describeSharing(account: AccountStatus | undefined): string | null {
+export function describeSharing(account: AccountStatus | undefined, fresh: boolean): string | null {
   if (!account) return null;
-  switch (account.state) {
-    case 'notConfigured':
-      return 'Sync isn’t configured in this build, so nothing leaves this device.';
-    case 'signedOut':
-      return 'You’re not signed in, so nothing leaves this device.';
-    case 'sessionExpired':
-      return 'Your session expired, so nothing is being uploaded. Sign in again in Settings › Sync to resume.';
-    case 'signedIn': {
-      if (!account.syncWorkspaceId) {
-        return 'You’re signed in but haven’t chosen a sync workspace, so nothing is being uploaded.';
-      }
-      const workspace = selectedWorkspace(account);
-      if (!workspace) return 'This device uploads closed intervals to your selected sync workspace.';
-      const who =
-        workspace.timeEntryVisibility === 'private'
-          ? 'Your entries there are private to you.'
-          : `${describeVisibility(workspace.timeEntryVisibility).label} in that workspace, so they can see yours.`;
-      return `This device uploads closed intervals to “${workspace.name}”. ${who}`;
-    }
-  }
+  if (account.state !== 'signedIn') return 'Nothing leaves this device.';
+  if (!account.syncWorkspaceId) return 'Nothing leaves this device until you choose a workspace.';
+  const live = 'What you’re working in, and for how long, shows there as it happens.';
+  const workspace = selectedWorkspace(account);
+  if (!workspace) return live;
+  if (workspace.timeEntryVisibility !== 'private') return `${live} The workspace’s owners and admins can see it too.`;
+  return fresh ? `${live} Only you can see it.` : live;
 }

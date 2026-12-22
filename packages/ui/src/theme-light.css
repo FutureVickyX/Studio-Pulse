@@ -1,0 +1,47 @@
+/* The light theme, over the dark tokens. Applied by `useApplyAppearance`; dark is the default. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --web-sidebar-bg: #f6f0ed;
+  --sp-bg: #fcf9f6;
+  --sp-surface-1: #fffefd;
+  --sp-surface-2: #f1e7e5;
+  --sp-surface-3: #e9dcdb;
+  --sp-surface-overlay: #fffefd;
+  --sp-text: #28132b;
+  --sp-text-muted: #624e60;
+  --sp-text-faint: #705d69;
+  --sp-text-disabled: #917f89;
+  --sp-hover: rgb(56 18 53 / 5%);
+  --sp-pressed: rgb(56 18 53 / 9%);
+  --sp-border: rgb(56 18 53 / 12%);
+  --sp-border-strong: rgb(56 18 53 / 24%);
+  --sp-shadow-pop: 0 10px 30px rgb(56 18 53 / 12%), 0 2px 4px rgb(56 18 53 / 6%);
+  --sp-backdrop: rgb(35 10 32 / 34%);
+  --sp-brand: #923711;
+  --sp-accent: #b74717;
+  --sp-accent-text: #9d3912;
+  --sp-accent-hover: #a23a10;
+  --sp-focus: #b74717;
+  --sp-on-accent: #fff9f5;
+  --sp-primary-bg: var(--sp-selected);
+  --sp-primary-text: var(--sp-on-selected);
+  --sp-status-tracking: #11734d;
+  --sp-status-idle: #8b5600;
+  --sp-status-paused: #736275;
+  --sp-status-away: #4854ab;
+  --sp-status-danger: #ab293b;
+  --sp-success-text: var(--sp-status-tracking);
+  --sp-warning-text: var(--sp-status-idle);
+  --sp-danger-text: var(--sp-status-danger);
+  --sp-viz-total: #5d415b;
+  --sp-viz-track: var(--sp-hover);
+  --sp-viz-grid: var(--sp-border);
+  --sp-viz-axis: var(--sp-border-strong);
+  --sp-viz-idle: #796575;
+  --web-heat-1: #f2b899;
+  --web-heat-2: #df8354;
+  --web-heat-3: var(--sp-accent);
+  --web-heat-4: var(--sp-selected);
+}
+
+:root[data-theme='light'] .sp-brandmark__img { filter: brightness(0.52) saturate(2.3); }

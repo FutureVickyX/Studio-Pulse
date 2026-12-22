@@ -21,8 +21,11 @@ use chrono::{DateTime, SecondsFormat, Utc};
 use serde::Serialize;
 
 use super::account::{AccountError, AccountManager, AccountState};
-use super::api::{EntryOutcome, EntryResult, RemoteApi, RemoteError, RemoteTimeEntry};
+use super::api::{
+    EntryOutcome, EntryResult, LiveInterval, RemoteApi, RemoteError, RemoteTimeEntry,
+};
 use super::ledger::{LedgerError, OutboxCounts, PendingEntry, SyncLedger};
+use super::live::{Connection, Live, ShareOutcome, HEARTBEAT};
 use crate::store::iso_from_ms;
 use crate::tracker::EpochMs;
 
@@ -33,8 +36,11 @@ const SERVER_MAX_BATCH: usize = 500;
 const MAX_BATCHES_PER_PASS: usize = 25;
 /// A server-requested delay (`Retry-After`) is honoured, but never shorter than this.
 const MIN_SERVER_RETRY_MS: u64 = 1_000;
-/// New intervals are uploaded this long after the first `Kick` (bursts coalesce).
-const KICK_DEBOUNCE: Duration = Duration::from_secs(2);
+/// New intervals are uploaded this long after the first `Kick` (one change writes several rows).
+const KICK_DEBOUNCE: Duration = Duration::from_millis(200);
+/// What is being recorded is shared this long after it changed: just after the kick the same
+/// change sent, so the interval that ended is uploaded before the next one shows.
+const LIVE_DELAY: Duration = Duration::from_millis(250);
 /// A pass runs this long after `AccountChanged` (one sign-in emits several changes).
 const ACCOUNT_CHANGE_DELAY: Duration = Duration::from_millis(500);
 /// The first pass after the thread starts.
@@ -147,14 +153,15 @@ pub enum SyncCommand {
     /// New intervals were written; sync soon (debounced) unless backing off.
     Kick,
     /// The user pressed "Sync now": ignore backoff, run immediately, reply when done.
-    SyncNow {
-        reply: Sender<()>,
-    },
+    SyncNow { reply: Sender<()> },
     /// Signed in/out or the sync workspace changed.
     AccountChanged,
-    Shutdown {
-        reply: Sender<()>,
-    },
+    /// The tracker started, switched or stopped recording an interval.
+    Recording(Option<LiveInterval>),
+    /// About to sign out: stop showing this device while the session still works.
+    StopSharing { reply: Sender<()> },
+    /// Upload what just closed, stop showing this device, then stop the thread.
+    Shutdown { reply: Sender<()> },
 }
 
 /// Called whenever the overview changes (emits `sync://status`).
@@ -177,6 +184,7 @@ pub struct SyncCore {
     last_error: Option<String>,
     /// Publishes the `Syncing` phase while a pass runs (installed by [`spawn`]).
     progress: Option<ProgressHook>,
+    live: Live,
 }
 
 /// Receives the overview when a pass starts uploading.
@@ -212,7 +220,41 @@ impl SyncCore {
             next_attempt_at_ms: None,
             last_error: None,
             progress: None,
+            live: Live::default(),
         }
+    }
+
+    /// Share what this device is recording with the sync workspace. Off without it.
+    pub fn sharing_as(mut self, device_id: impl Into<String>) -> Self {
+        self.live.device_id = Some(device_id.into());
+        self
+    }
+
+    /// What the tracker records from now on (`None` = nothing). [`Self::share_live`] sends it.
+    pub fn set_recording(&mut self, interval: Option<LiveInterval>) {
+        self.live.current = interval;
+    }
+
+    /// Tell the sync workspace what is being recorded now.
+    pub fn share_live(&mut self) -> ShareOutcome {
+        self.with_live(|live, on| live.share(on))
+            .unwrap_or(ShareOutcome::Skipped)
+    }
+
+    /// Stop showing this device in the workspace (before signing out).
+    pub fn stop_sharing(&mut self) {
+        self.with_live(|live, on| live.clear(on));
+    }
+
+    fn with_live<T>(&mut self, act: impl FnOnce(&mut Live, &Connection<'_>) -> T) -> Option<T> {
+        let api = self.api.clone()?;
+        let on = Connection {
+            api: api.as_ref(),
+            account: self.account.as_ref(),
+            ledger: self.ledger.as_ref(),
+            now_ms: (self.clock)(),
+        };
+        Some(act(&mut self.live, &on))
     }
 
     /// Upload until nothing is pending or something fails. Never marks an entry synced unless the
@@ -439,6 +481,7 @@ impl SyncCore {
                 // The server has them; the next attempt is answered "already present".
                 return Err(self.local_failure(&err));
             }
+            self.live.uploaded = true;
             self.remove_deleted_during_upload(api, access_token, &synced);
         }
         if !rejected.is_empty() {
@@ -743,7 +786,17 @@ enum Waiting {
 struct Schedule {
     next_pass: Option<Instant>,
     kick: Option<Instant>,
+    /// When to share what is being recorded (a change, or the next heartbeat).
+    live: Option<Instant>,
     waiting: Waiting,
+}
+
+impl Schedule {
+    /// Share within `wait`, or sooner when that was already planned.
+    fn live_by(&mut self, wait: Duration) {
+        let at = after(wait);
+        self.live = Some(self.live.map_or(at, |planned| planned.min(at)));
+    }
 }
 
 fn after(duration: Duration) -> Instant {
@@ -806,17 +859,39 @@ fn run_pass(core: &mut SyncCore, publisher: &Publisher, schedule: &mut Schedule)
             schedule.next_pass = Some(after(idle_interval));
         }
     }
+    if core.live.uploaded {
+        // Open pages read time again when they hear about the upload.
+        schedule.live_by(Duration::ZERO);
+    }
     publish_overview(core, publisher);
+}
+
+/// Share what is being recorded (panics contained) and schedule the next heartbeat. An answer
+/// also proves the network is back, so entries waiting for it go now instead of at the next retry.
+fn run_live(core: &mut SyncCore, publisher: &Publisher, schedule: &mut Schedule) {
+    schedule.live = None;
+    let outcome = catch_unwind(AssertUnwindSafe(|| core.share_live())).unwrap_or_else(|_| {
+        log::error!("sharing live activity panicked");
+        ShareOutcome::Failed
+    });
+    if core.live.current.is_some() || outcome == ShareOutcome::Failed {
+        schedule.live = Some(after(HEARTBEAT));
+    }
+    if outcome == ShareOutcome::Sent && core.phase == SyncPhase::WaitingForNetwork {
+        core.reset_backoff();
+        run_pass(core, publisher, schedule);
+    }
 }
 
 fn run_loop(mut core: SyncCore, commands: &Receiver<SyncCommand>, publisher: &Publisher) {
     let mut schedule = Schedule {
         next_pass: Some(after(STARTUP_DELAY)),
         kick: None,
+        live: None,
         waiting: Waiting::Ready,
     };
     loop {
-        let deadline = [schedule.next_pass, schedule.kick]
+        let deadline = [schedule.next_pass, schedule.kick, schedule.live]
             .into_iter()
             .flatten()
             .min();
@@ -841,8 +916,26 @@ fn run_loop(mut core: SyncCore, commands: &Receiver<SyncCommand>, publisher: &Pu
                 schedule.waiting = Waiting::Ready;
                 let soon = after(ACCOUNT_CHANGE_DELAY);
                 schedule.next_pass = Some(schedule.next_pass.map_or(soon, |at| at.min(soon)));
+                core.live.forget_refusal();
+                schedule.live_by(ACCOUNT_CHANGE_DELAY);
+            }
+            Ok(SyncCommand::Recording(interval)) => {
+                core.set_recording(interval);
+                // Not sooner, even when a heartbeat was due: the interval that ended goes first.
+                schedule.live = Some(after(LIVE_DELAY));
+            }
+            Ok(SyncCommand::StopSharing { reply }) => {
+                core.stop_sharing();
+                let _ = reply.send(());
             }
             Ok(SyncCommand::Shutdown { reply }) => {
+                // The app waits a moment for this, not for a slow network: whatever isn't sent
+                // stays pending for the next start, and the live row lapses by itself.
+                if schedule.kick.is_some() && schedule.waiting == Waiting::Ready {
+                    run_pass(&mut core, publisher, &mut schedule);
+                }
+                core.set_recording(None);
+                run_live(&mut core, publisher, &mut schedule);
                 let _ = reply.send(());
                 break;
             }
@@ -861,6 +954,10 @@ fn run_loop(mut core: SyncCore, commands: &Receiver<SyncCommand>, publisher: &Pu
                 // No extra submission while backing off or halted; keep the counts current.
                 publish_overview(&core, publisher);
             }
+        }
+        // After any upload, so an interval that ended is on the server before the next one shows.
+        if schedule.live.is_some_and(|at| at <= Instant::now()) {
+            run_live(&mut core, publisher, &mut schedule);
         }
     }
     log::info!("sync thread stopped");

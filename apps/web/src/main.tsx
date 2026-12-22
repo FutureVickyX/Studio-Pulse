@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client';
 import '@studio-pulse/ui/styles.css';
 import './styles/web.css';
 import './styles/auth.css';
+import './styles/settings.css';
+import './styles/setup.css';
 
 import { App } from './app/App';
 

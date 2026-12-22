@@ -603,6 +603,52 @@ export type Database = {
           },
         ];
       };
+      live_activity: {
+        /** The five interval columns are all set, or all null when that device isn't recording. */
+        Row: {
+          id: string;
+          user_id: string;
+          device_id: string;
+          workspace_id: string;
+          entry_id: string | null;
+          application_id: string | null;
+          application_name: string | null;
+          kind: 'active' | 'idle' | null;
+          started_at: string | null;
+          uploaded_at: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          user_id: string;
+          device_id: string;
+          workspace_id: string;
+          entry_id?: string | null;
+          application_id?: string | null;
+          application_name?: string | null;
+          kind?: 'active' | 'idle' | null;
+          started_at?: string | null;
+          uploaded_at?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          user_id?: string;
+          device_id?: string;
+          workspace_id?: string;
+          entry_id?: string | null;
+          application_id?: string | null;
+          application_name?: string | null;
+          kind?: 'active' | 'idle' | null;
+          started_at?: string | null;
+          uploaded_at?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: 'live_activity_user_id_fkey'; columns: ['user_id']; isOneToOne: false; referencedRelation: 'profiles'; referencedColumns: ['id']; },
+          { foreignKeyName: 'live_activity_workspace_id_fkey'; columns: ['workspace_id']; isOneToOne: false; referencedRelation: 'workspaces'; referencedColumns: ['id']; },
+        ];
+      };
       task_subtasks: {
         Row: {
           id: string;
@@ -1365,6 +1411,11 @@ export type Database = {
           /** `'already present'` for an idempotent retry, the SQL error for a rejection, else null. */
           detail: string | null;
         }[];
+      };
+      set_live_activity: {
+        /** `p_interval` is `{ entryId, applicationId, applicationName, kind, startedAt }`, or null when nothing is being recorded. */
+        Args: { p_workspace_id: string; p_device_id: string; p_interval: Json; p_uploaded: boolean };
+        Returns: undefined;
       };
       reorder_project_milestones: {
         /** `p_milestone_ids` lists exactly the project's active milestones, in the new order. */

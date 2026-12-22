@@ -4,17 +4,10 @@
  * the state is never conveyed by colour alone.
  */
 
-import type { AccountState, AccountStatus, SyncOverview, SyncPhase } from '@studio-pulse/shared-types';
+import type { AccountState, AccountStatus, SyncOverview } from '@studio-pulse/shared-types';
 
 /** Mirrors `StatusTone` in @studio-pulse/ui (kept local so this module stays DOM-free). */
 export type SyncToneName = 'tracking' | 'idle' | 'paused' | 'off' | 'away' | 'danger' | 'accent';
-
-export interface SyncPhasePresentation {
-  phase: SyncPhase;
-  tone: SyncToneName;
-  label: string;
-  explanation: string;
-}
 
 export interface CountFormat {
   /** Formats a count for display (locale grouping). Defaults to `String`. */
@@ -25,82 +18,45 @@ function intervals(value: number, formatCount: (value: number) => string): strin
   return `${formatCount(value)} ${value === 1 ? 'interval' : 'intervals'}`;
 }
 
-export function describeSyncPhase(overview: SyncOverview, options: CountFormat = {}): SyncPhasePresentation {
-  const formatCount = options.formatCount ?? String;
-  const workspace = overview.workspaceName ? `“${overview.workspaceName}”` : 'the sync workspace';
-  const pending = overview.pendingCount;
-  switch (overview.phase) {
-    case 'disabled':
-      return {
-        phase: overview.phase,
-        tone: 'off',
-        label: 'Off',
-        explanation: 'Sync is off. Everything stays on this device.',
-      };
-    case 'idle':
-      return pending > 0
-        ? {
-            phase: overview.phase,
-            tone: 'accent',
-            label: 'Queued',
-            explanation: `${intervals(pending, formatCount)} will upload to ${workspace} shortly.`,
-          }
-        : {
-            phase: overview.phase,
-            tone: 'tracking',
-            label: 'Up to date',
-            explanation: `Nothing is waiting to upload to ${workspace}.`,
-          };
-    case 'syncing':
-      return {
-        phase: overview.phase,
-        tone: 'accent',
-        label: 'Syncing',
-        explanation: `Uploading closed intervals to ${workspace}.`,
-      };
-    case 'waitingForNetwork':
-      return {
-        phase: overview.phase,
-        tone: 'idle',
-        label: 'Offline',
-        explanation:
-          'The sync server can’t be reached. Studio Pulse keeps everything on this device and retries automatically.',
-      };
-    case 'backoff':
-      return {
-        phase: overview.phase,
-        tone: 'idle',
-        label: 'Retrying',
-        explanation:
-          'The sync server reported a problem. Studio Pulse retries automatically, waiting longer each time. Nothing is lost.',
-      };
-    case 'needsSignIn':
-      return {
-        phase: overview.phase,
-        tone: 'paused',
-        label: 'Sign-in needed',
-        explanation: 'Intervals are waiting to upload, but there is no valid session. Sign in to resume.',
-      };
-    case 'needsWorkspace':
-      return {
-        phase: overview.phase,
-        tone: 'paused',
-        label: 'No workspace chosen',
-        explanation: 'You’re signed in, but no sync workspace is selected, so nothing is uploaded.',
-      };
-    case 'error':
-      return {
-        phase: overview.phase,
-        tone: 'danger',
-        label: 'Needs attention',
-        explanation: 'Sync stopped because of a problem it can’t solve on its own. Nothing is lost; it stays on this device.',
-      };
-  }
+/** Something that keeps recorded time from reaching the workspace. */
+export interface UploadProblem {
+  tone: 'warning' | 'danger';
+  title: string;
+  text: string;
+  /** It has stopped and won't try again by itself. */
+  canRetry: boolean;
 }
 
-/** Phases in which a manual "Sync now" can do something. */
-export function canSyncNow(phase: SyncPhase): boolean {
-  return phase === 'idle' || phase === 'syncing' || phase === 'waitingForNetwork' || phase === 'backoff' || phase === 'error';
+/** Server messages come in lower case, without a full stop. */
+function sentence(text: string): string {
+  return `${text.charAt(0).toLocaleUpperCase()}${text.slice(1).replace(/\.$/, '')}.`;
+}
+
+/** What to tell the user about uploading: nothing while it works, or when it catches up by itself with nothing waiting. */
+export function uploadProblem(overview: SyncOverview, options: CountFormat = {}): UploadProblem | null {
+  const formatCount = options.formatCount ?? String;
+  const { pendingCount: pending, rejectedCount: rejected } = overview;
+  const waiting = `${intervals(pending, formatCount)} ${pending === 1 ? 'is' : 'are'} safe on this device`;
+  switch (overview.phase) {
+    case 'error':
+      return {
+        tone: 'danger', title: 'Your time isn’t reaching the workspace', canRetry: true,
+        text: `${sentence(overview.lastError ?? 'Uploading stopped')} Nothing is lost: it stays on this device.`,
+      };
+    case 'waitingForNetwork':
+      if (pending > 0) return { tone: 'warning', title: 'You’re offline', text: `${waiting} and will upload when the connection is back.`, canRetry: false };
+      break;
+    case 'backoff':
+      if (pending > 0) return { tone: 'warning', title: 'The server isn’t accepting uploads', text: `${waiting} and will be sent again shortly.`, canRetry: false };
+      break;
+    default:
+  }
+  return rejected > 0
+    ? {
+        tone: 'warning', title: `${intervals(rejected, formatCount)} not uploaded`, canRetry: false,
+        text: `The server refused ${rejected === 1 ? 'it' : 'them'}. ${rejected === 1 ? 'It stays' : 'They stay'} on this device and won’t be sent again.`,
+      }
+    : null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -125,14 +81,6 @@ export function relativeTime(targetMs: number, nowMs: number): string {
     amount = hours < 24 ? `${hours} h` : `${Math.round(distance / DAY_MS)} d`;
   }
   return future ? `in ${amount}` : `${amount} ago`;
-}
-
-/**
- * Relative text for a scheduled attempt. A time that has already passed (the attempt is overdue
- * or about to run) reads `due now`, never `… ago`, which would suggest it already happened.
- */
-export function relativeSchedule(targetMs: number, nowMs: number): string {
-  return targetMs <= nowMs ? 'due now' : relativeTime(targetMs, nowMs);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -177,7 +125,7 @@ export function claimPrompt(
 export function claimQuestion(count: number, workspaceName: string | null, options: CountFormat = {}): string {
   const formatCount = options.formatCount ?? String;
   const one = count === 1;
-  const where = workspaceName ? `“${workspaceName}”` : 'your sync workspace';
+  const where = workspaceName ? `“${workspaceName}”` : 'your workspace';
   return (
     `${formatCount(count)} ${one ? 'interval was' : 'intervals were'} recorded on this device while no account was ` +
     `signed in. Upload ${one ? 'it' : 'them'} to ${where}?`
@@ -224,7 +172,7 @@ export function sidebarSyncLabel(input: SidebarSyncInput): SidebarSyncLabel | nu
   const formatCount = input.formatCount ?? String;
   const signInLabel: SidebarSyncLabel = {
     text: 'Sync paused — sign in',
-    title: 'Sign in again in Settings › Sync to resume syncing. Your data stays on this device meanwhile.',
+    title: 'Sign in again to update your workspace. Your data stays on this device meanwhile.',
     emphasis: 'attention',
   };
 
@@ -260,8 +208,8 @@ export function sidebarSyncLabel(input: SidebarSyncInput): SidebarSyncLabel | nu
       return signInLabel;
     case 'needsWorkspace':
       return {
-        text: 'Choose a sync workspace',
-        title: 'Signed in, but no workspace is selected in Settings › Sync, so nothing is uploaded.',
+        text: 'Choose a workspace',
+        title: 'Signed in, but no workspace is chosen in your profile, so nothing is uploaded.',
         emphasis: 'attention',
       };
     case 'syncing':
@@ -279,14 +227,14 @@ export function sidebarSyncLabel(input: SidebarSyncInput): SidebarSyncLabel | nu
         emphasis: 'quiet',
       };
     case 'error':
-      return { text: 'Sync needs attention', title: 'Open Settings › Sync for details.', emphasis: 'attention' };
+      return { text: 'Not uploading', title: 'Open your profile for details.', emphasis: 'attention' };
     case 'idle': {
       const rejected = overview.rejectedCount;
       // First: what is waiting uploads by itself, these never do.
       if (rejected > 0) {
         return {
           text: `${formatCount(rejected)} ${rejected === 1 ? 'interval' : 'intervals'} not uploaded`,
-          title: 'Rejected by the server and not retried automatically. Kept on this device. See Settings › Sync.',
+          title: 'Rejected by the server and not retried automatically. Kept on this device. See your profile.',
           emphasis: 'attention',
         };
       }
@@ -301,36 +249,3 @@ export function sidebarSyncLabel(input: SidebarSyncInput): SidebarSyncLabel | nu
     }
   }
 }
-
-// ---------------------------------------------------------------------------------------------
-// What sync uploads (supabase/migrations/20261017090200_time_entries.sql)
-// ---------------------------------------------------------------------------------------------
-
-/** Columns of `public.time_entries` written for each uploaded interval, verbatim. */
-export const UPLOADED_FIELDS: readonly string[] = [
-  'id',
-  'workspace_id',
-  'user_id',
-  'device_id',
-  'application_id',
-  'application_name',
-  'kind',
-  'started_at',
-  'ended_at',
-  'active_ms',
-  'idle_ms',
-  'end_reason',
-  'project_id',
-  'task_id',
-  'local_revision',
-  'recorded_at',
-];
-
-/** The same, in words. */
-export const UPLOADED_SUMMARY: readonly string[] = [
-  'The interval’s random ID, this device’s random ID, your account and the workspace',
-  'Which tracked application was in front (its ID and name)',
-  'When the interval started and ended, and whether it was active or idle',
-  'Why it ended (for example an app switch, idle time or a locked screen)',
-  'When this device recorded it',
-];

@@ -1,5 +1,6 @@
-import { StrictMode, useLayoutEffect } from 'react';
+import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { DEFAULT_APPEARANCE, useAppearance, useApplyAppearance } from '@studio-pulse/ui';
 import '@studio-pulse/ui/styles.css';
 import '@studio-pulse/ui/workspace.css';
 import '@studio-pulse/ui/sidebar.css';
@@ -11,6 +12,7 @@ import { MainApp } from './app/MainApp';
 import { EntryScreen, ErrorBoundary } from './components/common';
 import { IndicatorApp } from './indicator/IndicatorApp';
 import { currentWindowLabel, isTauriRuntime } from './lib/api';
+import { APPEARANCE_KEY } from './lib/preferences';
 
 /** Shown when the page is opened outside the desktop shell (e.g. a plain browser). No mock data. */
 function OutsideDesktop() {
@@ -28,16 +30,10 @@ document.documentElement.dataset.window = windowLabel === 'indicator' ? 'indicat
 
 function DesktopWindows() {
   const theme = useSettings().data?.general.theme ?? 'dark';
-  useLayoutEffect(() => {
-    const system = window.matchMedia('(prefers-color-scheme: light)');
-    const apply = () => {
-      document.documentElement.dataset.theme = theme === 'system' ? (system.matches ? 'light' : 'dark') : theme;
-    };
-    apply();
-    if (theme !== 'system') return;
-    system.addEventListener('change', apply);
-    return () => system.removeEventListener('change', apply);
-  }, [theme]);
+  const [appearance] = useAppearance(APPEARANCE_KEY);
+  // The compact indicator has a fixed size, so its text and spacing keep theirs.
+  const sized = windowLabel === 'indicator' ? { ...DEFAULT_APPEARANCE, contrast: appearance.contrast } : appearance;
+  useApplyAppearance({ ...sized, theme });
   if (windowLabel === 'indicator') {
     return (
       <ErrorBoundary label="The indicator">

@@ -31,7 +31,7 @@ use tauri_plugin_notification::NotificationExt;
 
 use crate::app_state::AppState;
 use crate::cloud::account::AccountManager;
-use crate::cloud::api::RemoteApi;
+use crate::cloud::api::{LiveInterval, RemoteApi};
 use crate::cloud::credentials::{CredentialStore, MemoryCredentialStore, WindowsCredentialStore};
 use crate::cloud::ledger::SyncLedger;
 use crate::cloud::sync::{SyncCommand, SyncCore, SyncHandle, SyncSettings};
@@ -40,8 +40,8 @@ use crate::settings::Settings;
 use crate::startup::StartupConfig;
 use crate::store::Store;
 use crate::tracker::service::{
-    self, SystemClock, TrackerCommand, TrackerCore, TrackerDeps, TrackerObserver, TrackerState,
-    TrackerStatus,
+    self, CurrentInterval, SystemClock, TrackerCommand, TrackerCore, TrackerDeps, TrackerObserver,
+    TrackerState, TrackerStatus,
 };
 
 /// Database file inside the app data directory (`%APPDATA%\com.studiopulse.desktop`).
@@ -69,6 +69,9 @@ impl TrackerObserver for ShellObserver {
     fn status_changed(&self, status: &TrackerStatus) {
         tray::update(&self.app, status);
         let _ = self.app.emit(commands::EVENT_TRACKER_STATUS, status);
+        self.sync.send(SyncCommand::Recording(
+            status.current.as_ref().map(live_interval),
+        ));
     }
 
     fn events_changed(&self) {
@@ -85,6 +88,16 @@ impl TrackerObserver for ShellObserver {
         if self.notifications_enabled() {
             notify(&self.app, "Tracking resumed", "Your timed pause has ended.");
         }
+    }
+}
+
+fn live_interval(current: &CurrentInterval) -> LiveInterval {
+    LiveInterval {
+        entry_id: current.event_id.clone(),
+        application_id: current.application_id.clone(),
+        application_name: current.application_name.clone(),
+        kind: current.kind,
+        started_at: current.started_at.clone(),
     }
 }
 
@@ -125,6 +138,7 @@ fn jitter_source() -> Box<dyn FnMut() -> f64 + Send> {
 fn start_cloud(
     app: &AppHandle,
     store: &Arc<Store>,
+    device_id: &str,
 ) -> std::io::Result<(Arc<AccountManager>, SyncHandle)> {
     let config = cloud::config::load();
     let (api, credentials): (Option<Arc<dyn RemoteApi>>, Arc<dyn CredentialStore>) = match &config {
@@ -159,7 +173,8 @@ fn start_cloud(
         SyncSettings::default(),
         Box::new(now_ms),
         jitter_source(),
-    );
+    )
+    .sharing_as(device_id);
     let sync_app = app.clone();
     let sync = cloud::sync::spawn(
         core,
@@ -214,7 +229,7 @@ fn initialise(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let tray_state = tray::create(&handle)?;
     app.manage(tray_state);
 
-    let (account, sync) = start_cloud(&handle, &store)?;
+    let (account, sync) = start_cloud(&handle, &store, &device_id)?;
 
     let core = TrackerCore::new(TrackerDeps {
         store: Arc::clone(&store),

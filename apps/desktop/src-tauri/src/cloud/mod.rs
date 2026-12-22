@@ -7,6 +7,7 @@
 //! - [`credentials`] where the refresh token lives (Windows Credential Manager)
 //! - [`account`]     sign-in/up/out, session restore and refresh, memberships, sync workspace
 //! - [`ledger`]      what the sync service needs from the local database ([`ledger::SyncLedger`])
+//! - [`live`]        what is being recorded right now, for the sync workspace
 //! - [`sync`]        the background uploader: batches, idempotent results, bounded backoff
 //!
 //! Tokens never reach the webview: the UI calls allowlisted commands and receives
@@ -18,4 +19,5 @@ pub mod config;
 pub mod credentials;
 pub mod http;
 pub mod ledger;
+pub mod live;
 pub mod sync;

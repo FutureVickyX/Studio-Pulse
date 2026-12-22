@@ -1,7 +1,7 @@
 import '@studio-pulse/ui/sidebar.css';
 import { useEffect, useState } from 'react';
 import {
-  IconApps, IconBell, IconChart, IconClock, IconLock, IconMore, IconNotes, IconPlus, IconProjects, IconSearch,
+  IconApps, IconBell, IconChart, IconClock, IconLock, IconMore, IconNotes, IconPlus, IconProjects, IconRefresh, IconSearch,
   IconSettings, IconSignOut, IconTasks, IconUser, isSidebarShortcut, isTypingTarget, Menu,
   Separator, shortcutHint, SidebarFrame, SidebarNav, SidebarProfile, SidebarTip,
 } from '@studio-pulse/ui';
@@ -10,16 +10,15 @@ import { ProjectDialog } from '../components/ProjectForm';
 import { NewTaskDialog } from '../components/TaskForm';
 import { canManageProjects, compareNotes, initials, isOpenTask, noteTitle, ROLE_LABEL } from '../lib/model';
 import type { Note, Project } from '../lib/model';
-import { formatRoute, sectionOf, type Route, type Section } from '../lib/router';
+import { formatRoute, sectionOf, SETTINGS_TABS, SETTINGS_TAB_LABEL, type Route, type Section } from '../lib/router';
 import type { ConnectionState } from '../lib/realtime';
 import type { SavedView } from '../lib/analytics';
-import { AccountDialog } from './AccountDialog';
 import { useNewNote } from './useNewNote';
 import { useNotes, useProjects, useTasks, useWorkspace } from './workspace';
 import { SidebarActivity } from './SidebarActivity';
 import { WorkspaceSearch } from './WorkspaceSearch';
 
-/** Every page, for the search. Notifications is listed in the profile menu instead of the navigation. */
+/** Every page. Notifications is listed in the profile menu instead of the navigation. */
 const pages = [
   { label: 'Overview', icon: IconApps, route: { name: 'overview' } },
   { label: 'Projects', icon: IconProjects, route: { name: 'projects' } },
@@ -28,8 +27,15 @@ const pages = [
   { label: 'Time', icon: IconClock, route: { name: 'time' } },
   { label: 'Analytics', icon: IconChart, route: { name: 'analytics' } },
   { label: 'Notifications', icon: IconBell, route: { name: 'notifications' } },
-  { label: 'Automation', icon: IconSettings, route: { name: 'automation' } },
+  { label: 'Automation', icon: IconRefresh, route: { name: 'automation' } },
+  { label: 'Settings', icon: IconSettings, route: { name: 'settings', tab: 'profile' } },
 ] as const;
+
+/** For the search, which finds each settings page by its own name. */
+const searchPages = [
+  ...pages.filter((page) => page.route.name !== 'settings'),
+  ...SETTINGS_TABS.map((tab) => ({ label: `${SETTINGS_TAB_LABEL[tab]} settings`, icon: IconSettings, route: { name: 'settings', tab } as const })),
+];
 
 /** At most this many pinned notes and active projects. */
 const MAX_LISTED = 5;
@@ -74,7 +80,7 @@ export function Sidebar({ controls, connection, unread, reports, openReport }: S
   const tasks = useTasks();
   const notes = useNotes();
   const newNote = useNewNote();
-  const [dialog, setDialog] = useState<'search' | 'task' | 'project' | 'account' | null>(null);
+  const [dialog, setDialog] = useState<'search' | 'task' | 'project' | null>(null);
   const close = () => setDialog(null);
   const { collapsed, toggle } = controls;
   const { route } = nav.location;
@@ -114,6 +120,13 @@ export function Sidebar({ controls, connection, unread, reports, openReport }: S
         ...reports.slice(-3).reverse().map((report) => ({ id: report.id, label: report.name, onSelect: () => openReport(report.id) })),
         { id: 'manage-reports', label: 'Manage saved reports', onSelect: () => openReport(null) },
       ] : [],
+    },
+    settings: {
+      itemsLabel: 'Settings pages',
+      items: SETTINGS_TABS.map((tab) => ({
+        id: `settings/${tab}`, label: SETTINGS_TAB_LABEL[tab], ...link({ name: 'settings', tab }),
+        current: route.name === 'settings' && route.tab === tab,
+      })),
     },
   };
   const main = pages.filter((page) => page.route.name !== 'notifications').map(({ route: to, label, icon: Icon }): NavItem => ({
@@ -185,7 +198,7 @@ export function Sidebar({ controls, connection, unread, reports, openReport }: S
                 unread,
                 current: section === 'notifications',
                 onNotifications: () => nav.navigate({ name: 'notifications' }),
-                onAccount: () => setDialog('account'),
+                onAccount: () => nav.navigate({ name: 'settings', tab: 'profile' }),
                 onLogOut: () => void signOut(),
               })}
             />
@@ -208,10 +221,9 @@ export function Sidebar({ controls, connection, unread, reports, openReport }: S
           </>
         )}
       </SidebarFrame>
-      {dialog === 'search' && <WorkspaceSearch pages={pages} reports={reports} openReport={openReport} onClose={close} />}
+      {dialog === 'search' && <WorkspaceSearch pages={searchPages} reports={reports} openReport={openReport} onClose={close} />}
       {dialog === 'task' && <NewTaskDialog open onClose={close} projects={projects.data ?? []} />}
       {dialog === 'project' && <ProjectDialog open onClose={close} onSaved={(p) => nav.navigate({ name: 'project', id: p.id })} />}
-      {dialog === 'account' && <AccountDialog onClose={close} />}
     </>
   );
 }

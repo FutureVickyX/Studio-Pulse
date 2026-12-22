@@ -32,6 +32,7 @@ vi.mock('../../../apps/desktop/src/hooks/useLive', () => ({
   useTrackerStatus: () => ({ data: undefined }),
   useNow: () => NOW,
 }));
+vi.mock('../../../apps/desktop/src/hooks/useCloud', () => ({ useAccount: () => ({ data: undefined }) }));
 // The page shows today, when only Blender ran.
 vi.mock('../../../apps/desktop/src/hooks/useEvents', () => ({
   useReport: () => {

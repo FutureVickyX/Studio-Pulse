@@ -1,0 +1,59 @@
+/* Setting up a workspace, inviting people and the setup checklist. The shared parts are in packages/ui/src/settings.css. */
+
+/* The setup panel: like the sign-in card's column (auth.css), but wider and read from the left. */
+.web-entry--setup { width: 560px; }
+.web-setup { width: 100%; }
+.web-setup__steps { padding: 20px 24px 0; }
+.web-setup__body { display: flex; flex-direction: column; gap: 20px; padding: 22px 24px 24px; }
+.web-setup__title { font-size: var(--sp-text-xl); font-weight: 600; letter-spacing: -0.02em; line-height: 1.3; outline: none; }
+.web-setup__lead { margin-top: 4px; color: var(--sp-text-muted); }
+.web-setup__footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; padding: 16px 24px; border-top: var(--web-panel-border); }
+/* Its words start where the panel's text does. */
+.web-setup__footer > .sp-btn--ghost { margin: 0 auto 0 -12px; }
+.web-setup__account { color: var(--sp-text-muted); overflow-wrap: anywhere; }
+.web-setup__account .web-entry__link { color: var(--sp-text); font-size: inherit; }
+
+.web-choices { display: flex; flex-direction: column; gap: 14px; }
+.web-choice { display: flex; align-items: flex-start; gap: 12px; cursor: pointer; }
+.web-choice:has(input:disabled) { cursor: default; }
+.web-choice input {
+  appearance: none;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  border: 1px solid var(--sp-border-strong);
+  border-radius: 50%;
+  background: var(--sp-hover);
+  cursor: inherit;
+}
+.web-choice:hover input:not(:checked, :disabled) { border-color: var(--sp-text-faint); }
+.web-choice input:checked { border: 5px solid var(--sp-accent); background: var(--sp-on-accent); }
+.web-choice__label, .web-choice__note { display: block; }
+.web-choice__label { font-weight: 550; }
+.web-choice__note { margin-top: 2px; color: var(--sp-text-muted); }
+
+.web-invite, .web-invite__codes { display: flex; flex-direction: column; gap: 14px; }
+.web-invite__form, .web-invite__end { display: flex; align-items: flex-start; gap: 10px; }
+/* Where it's narrow, the role and the button go under the address together. */
+.web-invite__form { flex-wrap: wrap; }
+.web-invite__form > .sp-field { flex: 1 1 160px; }
+/* Level with the fields, whose labels stand above them. */
+.web-invite__end > .sp-btn { margin-top: calc(var(--sp-text-sm) * 1.45 + 6px); }
+.web-invite__code { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; overflow-wrap: anywhere; }
+.web-invite__code + .web-invite__code { border-top: var(--web-panel-border); }
+.web-invite__code:first-child { padding-top: 0; }
+.web-invite__code:last-child { padding-bottom: 0; }
+/* A long code wraps beside its copy button rather than pushing it to the next line. */
+.web-invite__code .sp-copy code { flex: 1 1 0; }
+.web-invite__note { color: var(--sp-text-muted); }
+
+@media (max-width: 560px) {
+  .web-setup__steps { padding: 16px 16px 0; }
+  .web-setup__body { padding: 18px 16px 20px; }
+  .web-setup__footer { padding: 14px 16px; }
+}
+
+@media (forced-colors: active) {
+  .web-choice input { appearance: auto; }
+}

@@ -24,12 +24,12 @@ const ALL_ROUTES: readonly Route[] = [
   'team',
   'settings',
   'settings/general',
+  'settings/appearance',
   'settings/tracking',
   'settings/applications',
-  'settings/privacy',
+  'settings/export',
   'settings/workspace',
-  'settings/sync',
-  'settings/about',
+  'settings/profile',
 ];
 
 describe('NAV_ITEMS', () => {
@@ -63,8 +63,7 @@ describe('Desktop sidebar', () => {
 
   it('selects Team on the membership page and the settings icon for other settings', () => {
     expect(sidebarSection(resolveNavigation('home', 'team'))).toBe('team');
-    expect(sidebarSection('settings/about')).toBe('settings');
-    expect(sidebarSection('settings/sync')).toBe('settings');
+    expect(sidebarSection('settings/profile')).toBe('settings');
     expect(sidebarSection('time')).toBe('time');
   });
 });
@@ -74,7 +73,7 @@ describe('isRoute', () => {
     expect(isRoute(route)).toBe(true);
   });
 
-  it.each([['settings/unknown'], ['Home'], [''], ['/home'], ['settings/'], [null], [undefined], [7], [{ route: 'home' }]])(
+  it.each([['settings/unknown'], ['settings/sync'], ['settings/about'], ['settings/privacy'], ['Home'], [''], ['/home'], ['settings/'], [null], [undefined], [7], [{ route: 'home' }]])(
     'rejects %o (untrusted navigate payloads)',
     (value) => {
       expect(isRoute(value)).toBe(false);
@@ -87,12 +86,12 @@ describe('sectionOf / settingsTabOf / settingsRoute', () => {
     expect(sectionOf('home')).toBe('home');
     expect(sectionOf('time')).toBe('time');
     expect(sectionOf('settings')).toBe('settings');
-    expect(sectionOf('settings/privacy')).toBe('settings');
+    expect(sectionOf('settings/export')).toBe('settings');
   });
 
   it('opens General for bare settings and null outside settings', () => {
     expect(settingsTabOf('settings')).toBe('general');
-    expect(settingsTabOf('settings/about')).toBe('about');
+    expect(settingsTabOf('settings/profile')).toBe('profile');
     expect(settingsTabOf('settings/applications')).toBe('applications');
     expect(settingsTabOf('home')).toBeNull();
     expect(settingsTabOf('time')).toBeNull();
@@ -125,7 +124,7 @@ describe('resolveNavigation', () => {
   it('goes to available sections', () => {
     expect(resolveNavigation('home', 'time')).toBe('time');
     expect(resolveNavigation('time', 'home')).toBe('home');
-    expect(resolveNavigation('home', 'settings/privacy')).toBe('settings/privacy');
+    expect(resolveNavigation('home', 'settings/export')).toBe('settings/export');
   });
 
   it('opens the General tab for bare settings', () => {
@@ -134,7 +133,7 @@ describe('resolveNavigation', () => {
 
   it.each(['tasks', 'notes', 'projects'] as const)('keeps the current route for %s (a team-workspace page)', (requested) => {
     expect(resolveNavigation('time', requested)).toBe('time');
-    expect(resolveNavigation('settings/about', requested)).toBe('settings/about');
+    expect(resolveNavigation('settings/profile', requested)).toBe('settings/profile');
   });
 
   it('opens the membership page for Team, which has the same name as a tab of Settings', () => {
@@ -142,9 +141,9 @@ describe('resolveNavigation', () => {
     expect(SETTINGS_TABS.find(({ tab }) => tab === 'workspace')?.label).toBe(navItemForDigit(6)?.label);
   });
 
-  it('allows the workspace and sync settings tabs', () => {
+  it('allows the workspace and profile settings tabs', () => {
     expect(resolveNavigation('home', 'settings/workspace')).toBe('settings/workspace');
-    expect(resolveNavigation('home', 'settings/sync')).toBe('settings/sync');
+    expect(resolveNavigation('home', 'settings/profile')).toBe('settings/profile');
   });
 
   it('never resolves to an unavailable section, from any route', () => {

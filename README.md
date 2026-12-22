@@ -49,8 +49,8 @@ Code that run inside a terminal; it reads the running-program list in memory onl
   resume, and open the workspace.
 - **Dashboard.** Today, Yesterday, Last 7 / 30 days, or a custom range. Time by application and
   category, daily and weekly trends, and a day timeline, all computed from the stored intervals.
-- **Privacy controls.** Onboarding consent before anything is recorded, every stored field
-  listed, JSON/CSV export, and history deletion. See [docs/privacy.md](docs/privacy.md).
+- **Privacy controls.** Onboarding consent before anything is recorded, a plain list of what is
+  and is never recorded, JSON/CSV export, and history deletion. See [docs/privacy.md](docs/privacy.md).
 
 ## What Phase 2B adds: the team workspace
 
