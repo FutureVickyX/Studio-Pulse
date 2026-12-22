@@ -1,5 +1,5 @@
 /*
- * Studio Pulse design tokens. One colour palette: there is no light theme and no theme switch.
+ * Studio Pulse design tokens. The shared dark palette is the default. The desktop can override it in light mode.
  *
  * Visual direction (Figma "Studiopulse", sign in / create account): deep plum surfaces, warm cream
  * ink, an orange accent, a maroon selected state, 4 px corners, small uppercase labels in

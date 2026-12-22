@@ -98,12 +98,7 @@
     background: var(--web-sidebar-bg);
   }
 
-  .web-topbar__notices {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    margin-left: auto;
-  }
+  .web-topbar .sp-bell { margin-left: auto; }
 
   .web-topbar__title {
     min-width: 0;
@@ -316,25 +311,7 @@
   color: var(--sp-on-selected);
 }
 
-.web-search {
-  position: relative;
-  display: inline-flex;
-  min-width: min(260px, 100%);
-}
-
-.web-search .sp-input {
-  width: 100%;
-  padding-left: 34px;
-}
-
-.web-search__icon {
-  position: absolute;
-  left: 11px;
-  top: 50%;
-  margin-top: -8px;
-  color: var(--sp-text-faint);
-  pointer-events: none;
-}
+.web-search { min-width: min(260px, 100%); }
 
 .web-footnote {
   max-width: 760px;
@@ -633,6 +610,13 @@ button.web-row:hover .web-row__title {
   font-size: var(--sp-text-sm);
 }
 
+.web-row__project {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  min-width: 80px;
+}
+
 .web-project-list { padding-inline: 8px; }
 
 .web-project {
@@ -693,6 +677,8 @@ button.web-row:hover .web-row__title {
 }
 
 .web-project__count {
+  min-width: 4ch;
+  text-align: right;
   color: var(--sp-text-muted);
   font-size: var(--sp-text-sm);
   font-variant-numeric: tabular-nums;
@@ -713,28 +699,8 @@ button.web-row:hover .web-row__title {
   .web-project__due { grid-column: 2; grid-row: 2; justify-self: end; }
 }
 
-/* Done / total. Orange is the accent, not a status colour: progress is not tracker state. */
-.web-progress {
-  position: relative;
-  flex: 1;
-  height: 6px;
-  min-width: 48px;
-  border-radius: var(--sp-radius-sm);
-  background: var(--sp-surface-3);
-  overflow: hidden;
-}
-
-.web-progress--wide {
-  display: block;
-  margin-bottom: 12px;
-}
-
-.web-progress__bar {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: inherit;
-  background: var(--sp-accent);
-}
+.web-project__progress .web-progress { flex: 1; }
+.web-progress--wide { margin-bottom: 12px; }
 
 /* ---- Indicators ------------------------------------------------------------------------- */
 
@@ -762,35 +728,9 @@ button.web-row:hover .web-row__title {
   font-variation-settings: 'wdth' 100;
 }
 
-.web-priority__bars {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--sp-radius-sm);
-}
-
-.web-priority--urgent {
-  color: var(--sp-danger-text);
-}
-
-.web-priority--urgent .web-priority__bars {
-  background: var(--sp-status-danger);
-}
-
-.web-priority--high {
-  color: var(--sp-warning-text);
-}
-
-.web-priority--high .web-priority__bars {
-  background: var(--sp-status-idle);
-}
-
-.web-priority--low {
-  color: var(--sp-text-faint);
-}
-
-.web-priority--low .web-priority__bars {
-  border: 1px solid var(--sp-text-faint);
-}
+.web-priority--urgent { color: var(--sp-danger-text); }
+.web-priority--high { color: var(--sp-warning-text); }
+.web-priority--low { color: var(--sp-text-faint); }
 
 .web-due {
   display: inline-flex;

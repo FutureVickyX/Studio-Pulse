@@ -211,7 +211,8 @@ export function TimeView() {
       ) : (
         days.map(([day, list]) => {
           const daySum = totals(list);
-          const allSelected = list.every((e) => selected.has(e.id));
+          const selectedCount = list.reduce((count, entry) => count + Number(selected.has(entry.id)), 0);
+          const dayChecked = selectedCount === list.length ? true : selectedCount > 0 ? 'mixed' : false;
           return (
             <Card
               key={day}
@@ -220,7 +221,7 @@ export function TimeView() {
               description={`${formatDuration(daySum.activeMs)} active · ${formatDuration(daySum.foregroundMs)} foreground`}
               actions={
                 <Checkbox
-                  checked={allSelected}
+                  checked={dayChecked}
                   label="Select day"
                   onChange={(on) =>
                     setSelected((current) => {

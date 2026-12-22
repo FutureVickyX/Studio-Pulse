@@ -24,7 +24,7 @@ import {
   IconPencil,
   IconPlus,
   IconRefresh,
-  IconSearch,
+  SearchInput,
   IconSettings,
   IconTrash,
   Select,
@@ -83,10 +83,10 @@ type DialogState =
 
 export function ApplicationsSettings() {
   const applications = useApplications();
+  const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [dialog, setDialog] = useState<DialogState>({ kind: 'none' });
   const [notice, setNotice] = useState<string | null>(null);
-  const searchId = useId();
 
   const groups = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -111,20 +111,16 @@ export function ApplicationsSettings() {
   return (
     <>
       <div className="app-toolbar">
-        <div className="app-search">
-          <IconSearch size={14} className="app-search__icon" />
-          <label htmlFor={searchId} className="sp-visually-hidden">
-            Search applications
-          </label>
-          <TextInput
-            id={searchId}
-            type="search"
-            inputSize="sm"
-            placeholder="Search applications or .exe names"
-            value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
-          />
-        </div>
+        <SearchInput
+          inputRef={search}
+          className="app-search"
+          aria-label="Search applications"
+          size="sm"
+          placeholder="Search applications or .exe names"
+          value={query}
+          onValueChange={setQuery}
+          loading={applications.loading}
+        />
         <div className="app-toolbar__actions">
           <Button size="sm" variant="ghost" icon={<IconRefresh size={14} />} onClick={() => setDialog({ kind: 'reset' })}>
             Reset to defaults
@@ -136,7 +132,10 @@ export function ApplicationsSettings() {
       </div>
 
       {notice ? (
-        <Banner tone="success" compact action={<Button size="sm" variant="ghost" onClick={() => setNotice(null)}>Dismiss</Button>}>
+        <Banner tone="success" compact onDismiss={() => {
+          setNotice(null);
+          search.current?.focus();
+        }}>
           {notice}
         </Banner>
       ) : null}
@@ -753,13 +752,13 @@ function AddApplicationDialog({
       {step === 'source' ? (
         <div className="app-running">
           <div className="app-running__toolbar">
-            <TextInput
-              type="search"
-              inputSize="sm"
+            <SearchInput
+              size="sm"
+              loading={loadingRunning}
               aria-label="Filter running applications"
               placeholder="Filter running apps"
               value={filter}
-              onChange={(event) => setFilter(event.currentTarget.value)}
+              onValueChange={setFilter}
             />
             <Button size="sm" variant="ghost" icon={<IconRefresh size={13} />} pending={loadingRunning} onClick={() => void loadRunning()}>
               Refresh

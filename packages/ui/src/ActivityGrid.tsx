@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { IconChevronDown, IconPulse } from './icons';
+import { Skeleton } from './layout';
 import { Menu } from './overlay';
 
 const ranges = { last7: 'Last 7 days', today: 'Today' } as const;
@@ -13,12 +14,13 @@ interface ActivityGridProps {
   formatDay: (day: string) => string;
   formatDuration: (ms: number) => string;
   openTime: () => void;
+  destination?: 'Time' | 'Activities';
   message?: ReactNode;
 }
 
 /** The same time display for local tracker history and synced workspace activity. */
 export function ActivityGrid({
-  label, empty, rows, days, timeZone, formatDay, formatDuration, openTime, message,
+  label, empty, rows, days, timeZone, formatDay, formatDuration, openTime, message, destination = 'Time',
 }: ActivityGridProps) {
   const [period, setPeriod] = useState<keyof typeof ranges>('last7');
   const weekly = period === 'last7';
@@ -40,7 +42,7 @@ export function ActivityGrid({
       </div>
       {message ?? (hours ? (
         <button className="web-activity__body" type="button" onClick={openTime}
-          aria-label={`${formatDuration(total)} active, ${ranges[period]}, local time. Open Time`}>
+          aria-label={`${formatDuration(total)} active, ${ranges[period]}, local time. Open ${destination}`}>
           <span className="web-activity__total">{formatDuration(total)}</span>
           <span aria-hidden="true" className={weekly ? 'web-activity__grid' : 'web-activity__bars'}>
             {hours.map((ms, index) => (
@@ -53,11 +55,17 @@ export function ActivityGrid({
             {['00', '06', '12', '18', '23'].map((tick) => <span key={tick}>{tick}</span>)}
           </span>
           <span className="web-activity__key">
-            <span title={timeZone}>Local time</span>
+            <span title={timeZone}>{destination === 'Activities' ? 'This device' : 'Local time'}</span>
             {total ? <span>Low {[1, 2, 3, 4].map((level) => <i key={level} data-level={level} />)} High</span> : empty}
           </span>
         </button>
-      ) : <span className="web-activity__message">Loading activity…</span>)}
+      ) : (
+        <span className="web-activity__loading" role="status" aria-label="Loading activity">
+          <Skeleton width="48%" height={26} />
+          <Skeleton height={58} delay={0.06} />
+          <Skeleton height={10} delay={0.12} />
+        </span>
+      ))}
     </section>
   );
 }

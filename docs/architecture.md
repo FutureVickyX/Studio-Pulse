@@ -378,7 +378,7 @@ or surface Windows' StartupApproved state. Both are explicit requirements here.
 
 ## 9. Windows, tray and background behaviour
 
-- **Main window** (`main`): native frame, dark theme, created hidden and shown by Rust after the
+- **Main window** (`main`): native frame, dark by default, created hidden and shown by Rust after the
   startup decision. With **Minimize to tray** on, close and minimize hide it and tracking
   continues. With it off, close quits.
 - **Indicator window** (`indicator`): frameless, 320×200, always on top, no taskbar entry. It
@@ -403,8 +403,8 @@ tracking: { enabled: true, startAutomatically: true, pauseWhenIdle: true,
 onboarding: { completed: false, completedAt: null }
 ```
 
-`general.theme` is still stored and validated, so existing settings keep loading, but nothing reads
-it: the app has one colour palette and no theme switch.
+`general.theme` controls the local main window and compact tracker. Both default to dark.
+The system option follows Windows appearance changes. The hosted workspace styles are independent.
 
 - **Tracking starts only after onboarding**, where the user sees what is and isn't tracked and
   picks the applications to monitor.
@@ -442,11 +442,13 @@ field, row counts, the database location, export (JSON/CSV) and deletion. See `d
   resolution, local-day splitting (DST-safe), per-app, per-category and per-day totals,
   percentages and trends are all pure functions, unit-tested, and reused by the Phase-2 web
   dashboard.
-- `@studio-pulse/ui` holds design tokens (CSS variables, one colour palette) and primitives. The
+- `@studio-pulse/ui` holds design tokens (CSS variables with local theme overrides) and primitives. The
   UI fonts (Instrument Sans, Redaction 35) are bundled from @fontsource (OFL) and the mono face is
   Windows' Cascadia Mono, so nothing is fetched at runtime.
-- Desktop pages include Home, Local time, Team and Settings. A configured workspace provides
-  Overview, Projects, Tasks, Notes, Time, Analytics, Notifications and Automation.
+- Desktop navigation has Home, Activities (the existing `time` route) and Team (Workspace settings).
+  The heatmap opens Activities. The separate team window has Overview, Projects, Tasks, Notes,
+  Time, Analytics and Notifications. Its Time page shows synced entries. The profile menu
+  includes Automation, account controls and shortcut help. The gear opens Settings.
   Ctrl+K finds pages and settings. Ctrl+1 through Ctrl+7 keep the original section shortcuts.
   Ctrl+Shift+P pauses or resumes.
 

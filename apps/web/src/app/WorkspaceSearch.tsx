@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Dialog, IconChart, IconNotes, IconProjects, IconSearch, IconTasks } from '@studio-pulse/ui';
+import { Dialog, IconChart, IconNotes, IconProjects, IconTasks, SearchInput } from '@studio-pulse/ui';
 import type { SavedView } from '../lib/analytics';
 import { noteTitle } from '../lib/model';
 import type { Route } from '../lib/router';
@@ -56,23 +56,27 @@ export function WorkspaceSearch({ pages, reports, openReport, onClose }: SearchP
 
   return (
     <Dialog open title="Search workspace" onClose={onClose} size="md">
-      <label className="web-search-box">
-        <IconSearch size={18} />
-        <input ref={input} type="search" role="combobox" aria-label="Search workspace" autoComplete="off"
-          placeholder="Find a task, project, note, page or report"
-          aria-expanded aria-controls={id} aria-activedescendant={list.length ? id + '-' + active : undefined}
-          value={query} onChange={(event) => { setQuery(event.target.value); setIndex(0); }}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing || !list.length) return;
-            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-              event.preventDefault();
-              setIndex((active + (event.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length);
-            } else if (event.key === 'Enter') {
-              event.preventDefault();
-              pick(active);
-            }
-          }} />
-      </label>
+      <SearchInput
+        inputRef={input}
+        aria-label="Search workspace"
+        placeholder="Find a task, project, note, page or report"
+        aria-expanded
+        aria-controls={id}
+        aria-activedescendant={list.length ? id + '-' + active : undefined}
+        value={query}
+        loading={[tasks, projects, notes].some((q) => q.loading)}
+        onValueChange={(value) => { setQuery(value); setIndex(0); }}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing || !list.length) return;
+          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault();
+            setIndex((active + (event.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length);
+          } else if (event.key === 'Enter') {
+            event.preventDefault();
+            pick(active);
+          }
+        }}
+      />
       <div role="listbox" aria-label="Results" id={id} className="web-search-results">
         {list.map(({ icon: Icon, title, type }, i) => (
           <button type="button" role="option" id={id + '-' + i} key={i} tabIndex={-1}

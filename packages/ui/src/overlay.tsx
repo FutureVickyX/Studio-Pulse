@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
 import { cx } from './cx';
+import { IconButton } from './Button';
 import { IconClose } from './icons';
 
 // ---------------------------------------------------------------------------------------------
@@ -149,16 +150,13 @@ export function Dialog({
                 </p>
               ) : null}
             </div>
-            <button
-              type="button"
-              className="sp-btn sp-btn--ghost sp-btn--icon sp-btn--sm"
-              aria-label="Close"
-              title="Close"
+            <IconButton
+              label="Close"
+              size="sm"
               disabled={!dismissible}
               onClick={onClose}
-            >
-              <IconClose size={14} />
-            </button>
+              icon={<IconClose size={14} />}
+            />
           </header>
           {children != null ? <div className="sp-dialog__body">{children}</div> : null}
           {footer || footerStart ? (

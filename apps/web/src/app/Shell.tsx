@@ -1,7 +1,7 @@
 /** Sidebar navigation, the current page, the task panel and teammates' live changes. */
 
 import { useEffect, useRef, useState } from 'react';
-import { Badge, BrandMark, IconBell, IconButton, IconClose, IconMore } from '@studio-pulse/ui';
+import { BellButton, BrandMark, IconButton, IconClose, IconMore } from '@studio-pulse/ui';
 
 import { browserStorage, readPreferences } from '../lib/analytics';
 import { Sidebar } from './Sidebar';
@@ -27,7 +27,7 @@ export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Prob
   const { client, workspace, user, nav } = useWorkspace();
   useAutomationRefresh();
   // Delivery is in-app only, so the unread count must stay visible when the sidebar is hidden (phone widths).
-  const unread = useNotificationFeed().data?.unread ?? 0;
+  const unread = useNotificationFeed().data?.unread;
   const { location } = nav;
   const { route, taskId } = location;
   const section = sectionOf(route);
@@ -83,14 +83,7 @@ export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Prob
         <IconButton label={menuOpen ? 'Close menu' : 'Open menu'} icon={menuOpen ? <IconClose size={16} /> : <IconMore size={16} />} onClick={() => setMenuOpen((v) => !v)} />
         <BrandMark size={18} />
         <span className="web-topbar__title">{workspace.name}</span>
-        <span className="web-topbar__notices">
-          <IconButton
-            label={unread > 0 ? `Notifications, ${unread} unread` : 'Notifications'}
-            icon={<IconBell size={16} />}
-            onClick={() => nav.navigate({ name: 'notifications' })}
-          />
-          {unread > 0 ? <span aria-hidden="true"><Badge tone="accent">{unread}</Badge></span> : null}
-        </span>
+        <BellButton key={workspace.id} count={unread} onClick={() => nav.navigate({ name: 'notifications' })} />
       </header>
       {menuOpen && <div className="web-menu-shade" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
       <Sidebar section={section} unread={unread} connection={connection} reports={reports} openReport={openReport} />

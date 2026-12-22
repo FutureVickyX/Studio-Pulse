@@ -3,11 +3,14 @@
  * Import `@studio-pulse/ui/styles.css` once at the app root.
  */
 
+export { BellButton, NotificationBell } from './uistacks/bell-button';
+export { PriorityIcon } from './uistacks/priority-icon';
+export { PasswordInput } from './uistacks/password-input';
 export { cx } from './cx';
 export { BrandMark } from './BrandMark';
 export { Button, IconButton, Spinner } from './Button';
 export type { ButtonProps, ButtonSize, ButtonVariant, IconButtonProps } from './Button';
-export { Checkbox, Field, SegmentedControl, Select, Switch, TextInput } from './controls';
+export { Checkbox, Field, SegmentedControl, Select, Switch, Tabs, TextInput } from './controls';
 export type {
   CheckboxProps,
   FieldProps,
@@ -47,3 +50,5 @@ export { assignApplicationColors, colorFor, OTHER_COLOR, SERIES_COLORS, SERIES_S
 export type { ColorCandidate } from './seriesColors';
 export * from './icons';
 export { ActivityGrid } from './ActivityGrid';
+export { SearchInput, type SearchInputProps } from './uistacks/search-input';
+export { Progress, type ProgressProps } from './uistacks/progress';

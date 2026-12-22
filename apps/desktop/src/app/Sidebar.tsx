@@ -1,18 +1,21 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { Route, WorkspaceSection } from '@studio-pulse/shared-types';
 import { currentTimeZone, formatDayLabel, groupActivityByHour } from '@studio-pulse/time-engine';
 import {
-  ActivityGrid, BrandMark, Dialog, IconApps, IconBell, IconChart, IconClock, IconExternal,
-  IconHome, IconKeyboard, IconNotes, IconProjects, IconSearch, IconSettings, IconTasks, IconTeam,
+  ActivityGrid, BrandMark, Dialog, IconApps, IconBell, IconChart, IconCheckCircle, IconClock, IconCloud,
+  IconExternal, IconHome, IconInfo, IconKeyboard, IconMonitor, IconNotes, IconProjects,
+  IconPulse, IconSettings, IconTasks, IconTeam, Menu, SearchInput,
 } from '@studio-pulse/ui';
+import type { MenuItem } from '@studio-pulse/ui';
 import { LiveDuration, StatusLabel } from '../components/common';
 import { PauseControl } from '../components/PauseControl';
 import { useAccount, useSyncStatus } from '../hooks/useCloud';
 import { useReport } from '../hooks/useEvents';
 import { useAppInfo, useNow, useTrackerStatus } from '../hooks/useLive';
+import { selectedWorkspace } from '../lib/account';
 import { clockTime, count, duration, UI_LOCALE } from '../lib/format';
-import { NAV_ITEMS, SETTINGS_TABS, sectionOf, settingsRoute } from '../lib/routes';
+import { NAV_ITEMS, SETTINGS_TABS, settingsRoute, sidebarSection } from '../lib/routes';
 import { describeStatus, hasLiveSession } from '../lib/status';
 import { sidebarSyncLabel } from '../lib/sync';
 
@@ -24,7 +27,7 @@ const icons = {
 
 const workspacePages: readonly [WorkspaceSection, string][] = [
   ['overview', 'Overview'], ['projects', 'Projects'], ['tasks', 'Tasks'], ['notes', 'Notes'],
-  ['time', 'Time'], ['analytics', 'Analytics'], ['notifications', 'Notifications'], ['automation', 'Automation'],
+  ['time', 'Time'], ['analytics', 'Analytics'], ['notifications', 'Notifications'],
 ];
 
 interface SidebarProps {
@@ -44,91 +47,144 @@ interface Destination {
   group: string;
   open: () => void;
   current?: boolean;
-  digit?: number;
+  disabled?: boolean;
 }
 
 export function Sidebar({
   route, onNavigate, onOpenWorkspace, searchOpen, onSearch, linkError, onShowShortcuts, shortcutError,
 }: SidebarProps) {
-  const section = sectionOf(route);
-  const info = useAppInfo().data;
-  const account = useAccount().data;
-  const workspace = account?.workspaces.find((w) => w.id === account.syncWorkspaceId);
-  const profile = account?.displayName || account?.email || 'This device';
-  const local: Destination[] = NAV_ITEMS.filter((item) => item.available).map((item) => {
-    const Icon = icons[item.section];
+  const current = sidebarSection(route);
+  const info = useAppInfo();
+  const linked = Boolean(info.data?.workspaceUrl);
+  const local: Destination[] = NAV_ITEMS.filter((item) => item.available && item.section !== 'settings').map((item) => {
+    const Icon = item.section === 'time' ? IconPulse : icons[item.section];
     return {
-      name: item.section === 'time' ? 'Local time' : item.label, icon: <Icon size={18} />, group: 'Desktop',
-      current: section === item.section, digit: item.digit, open: () => onNavigate(item.section),
+      name: item.label, icon: <Icon size={18} />, group: 'This device',
+      current: current === item.section, open: () => onNavigate(item.section),
     };
   });
-  const team: Destination[] = info?.workspaceUrl ? workspacePages.map(([target, name]) => {
+  const team: Destination[] = workspacePages.map(([target, name]) => {
     const Icon = icons[target];
-    const hint = NAV_ITEMS.find((item) => item.workspace === target);
     return {
-      name, icon: <Icon size={18} />, group: 'Workspace', open: () => onOpenWorkspace(target),
-      ...(hint ? { digit: hint.digit } : {}),
+      name, icon: <Icon size={18} />, group: 'Team workspace', disabled: !linked,
+      open: () => onOpenWorkspace(target),
     };
-  }) : [];
-  const pages = [...local, ...team, ...SETTINGS_TABS.map(({ label, tab }) => ({
-    name: label, group: 'Settings', icon: <IconSettings size={17} />, open: () => onNavigate(settingsRoute(tab)),
-  }))];
+  });
+  const pages = [
+    ...local,
+    { name: 'Settings', group: 'This device', icon: <IconSettings size={17} />, open: () => onNavigate('settings') },
+    ...(linked ? [...team, {
+      name: 'Automation', group: 'Team workspace', icon: <IconSettings size={17} />,
+      open: () => onOpenWorkspace('automation'),
+    }] : []),
+    ...SETTINGS_TABS.map(({ label, tab }) => ({
+      name: label, group: 'Settings', icon: <IconSettings size={17} />, open: () => onNavigate(settingsRoute(tab)),
+    })),
+  ];
 
   function row(item: Destination) {
     return (
-      <button type="button" key={item.name} className="web-nav__item"
+      <button type="button" key={item.name} className="web-nav__item" disabled={item.disabled}
         aria-current={item.current ? 'page' : undefined} onClick={item.open}
-        title={item.group === 'Workspace' ? `Open ${item.name} in the workspace window` : item.name}>
+        title={item.group === 'Team workspace' && linked ? `Open ${item.name} in the workspace window` : undefined}>
         {item.icon}{item.name}
-        {item.digit && <span className="web-nav__count" aria-hidden="true">Ctrl {item.digit}</span>}
       </button>
     );
   }
 
   return (
-    <aside className="web-sidebar app-sidebar" aria-label="Studio Pulse">
-      <div className="web-sidebar__scroll">
-        <div className="web-brand">
-          <BrandMark size={29} />
-          <div className="web-brand__text">
-            <span className="web-brand__name">Studio Pulse</span>
-            <span className="web-brand__workspace">Desktop{info && ` · v${info.version}`}</span>
-          </div>
-          <button type="button" className="web-side-square" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={onShowShortcuts}>
-            <IconKeyboard size={17} />
-          </button>
-        </div>
-        <button className="web-find" type="button" aria-keyshortcuts="Control+k" onClick={() => onSearch(true)}>
-          <IconSearch size={16} />Find a page<kbd aria-hidden="true">Ctrl K</kbd>
-        </button>
-        <LocalActivity onOpen={() => onNavigate('time')} />
-        <nav className="web-nav" aria-label="Desktop">{local.map(row)}</nav>
-        {team.length > 0 && (
-          <section className="web-shortcuts">
-            <h2>Team workspace
-              <button type="button" onClick={() => onOpenWorkspace('overview', true)}
-                aria-label="Open in browser" title="Open in browser"><IconExternal size={15} /></button>
-            </h2>
+    <>
+      <aside className="web-sidebar app-sidebar" aria-label="Studio Pulse">
+        <header className="web-brand">
+          <BrandMark size={24} />
+          <span className="web-brand__name">Studio Pulse</span>
+        </header>
+        <div className="web-sidebar__scroll">
+          <LocalActivity onOpen={() => onNavigate('time')} />
+          <nav className="web-nav" aria-label="Primary">
+            {local.map(row)}
+          </nav>
+          <section className="app-workspace">
+            <h2>Team workspace</h2>
+            {!linked && (info.error ? (
+              <button type="button" className="app-link" onClick={() => void info.reload()}>Retry workspace link</button>
+            ) : info.data ? <p className="sp-muted">Workspace links are unavailable in this build.</p> : null)}
             <nav className="web-nav" aria-label="Team workspace">{team.map(row)}</nav>
+            {linkError && <p className="app-inline-error" role="alert">{linkError}</p>}
           </section>
-        )}
-        {linkError && <p className="app-inline-error" role="alert">{linkError}</p>}
-      </div>
-      <div className="web-sidebar__footer">
-        <TrackerFooter />
-        {shortcutError && <p className="app-inline-error" role="alert">{shortcutError}</p>}
-        <div className="web-me">
-          <span className="app-avatar" aria-hidden="true">{account?.userId ? profile.slice(0, 1).toLocaleUpperCase() : <IconHome size={16} />}</span>
-          <div className="web-me__text">
-            <span className="web-me__name" title={workspace?.name}>{profile}</span>
-            <SyncFooterStatus onNavigate={onNavigate} />
-          </div>
-          <button type="button" className="web-side-square" aria-label="Workspace settings" title="Workspace settings"
-            onClick={() => onNavigate('settings/workspace')}><IconSettings size={17} /></button>
         </div>
-      </div>
+        <footer className="web-sidebar__footer">
+          <TrackerFooter />
+          {shortcutError && <p className="app-inline-error" role="alert">{shortcutError}</p>}
+          <Profile
+            onNavigate={onNavigate}
+            onOpenWorkspace={onOpenWorkspace}
+            onShowShortcuts={onShowShortcuts}
+            linked={linked}
+            settingsActive={current === 'settings'}
+          />
+        </footer>
+      </aside>
       {searchOpen && <PageSearch pages={pages} close={() => onSearch(false)} />}
-    </aside>
+    </>
+  );
+}
+
+function Profile({ onNavigate, onOpenWorkspace, onShowShortcuts, linked, settingsActive }:
+  Pick<SidebarProps, 'onNavigate' | 'onOpenWorkspace' | 'onShowShortcuts'> & { linked: boolean; settingsActive: boolean }) {
+  const account = useAccount();
+  const sync = useSyncStatus();
+  const now = useNow(30_000);
+  const user = account.data;
+  const workspace = user && selectedWorkspace(user);
+  const name = user?.displayName?.trim() || user?.email || 'This device';
+  const initials = name.split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join('').toLocaleUpperCase();
+  const label = sidebarSyncLabel({ account: user?.state, overview: sync.data, nowMs: now, formatCount: count });
+  const failure = account.error ?? (user?.state === 'signedIn' ? sync.error : null);
+  const status = failure ? 'Sync status unavailable' : label?.text ?? 'Checking sync…';
+  const upToDate = !failure && user?.state === 'signedIn' && sync.data?.phase === 'idle'
+    && sync.data.pendingCount === 0 && sync.data.rejectedCount === 0 && sync.data.workspaceId === workspace?.id;
+  const items: MenuItem[] = [
+    {
+      id: 'account', label: user?.state === 'signedOut' || user?.state === 'sessionExpired' ? 'Sign in' : 'Account and sync',
+      icon: <IconCloud />, onSelect: () => onNavigate('settings/sync'),
+    },
+    { id: 'team', label: 'Manage workspace', icon: <IconTeam />, onSelect: () => onNavigate('team') },
+    ...(linked ? [
+      { id: 'automation', label: 'Automation', icon: <IconSettings />, onSelect: () => onOpenWorkspace('automation') },
+      { id: 'browser', label: 'Open workspace in browser', icon: <IconExternal />, onSelect: () => onOpenWorkspace('overview', true) },
+    ] : []),
+    { id: 'shortcuts', label: 'Keyboard shortcuts', icon: <IconKeyboard />, onSelect: onShowShortcuts },
+    { id: 'about', label: 'About Studio Pulse', icon: <IconInfo />, onSelect: () => onNavigate('settings/about') },
+  ];
+
+  return (
+    <div className="web-me">
+      <Menu
+        aria-label="Account controls"
+        placement="top-start"
+        items={items}
+        trigger={(props) => (
+          <button {...props} type="button" className="app-profile"
+            aria-label={`Account controls for ${name}. ${workspace?.name ?? 'This device'}. ${status}`}
+            title={[name, workspace?.name, status, failure?.message ?? label?.title].filter(Boolean).join(' · ')}>
+            <span className="app-avatar" aria-hidden="true">{user?.userId ? initials : <IconMonitor size={17} />}</span>
+            <span className="web-me__text">
+              <span className="web-me__name">{name}</span>
+              <span className="app-sidebar__sync" data-emphasis={label?.emphasis}>
+                {workspace && upToDate
+                  ? <><IconCheckCircle size={13} /><span>{workspace.name}</span></>
+                  : <span>{status}</span>}
+              </span>
+            </span>
+          </button>
+        )}
+      />
+      <button type="button" className="app-profile__settings" aria-label="Settings" title="Settings"
+        aria-current={settingsActive ? 'page' : undefined} onClick={() => onNavigate('settings')}>
+        <IconSettings size={18} />
+      </button>
+    </div>
   );
 }
 
@@ -139,7 +195,7 @@ function LocalActivity({ onOpen }: { onOpen: () => void }) {
     ? groupActivityByHour(summary.timeline.filter((item) => item.kind === 'active'), summary.range)
     : undefined, [summary]);
   return (
-    <ActivityGrid label="Active time on this device" empty="No activity yet" rows={rows}
+    <ActivityGrid label="Active time on this device" destination="Activities" empty="No activity yet" rows={rows}
       days={summary?.range.days ?? []} timeZone={timeZone} formatDuration={duration}
       formatDay={(day) => formatDayLabel(day, timeZone, report.anchorMs, UI_LOCALE)}
       openTime={onOpen} message={report.error
@@ -150,7 +206,9 @@ function LocalActivity({ onOpen }: { onOpen: () => void }) {
 
 function TrackerFooter() {
   const { data: status, error, reload } = useTrackerStatus();
-  if (!status) return error ? <button type="button" onClick={() => void reload()}>Retry tracker status</button> : null;
+  if (!status) return error
+    ? <button type="button" className="app-link" onClick={() => void reload()}>Retry tracker status</button>
+    : <div className="app-tracker sp-muted" role="status">Checking tracker…</div>;
   const presentation = describeStatus(status, { formatTime: (ms) => clockTime(ms, currentTimeZone()) });
   const live = hasLiveSession(status) ? status.current : null;
   return (
@@ -166,21 +224,26 @@ function TrackerFooter() {
 
 function PageSearch({ pages, close }: { pages: Destination[]; close: () => void }) {
   const [query, setQuery] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  // Dialog calls showModal after mounting, which moves focus to its close button.
+  useEffect(() => { input.current?.focus(); }, []);
   const matches = pages.filter((p) => (p.name + ' ' + p.group).toLowerCase().includes(query.trim().toLowerCase()));
   const pick = (page: Destination) => { close(); page.open(); };
   return (
     <Dialog open title="Find a page" onClose={close}>
-      <label className="web-search-box">
-        <IconSearch size={18} />
-        <input type="search" autoFocus aria-label="Find a page" placeholder="Search pages and settings" value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.nativeEvent.isComposing && matches[0]) {
-              e.preventDefault();
-              pick(matches[0]);
-            }
-          }} />
-      </label>
+      <SearchInput
+        inputRef={input}
+        aria-label="Find a page"
+        placeholder="Search pages and settings"
+        value={query}
+        onValueChange={setQuery}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing && matches[0]) {
+            e.preventDefault();
+            pick(matches[0]);
+          }
+        }}
+      />
       <div className="web-search-results">
         {matches.map((page) => (
           <button type="button" key={page.group + page.name} onClick={() => pick(page)}>
@@ -190,37 +253,5 @@ function PageSearch({ pages, close }: { pages: Destination[]; close: () => void 
         {!matches.length && <p role="status">No matching pages</p>}
       </div>
     </Dialog>
-  );
-}
-
-/**
- * Subtle one-line sync state in the sidebar footer ("Local only", "Synced 2 min ago", "3 waiting
- * to sync", "Sync paused — sign in"). Opens Settings › Sync. Shows nothing while the state is
- * unknown rather than guessing.
- */
-function SyncFooterStatus({ onNavigate }: { onNavigate: (route: Route) => void }) {
-  const account = useAccount();
-  const sync = useSyncStatus();
-  const now = useNow(30_000);
-  const label = sidebarSyncLabel({ account: account.data?.state, overview: sync.data, nowMs: now, formatCount: count });
-  if (!label) {
-    const failure = account.error ?? (account.data?.state === 'signedIn' ? sync.error : null);
-    return failure ? (
-      <span className="app-sidebar__sync" title={failure.message}>
-        Sync status unavailable
-      </span>
-    ) : null;
-  }
-  return (
-    <button
-      type="button"
-      className="app-sidebar__sync"
-      data-emphasis={label.emphasis}
-      title={label.title}
-      onClick={() => onNavigate('settings/sync')}
-    >
-      {label.text}
-      <span className="sp-visually-hidden">. {label.title}</span>
-    </button>
   );
 }

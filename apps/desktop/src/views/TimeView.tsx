@@ -103,7 +103,7 @@ export function TimeView() {
 
   return (
     <div className="app-page">
-      <PageHeader title="Time" subtitle={subtitle} actions={<span className="app-page__note">Automatically measured</span>} />
+      <PageHeader title="Activities" subtitle={subtitle} actions={<span className="app-page__note">Recorded on this device</span>} />
 
       <div className="app-filters" role="group" aria-label="Report filters">
         <SegmentedControl

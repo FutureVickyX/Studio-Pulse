@@ -25,7 +25,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { section: 'tasks', label: 'Tasks', available: false, digit: 2, workspace: 'tasks' },
   { section: 'notes', label: 'Notes', available: false, digit: 3, workspace: 'notes' },
   { section: 'projects', label: 'Projects', available: false, digit: 4, workspace: 'projects' },
-  { section: 'time', label: 'Time', available: true, digit: 5 },
+  { section: 'time', label: 'Activities', available: true, digit: 5 },
   // Team members and invitations are managed in Settings › Workspace.
   { section: 'team', label: 'Team', available: true, digit: 6 },
   { section: 'settings', label: 'Settings', available: true, digit: 7 },
@@ -66,6 +66,11 @@ export function isRoute(value: unknown): value is Route {
 export function sectionOf(route: Route): Section {
   const head = route.split('/')[0];
   return (head ?? 'home') as Section;
+}
+
+/** Team uses the existing membership page. Keep its primary item selected there. */
+export function sidebarSection(route: Route): Section {
+  return route === 'settings/workspace' ? 'team' : sectionOf(route);
 }
 
 export function settingsTabOf(route: Route): SettingsTab | null {

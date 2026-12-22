@@ -59,7 +59,7 @@ export function NotesView({ noteId }: { noteId: string | null }) {
                 { value: 'shared', label: 'Shared' },
               ]}
             />
-            <SearchField label="Search notes" value={search} onChange={setSearch} />
+            <SearchField label="Search notes" value={search} onChange={setSearch} loading={notes.loading} />
             <div className="web-filters">
               <Select
                 aria-label="Project"

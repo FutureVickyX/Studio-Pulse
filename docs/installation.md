@@ -8,7 +8,8 @@ modern browser; building and hosting it is covered in [workspace.md](workspace.m
 
 For an upgrade, right-click the Studio Pulse tray icon and select **Quit Studio Pulse** first.
 Run the new setup file over the existing installation. The app ID and local database location
-are unchanged. The version appears under Studio Pulse in the sidebar and in **Settings › About**.
+are unchanged. Find the installed version under **Settings › About**. The gear beside your profile opens Settings.
+Choose Dark, Light or Use system setting under **Settings › General › Theme**.
 
 1. Run `Studio Pulse_<version>_x64-setup.exe`.
    - It installs **per user** into `%LOCALAPPDATA%\Studio Pulse` and needs no administrator rights.
@@ -140,7 +141,9 @@ Use HTTPS in a release. Local development can use HTTP on `localhost` or `127.0.
 Debug builds can also read this address at runtime. A linked build shows a **Team workspace**
 section in the tracker. Select **Overview** to open the live workspace in its own Studio Pulse
 window. **Ctrl+2**, **Ctrl+3** and **Ctrl+4** go directly to Tasks, Notes and Projects.
-Use the arrow beside **Team workspace** to open the site in your default browser instead.
+Select the profile at the bottom to open the site in your browser, manage sync or open Automation.
+The heatmap and **Activities** (Ctrl+5) open device history. **Team workspace › Time**
+opens synced sessions for the workspace. Ctrl+K still finds pages and settings.
 The desktop account controls tracker sync. The workspace has its own sign-in.
 
 A website deployment updates the content in the workspace window. Changes to the tracker,

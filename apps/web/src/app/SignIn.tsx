@@ -9,7 +9,7 @@ import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import type { StudioPulseClient } from '@studio-pulse/database';
-import { Banner, BrandMark, Button, TextInput } from '@studio-pulse/ui';
+import { Banner, BrandMark, Button, PasswordInput, Tabs, TextInput } from '@studio-pulse/ui';
 
 import arrowBackUrl from '../assets/arrow-back.svg';
 import { asProblem } from '../lib/errors';
@@ -17,7 +17,11 @@ import type { Problem } from '../lib/errors';
 import { validateEmail, validateName } from '../lib/model';
 import { AuthLayout } from './AuthLayout';
 
-type Mode = 'signIn' | 'signUp';
+const modes = [
+  { value: 'signIn', label: 'Sign in' },
+  { value: 'signUp', label: 'Create account' },
+] as const;
+type Mode = typeof modes[number]['value'];
 
 /** The Figma logo's height in the card (113.985 × 77.2158). */
 const LOGO_HEIGHT = 77.2158;
@@ -26,6 +30,7 @@ export function SignIn({ client }: { client: StudioPulseClient }) {
   const [mode, setMode] = useState<Mode>('signIn');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [name, setName] = useState('');
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
@@ -43,6 +48,8 @@ export function SignIn({ client }: { client: StudioPulseClient }) {
   const nameError = touched && mode === 'signUp' ? validateName(name, 'Your name', 80) : null;
 
   function switchTo(next: Mode) {
+    if (pending || next === mode) return;
+    setPasswordVisible(false);
     setMode(next);
     setProblem(null);
     setTouched(false);
@@ -51,6 +58,7 @@ export function SignIn({ client }: { client: StudioPulseClient }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (pending) return;
     // Rendered now, so the errors are linked (aria-describedby) before focus moves.
     flushSync(() => setTouched(true));
     // The first invalid field, in the order they appear, takes focus so its error is announced.
@@ -66,6 +74,7 @@ export function SignIn({ client }: { client: StudioPulseClient }) {
       document.getElementById(invalid)?.focus();
       return;
     }
+    setPasswordVisible(false);
     setPending(true);
     setProblem(null);
     try {
@@ -97,20 +106,19 @@ export function SignIn({ client }: { client: StudioPulseClient }) {
   return (
     <AuthLayout>
       <div className="web-entry">
-        <div className="web-entry__tabs" role="group" aria-label="Sign in or create an account">
-          <button type="button" className="web-entry__tab" aria-pressed={mode === 'signIn'} onClick={() => switchTo('signIn')}>
-            Sign in
-          </button>
-          <button type="button" className="web-entry__tab" aria-pressed={mode === 'signUp'} onClick={() => switchTo('signUp')}>
-            Create account
-          </button>
-        </div>
-
-        <section className="web-entry__card" aria-labelledby="entry-title">
+        <Tabs
+          label="Sign in or create an account"
+          items={modes}
+          value={mode}
+          onValueChange={switchTo}
+          disabled={pending}
+          className="web-entry__tabs"
+          panelClassName="web-entry__card"
+        >
           <div className="web-entry__top">
             {/* Back leads from Create account to Sign in; Sign in is the first page, so its slot stays empty. */}
             {mode === 'signUp' ? (
-              <button type="button" className="web-entry__back" aria-label="Back to sign in" onClick={() => switchTo('signIn')}>
+              <button type="button" className="web-entry__back" disabled={pending} aria-label="Back to sign in" onClick={() => switchTo('signIn')}>
                 <img src={arrowBackUrl} alt="" width={7.00111} height={9.00111} />
               </button>
             ) : null}
@@ -159,16 +167,19 @@ export function SignIn({ client }: { client: StudioPulseClient }) {
                   />
                 </EntryField>
                 <EntryField id="auth-password" label={mode === 'signUp' ? 'Password (at least 8 characters)' : 'Password'} error={passwordError}>
-                  <TextInput
+                  <PasswordInput
                     id="auth-password"
+                    name="password"
                     inputSize="lg"
-                    type="password"
+                    readOnly={pending}
+                    visible={passwordVisible}
+                    onToggleVisible={() => setPasswordVisible((value) => !value)}
                     autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'}
                     placeholder="Password"
                     value={password}
                     invalid={Boolean(passwordError)}
                     aria-describedby={passwordError ? 'auth-password-error' : undefined}
-                    onChange={(e) => setPassword(e.currentTarget.value)}
+                    onValueChange={setPassword}
                   />
                 </EntryField>
                 <Button type="submit" variant="primary" size="lg" pending={pending} className="web-entry__submit">
@@ -177,7 +188,7 @@ export function SignIn({ client }: { client: StudioPulseClient }) {
               </form>
             </div>
           </div>
-        </section>
+        </Tabs>
       </div>
     </AuthLayout>
   );

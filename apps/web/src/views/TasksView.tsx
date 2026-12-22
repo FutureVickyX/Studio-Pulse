@@ -68,7 +68,7 @@ export function TasksView({ view }: { view: 'mine' | 'all' }) {
             { value: 'all', label: 'All tasks' },
           ]}
         />
-        <SearchField label="Search tasks by title" value={search} onChange={setSearch} />
+        <SearchField label="Search tasks by title" value={search} onChange={setSearch} loading={tasks.loading} />
       </div>
       <div className="web-filters" role="group" aria-label="Filters">
         <Select<StatusChoice>

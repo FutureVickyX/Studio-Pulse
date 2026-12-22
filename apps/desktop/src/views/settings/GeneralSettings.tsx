@@ -1,6 +1,6 @@
-import type { Settings } from '@studio-pulse/shared-types';
-import { Badge, Card } from '@studio-pulse/ui';
-import { SettingRow } from '../../components/common';
+import type { Settings, ThemePreference } from '@studio-pulse/shared-types';
+import { Card, Select } from '@studio-pulse/ui';
+import { InlineError, SettingRow } from '../../components/common';
 import { useStartupStatus } from '../../hooks/useStartupStatus';
 import { LaunchAtLoginSetting, SwitchSetting, useSettingsPatcher } from './shared';
 
@@ -8,6 +8,7 @@ export function GeneralSettings({ settings }: { settings: Settings }) {
   const patcher = useSettingsPatcher();
   const startup = useStartupStatus();
   const general = settings.general;
+  const themeError = patcher.errorFor('theme');
 
   return (
     <>
@@ -50,13 +51,27 @@ export function GeneralSettings({ settings }: { settings: Settings }) {
         />
       </Card>
 
-      <Card title="Shortcuts">
+      <Card title="Appearance">
         <SettingRow
-          title="Global shortcut"
-          description="Quick capture arrives in Phase 3."
-          badge={<Badge tone="subtle">Phase 3</Badge>}
-          disabled
-        />
+          title="Theme"
+          description="Applies to this device and the compact tracker."
+          control={({ controlId, descriptionId }) => (
+            <Select<ThemePreference>
+              id={controlId}
+              aria-describedby={descriptionId}
+              value={general.theme}
+              options={[
+                { value: 'dark', label: 'Dark' },
+                { value: 'light', label: 'Light' },
+                { value: 'system', label: 'Use system setting' },
+              ]}
+              disabled={patcher.isPending('theme')}
+              onChange={(theme) => void patcher.apply('theme', { general: { theme } })}
+            />
+          )}
+        >
+          {themeError && <InlineError error={themeError} />}
+        </SettingRow>
       </Card>
     </>
   );

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Route, Settings } from '@studio-pulse/shared-types';
-import { SkeletonLines } from '@studio-pulse/ui';
+import { SkeletonLines, Tabs } from '@studio-pulse/ui';
 import { ErrorBanner, ErrorBoundary, PageHeader } from '../../components/common';
 import { useSettings } from '../../hooks/useLive';
 import { SETTINGS_TABS, settingsRoute } from '../../lib/routes';
@@ -12,6 +12,8 @@ import { PrivacySettings } from './PrivacySettings';
 import { SyncSettings } from './SyncSettings';
 import { TrackingSettings } from './TrackingSettings';
 import { WorkspaceSettings } from './WorkspaceSettings';
+
+const items = SETTINGS_TABS.map(({ tab, label }) => ({ value: tab, label }));
 
 export function SettingsView({ tab, onNavigate }: { tab: SettingsTab; onNavigate: (route: Route) => void }) {
   const settings = useSettings();
@@ -26,21 +28,15 @@ export function SettingsView({ tab, onNavigate }: { tab: SettingsTab; onNavigate
 
   return (
     <div className="app-page app-page--settings">
-      <PageHeader title="Settings" />
-      <nav className="app-tabs" aria-label="Settings sections">
-        {SETTINGS_TABS.map((item) => (
-          <button
-            key={item.tab}
-            type="button"
-            className="app-tabs__tab"
-            aria-current={item.tab === tab ? 'page' : undefined}
-            onClick={() => onNavigate(settingsRoute(item.tab))}
-          >
-            {item.label}
-          </button>
-        ))}
-      </nav>
-      <section className="app-settings" aria-label={`${label} settings`}>
+      <PageHeader title={tab === 'workspace' ? 'Team' : 'Settings'} />
+      <Tabs
+        label="Settings sections"
+        items={items}
+        value={tab}
+        onValueChange={(next) => onNavigate(settingsRoute(next))}
+        className="app-tabs"
+        panelClassName="app-settings"
+      >
         <ErrorBoundary key={tab} label={`${label} settings`}>
           {tab === 'general' ? needsSettings((value) => <GeneralSettings settings={value} />) : null}
           {tab === 'tracking' ? needsSettings((value) => <TrackingSettings settings={value} />) : null}
@@ -50,7 +46,7 @@ export function SettingsView({ tab, onNavigate }: { tab: SettingsTab; onNavigate
           {tab === 'sync' ? <SyncSettings onNavigate={onNavigate} /> : null}
           {tab === 'about' ? <AboutSettings /> : null}
         </ErrorBoundary>
-      </section>
+      </Tabs>
     </div>
   );
 }

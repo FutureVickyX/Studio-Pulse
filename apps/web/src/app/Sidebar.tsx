@@ -2,7 +2,7 @@ import '@studio-pulse/ui/sidebar.css';
 import { useEffect, useState } from 'react';
 import {
   BrandMark, IconApps, IconBell, IconChart, IconCheck, IconChevronDown, IconClock, IconLock,
-  IconNotes, IconPlus, IconProjects, IconSearch, IconSettings, IconSignOut, IconTasks, Menu,
+  IconNotes, IconPlus, IconProjects, IconSearch, IconSettings, IconSignOut, IconTasks, Menu, NotificationBell,
 } from '@studio-pulse/ui';
 import { Avatar } from '../components/common';
 import { ProjectDialog } from '../components/ProjectForm';
@@ -30,7 +30,7 @@ const pages = [
 interface SidebarProps {
   section: Section;
   connection: ConnectionState;
-  unread: number;
+  unread: number | undefined;
   reports: readonly SavedView[];
   openReport: (id: string | null) => void;
 }
@@ -106,7 +106,9 @@ export function Sidebar({ section, connection, unread, reports, openReport }: Si
                     event.preventDefault();
                     nav.navigate(route);
                   }}>
-                  <Icon size={18} />{label}
+                  {route.name === 'notifications'
+                    ? <NotificationBell key={workspace.id} count={unread} />
+                    : <Icon size={18} />}{label}
                   {count ? <span className={route.name === 'notifications' ? 'web-nav__unread' : 'web-nav__count'}
                     title={`${count} ${description}`}>{count}<span className="sp-visually-hidden"> {description}</span></span> : null}
                 </a>

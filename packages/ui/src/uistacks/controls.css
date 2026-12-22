@@ -1,0 +1,175 @@
+/* UI Stacks search and progress, mapped to the shared Studio Pulse palette and field sizes. */
+.sp-search {
+  position: relative;
+  min-width: 0;
+  font-size: var(--sp-text-md);
+}
+
+.sp-search__field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--web-control-height, 37px);
+  padding-inline: 11px 5px;
+  border-radius: var(--web-radius-field, var(--sp-radius-md));
+  border: var(--sp-hairline) solid var(--sp-border);
+  background: var(--sp-hover);
+  cursor: text;
+  transition: border-color var(--sp-duration) var(--sp-ease);
+}
+
+.sp-search--sm { font-size: var(--sp-text-sm); }
+.sp-search--sm .sp-search__field {
+  height: var(--web-control-compact, 31px);
+  padding-inline: 8px 3px;
+  gap: 6px;
+}
+
+.sp-search__field:hover { border-color: var(--sp-border-strong); }
+.sp-search__field:focus-within {
+  border-color: var(--sp-focus);
+  box-shadow: 0 0 0 1px var(--sp-focus);
+}
+.sp-search__field input {
+  min-width: 0;
+  width: 0;
+  flex: 1;
+  height: 100%;
+  border: none;
+  background: none;
+  padding: 0;
+  color: var(--sp-text);
+  caret-color: var(--sp-focus);
+  outline: none;
+  appearance: none;
+}
+
+.sp-search__field input::placeholder { color: var(--sp-text-faint); opacity: 1; }
+.sp-search__field input::-webkit-search-cancel-button { display: none; }
+.sp-search__icon { display: flex; color: var(--sp-text-muted); }
+.sp-search__field:focus-within .sp-search__icon { color: var(--sp-accent-text); }
+
+.sp-search button {
+  display: grid;
+  place-items: center;
+  border: 0;
+  padding: 0;
+  background: none;
+  color: var(--sp-text-muted);
+  border-radius: var(--sp-radius-md);
+  flex: none;
+  width: 26px;
+  height: 26px;
+}
+
+.sp-search button:hover { background: var(--sp-hover); color: var(--sp-text); }
+.sp-search__recent {
+  position: absolute;
+  z-index: 30;
+  inset: calc(100% + 6px) 0 auto;
+  transform-origin: top;
+  padding: 5px;
+  border: var(--sp-hairline) solid var(--sp-border-strong);
+  border-radius: var(--sp-radius-lg);
+  background: var(--sp-surface-overlay);
+  box-shadow: var(--sp-shadow-pop);
+  color: var(--sp-text-muted);
+}
+
+.sp-search__heading { padding: 6px 9px; font-size: var(--sp-text-sm); }
+.sp-search__recent li {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  gap: 8px;
+  padding: 4px 4px 4px 9px;
+  border-radius: var(--sp-radius-md);
+}
+
+.sp-search__recent li[aria-selected='true'] { color: var(--sp-on-selected); background: var(--sp-selected); }
+.sp-search__recent li > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sp-search__recent mark { background: none; color: var(--sp-brand); font-weight: 600; }
+@media (prefers-reduced-motion: no-preference) {
+  .sp-search__spinner { animation: sp-search-spin 900ms linear infinite; }
+}
+@keyframes sp-search-spin { to { transform: rotate(1turn); } }
+@media (max-width: 760px) {
+  .sp-search__field input { font-size: 16px; }
+  .sp-search button { width: 32px; height: 32px; }
+}
+
+.sp-progress {
+  display: flex;
+  gap: 3px;
+  width: 100%;
+  height: 6px;
+  min-width: 0;
+}
+.sp-progress__track {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--sp-surface-3);
+}
+.sp-progress__fill {
+  position: absolute;
+  inset: 0;
+  background: var(--sp-accent);
+}
+@media (forced-colors: active) {
+  .sp-progress__track { background: GrayText; forced-color-adjust: none; }
+  .sp-progress__fill { background: Highlight; }
+  .sp-search__field:focus-within { outline: 2px solid Highlight; }
+}
+
+/* Password, priority and notification controls share Studio Pulse field and button sizes. */
+.sp-password {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  position: relative;
+}
+.sp-password .sp-input { width: 100%; padding-inline: 36px 42px; }
+.sp-password .sp-input[type="password"]:not(:placeholder-shown) { letter-spacing: 0.12em; }
+.sp-password .sp-btn { position: absolute; right: 4px; color: var(--sp-text-muted); }
+.sp-password .sp-btn:is(:hover, [aria-pressed="true"]) { color: var(--sp-text); }
+.sp-password .sp-btn:focus-visible { outline-offset: -2px; }
+.sp-password__eye, .sp-bell__glyph { display: inline-flex; }
+.sp-password__lock, .sp-select-wrap__leading {
+  position: absolute;
+  display: inline-flex;
+  left: 11px;
+  pointer-events: none;
+  color: var(--sp-text-muted);
+}
+.sp-select-wrap__leading { top: 50%; translate: 0 -50%; }
+.sp-select-wrap__leading + .sp-select { padding-left: 34px; }
+.sp-select-wrap__leading:has(+ :disabled) { opacity: 0.5; }
+.sp-priority-icon { flex: none; }
+.sp-priority-icon path { transition: fill 200ms ease; }
+
+.sp-bell__glyph { transform-origin: 50% 12%; flex-shrink: 0; }
+.sp-btn.sp-bell { --sp-btn-h: 42px; flex: none; }
+.sp-bell__count {
+  position: absolute;
+  left: 50%;
+  top: -9px;
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 10px;
+  color: var(--sp-on-accent);
+  background: var(--sp-brand);
+  box-shadow: 0 0 0 2px var(--web-sidebar-bg, var(--sp-bg));
+  font: 600 11px/18px var(--sp-font-ui);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+
+.sp-tabs { flex: none; }
+.sp-tabs + [role="tabpanel"]:focus-visible { outline-offset: 3px; border-radius: var(--sp-radius-lg); }

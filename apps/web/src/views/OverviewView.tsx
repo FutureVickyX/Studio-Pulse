@@ -9,6 +9,7 @@ import { formatDay, formatRelative, todayKey } from '../lib/format';
 import { LoadingRows, PageHeader, ProblemBanner, ProjectStatusBadge, SummaryTile } from '../components/common';
 import { ProjectDialog } from '../components/ProjectForm';
 import { NewTaskDialog } from '../components/TaskForm';
+import { ProgressBar } from './project/common';
 import { TaskRow } from '../components/TaskRow';
 import { useNotes, useProjects, useTasks, useWorkspace } from '../app/workspace';
 
@@ -224,8 +225,9 @@ function ProjectLine({ project, tasks }: { project: Project; tasks: readonly Tas
             {progress.total > 0 ? `${progress.done}/${progress.total} tasks done` : 'No tasks yet'}
           </span>
         </span>
-        <span className="web-row__aside">
+        <span className="web-row__aside web-row__project">
           <ProjectStatusBadge status={project.status} />
+          <ProgressBar progress={progress} label="Tasks done" />
         </span>
       </button>
     </li>

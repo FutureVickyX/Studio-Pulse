@@ -30,7 +30,7 @@
 
 .web-brand, .web-me, .web-nav__item, .web-find, .web-shortcut, .web-brand__workspace,
 .web-shortcuts h2, .web-connection, .web-activity__top > *,
-.web-activity__key, .web-activity__key span, .web-activity__axis, .web-search-results button, .web-search-box {
+.web-activity__key, .web-activity__key span, .web-activity__axis, .web-search-results button {
   display: flex;
   align-items: center;
 }
@@ -114,6 +114,7 @@
 .web-activity__key i { width: 8px; height: 8px; }
 .web-activity__key i:first-child { margin-left: 3px; }
 .web-activity__key i:last-child { margin-right: 3px; }
+.web-activity__loading { display: grid; gap: 8px; padding-block: 3px; }
 .web-activity__message { display: block; line-height: 3; font-size: 12px; color: var(--sp-text-muted); }
 
 .web-nav { display: grid; gap: 2px; }
@@ -195,9 +196,6 @@
 .web-me__name { font-weight: 600; }
 .web-me button.web-side-square { color: var(--sp-text-muted); }
 
-.web-search-box { gap: 9px; padding: 8px 10px; border-radius: var(--sp-radius-md); border: 1px solid var(--sp-border-strong); }
-.web-search-box:focus-within { border-color: var(--sp-focus); }
-.web-search-box input { min-width: 0; flex: 1; outline: 0; background: none; border: 0; }
 .web-search-results { max-height: min(46vh, 390px); margin: 10px 0; overflow: auto; }
 .web-search-results button { width: 100%; gap: 10px; border-radius: var(--sp-radius-md); padding: 10px 12px; }
 .web-search-results button:hover { background: var(--sp-hover); }
@@ -236,6 +234,5 @@
   .web-nav__item { min-height: 42px; }
   .web-sidebar button.web-side-square, .web-sidebar .web-shortcuts h2 button { min-width: 36px; min-height: 36px; }
   .web-sidebar button.web-shortcut { min-height: 38px; }
-  .web-search-box input { font-size: 16px; }
   .web-find kbd { display: none; }
 }

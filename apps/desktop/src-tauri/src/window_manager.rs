@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use crate::settings::Settings;
+use crate::settings::{Settings, ThemePreference};
 
 pub const MAIN: &str = "main";
 pub const INDICATOR: &str = "indicator";
@@ -39,6 +39,25 @@ fn hidden_by_blur_just_now() -> bool {
         .lock()
         .map(|last| last.is_some_and(|at| at.elapsed() < BLUR_CLICK_WINDOW))
         .unwrap_or(false)
+}
+
+fn window_theme(preference: ThemePreference) -> Option<Theme> {
+    match preference {
+        ThemePreference::Light => Some(Theme::Light),
+        ThemePreference::Dark => Some(Theme::Dark),
+        ThemePreference::System => None,
+    }
+}
+
+/// Keep the native frame and WebView2's preferred colour scheme in step with the local UI.
+pub fn apply_theme<R: Runtime>(app: &AppHandle<R>, preference: ThemePreference) {
+    for label in [MAIN, INDICATOR] {
+        if let Some(window) = app.get_webview_window(label) {
+            if window.set_theme(window_theme(preference)).is_err() {
+                log::warn!("Could not apply the native window theme to {label}");
+            }
+        }
+    }
 }
 
 /// Which window to show when the process starts.
@@ -109,6 +128,10 @@ fn indicator_window<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> 
     if let Some(window) = app.get_webview_window(INDICATOR) {
         return Some(window);
     }
+    let theme = app
+        .try_state::<crate::app_state::AppState>()
+        .map(|state| state.settings().general.theme)
+        .unwrap_or(ThemePreference::Dark);
     let built = WebviewWindowBuilder::new(app, INDICATOR, WebviewUrl::App("index.html".into()))
         .title("Studio Pulse")
         .inner_size(INDICATOR_WIDTH, INDICATOR_HEIGHT)
@@ -121,8 +144,7 @@ fn indicator_window<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> 
         .shadow(true)
         .visible(false)
         .focused(true)
-        // One palette, so the native frame is always dark (as the main window in tauri.conf.json).
-        .theme(Some(Theme::Dark))
+        .theme(window_theme(theme))
         .background_color(tauri::window::Color(11, 11, 15, 255))
         .build();
     match built {

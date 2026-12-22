@@ -7,6 +7,7 @@ import { canManageProjects, filterProjects, taskProgress } from '../lib/model';
 import type { Project, ProjectScope, Task } from '../lib/model';
 import { formatDay, formatRelative, todayKey } from '../lib/format';
 import { DueTag, LoadingRows, PageHeader, ProblemBanner, ProjectStatusBadge, SearchField } from '../components/common';
+import { ProgressBar } from './project/common';
 import { ProjectDialog } from '../components/ProjectForm';
 import { useProjects, useTasks, useWorkspace } from '../app/workspace';
 
@@ -42,7 +43,7 @@ export function ProjectsView() {
       />
       <div className="web-toolbar">
         <SegmentedControl aria-label="Project status" value={scope} options={SCOPES} onChange={setScope} />
-        <SearchField label="Search projects" value={search} onChange={setSearch} />
+        <SearchField label="Search projects" value={search} onChange={setSearch} loading={projects.loading} />
       </div>
       {projects.problem ? <ProblemBanner problem={projects.problem} onRetry={() => void projects.reload()} /> : null}
       <Card flush>
@@ -69,7 +70,7 @@ export function ProjectsView() {
         ) : (
           <ul className="web-project-list">
             {shown.map((project) => (
-              <ProjectRow key={project.id} project={project} tasks={tasks.data ?? []} onOpen={() => nav.navigate({ name: 'project', id: project.id })} />
+              <ProjectRow key={project.id} project={project} tasks={tasks.data} onOpen={() => nav.navigate({ name: 'project', id: project.id })} />
             ))}
           </ul>
         )}
@@ -79,10 +80,11 @@ export function ProjectsView() {
   );
 }
 
-function ProjectRow({ project, tasks, onOpen }: { project: Project; tasks: readonly Task[]; onOpen: () => void }) {
+function ProjectRow({ project, tasks, onOpen }: { project: Project; tasks: readonly Task[] | undefined; onOpen: () => void }) {
   const { memberName } = useWorkspace();
-  const progress = taskProgress(tasks.filter((t) => t.project_id === project.id));
-  const percent = progress.total > 0 ? Math.round((progress.done / progress.total) * 100) : 0;
+  const progress = tasks && taskProgress(tasks.filter((t) => t.project_id === project.id));
+  const taskSummary = !progress ? 'Task counts unavailable' : progress.total
+    ? `${progress.done} of ${progress.total} tasks done` : 'No tasks yet';
   const finished = project.status === 'completed' || project.status === 'archived';
   return (
     <li>
@@ -95,11 +97,16 @@ function ProjectRow({ project, tasks, onOpen }: { project: Project; tasks: reado
             {` · updated ${formatRelative(project.updated_at)}`}
           </span>
         </span>
-        <span className="web-project__progress" title={`${progress.done} of ${progress.total} tasks done`}>
-          <span className="web-progress" aria-hidden="true">
-            <span className="web-progress__bar" style={{ width: `${percent}%` }} />
-          </span>
-          <span className="web-project__count">{progress.total > 0 ? `${progress.done}/${progress.total}` : '—'}</span>
+        <span className="web-project__progress" title={taskSummary}>
+          {progress?.total ? (
+            <>
+              <span className="sp-visually-hidden">{taskSummary}</span>
+              <ProgressBar progress={progress} label="Tasks done" />
+              <span className="web-project__count" aria-hidden="true">{progress.done}/{progress.total}</span>
+            </>
+          ) : (
+            <span className="web-muted">{taskSummary}</span>
+          )}
         </span>
         <span className="web-project__due">
           <DueTag due={project.due_date} today={todayKey()} finished={finished} />

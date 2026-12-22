@@ -8,6 +8,7 @@ import {
   navItemForDigit,
   resolveNavigation,
   sectionOf,
+  sidebarSection,
   SETTINGS_TABS,
   settingsRoute,
   settingsTabOf,
@@ -32,7 +33,7 @@ const ALL_ROUTES: readonly Route[] = [
 ];
 
 describe('NAV_ITEMS', () => {
-  it('is Home, Tasks, Notes, Projects, Time, Team, Settings on Ctrl+1…7 (architecture §12)', () => {
+  it('is Home, Tasks, Notes, Projects, Activities, Team, Settings on Ctrl+1…7 (architecture §12)', () => {
     expect(NAV_ITEMS.map((item) => [item.section, item.digit])).toEqual([
       ['home', 1],
       ['tasks', 2],
@@ -44,13 +45,27 @@ describe('NAV_ITEMS', () => {
     ]);
   });
 
-  it('in-app pages are Home, Time, Team and Settings; Tasks, Notes and Projects open the team workspace', () => {
+  it('in-app pages are Home, Activities, Team and Settings; Tasks, Notes and Projects open the team workspace', () => {
     expect(NAV_ITEMS.filter((item) => item.available).map((item) => item.section)).toEqual(['home', 'time', 'team', 'settings']);
     expect(NAV_ITEMS.filter((item) => item.workspace).map((item) => [item.section, item.workspace])).toEqual([
       ['tasks', 'tasks'],
       ['notes', 'notes'],
       ['projects', 'projects'],
     ]);
+  });
+});
+
+describe('Desktop sidebar', () => {
+  it('keeps Ctrl+5 and the existing history route for Activities', () => {
+    expect(navItemForDigit(5)).toMatchObject({ label: 'Activities', section: 'time', available: true });
+    expect(resolveNavigation('home', 'time')).toBe('time');
+  });
+
+  it('selects Team on the membership page and the settings icon for other settings', () => {
+    expect(sidebarSection(resolveNavigation('home', 'team'))).toBe('team');
+    expect(sidebarSection('settings/about')).toBe('settings');
+    expect(sidebarSection('settings/sync')).toBe('settings');
+    expect(sidebarSection('time')).toBe('time');
   });
 });
 

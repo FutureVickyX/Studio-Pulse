@@ -171,9 +171,14 @@ pub fn update_settings(
         .map_err(CommandError::validation)?;
     state.store.save_settings(&next)?;
     state.set_settings(next.clone());
-    state
-        .tracker
-        .request(|reply| TrackerCommand::SettingsChanged { reply });
+    if next.general.theme != current.general.theme {
+        window_manager::apply_theme(&app, next.general.theme);
+    }
+    if next.tracking != current.tracking {
+        state
+            .tracker
+            .request(|reply| TrackerCommand::SettingsChanged { reply });
+    }
     let _ = app.emit(EVENT_SETTINGS_CHANGED, &next);
     Ok(next)
 }

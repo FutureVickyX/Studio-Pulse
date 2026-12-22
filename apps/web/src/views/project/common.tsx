@@ -2,7 +2,7 @@
 
 import { useId } from 'react';
 import type { MouseEvent, ReactNode, Ref } from 'react';
-import { Badge, Checkbox, IconExternal } from '@studio-pulse/ui';
+import { Badge, Checkbox, IconExternal, Progress as ProgressMeter } from '@studio-pulse/ui';
 
 import type { Problem } from '../../lib/errors';
 import { canEditProject, isOpenTask, sortTasks } from '../../lib/model';
@@ -118,12 +118,14 @@ export function DeliverableStatusBadge({ status }: { status: DeliverableStatus }
   return <Badge tone={DELIVERABLE_STATUS_TONE[status]}>{DELIVERABLE_STATUS_LABEL[status]}</Badge>;
 }
 
-export function ProgressBar({ progress, label }: { progress: Progress; label: string }) {
-  if (progress.total === 0) return null;
+export function ProgressBar({ progress, label, wide }: { progress: Progress; label: string; wide?: boolean }) {
   return (
-    <div className="web-progress" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done}>
-      <span className="web-progress__bar" style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }} />
-    </div>
+    <ProgressMeter
+      className={wide ? 'web-progress web-progress--wide' : 'web-progress'}
+      label={label}
+      value={progress.done}
+      max={progress.total}
+    />
   );
 }
 

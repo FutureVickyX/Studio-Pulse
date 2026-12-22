@@ -1,7 +1,5 @@
 /*
- * Studio Pulse desktop: layout and view styles on the @studio-pulse/ui tokens. One colour palette
- * (Figma "Studiopulse"): plum surfaces, cream ink, an orange accent and a maroon selected state.
- * There is no light theme. Minimum main window: 880 x 560.
+ * Studio Pulse desktop, using the shared plum, cream and orange tokens. Minimum window 880 × 560.
  *
  * The tracker shares its sidebar, controls and card styling with the web workspace.
  *
@@ -13,6 +11,54 @@
 :root {
   --app-page-max: 1120px;
 }
+
+/* Local windows share the same tokens. Leave the separately hosted workspace untouched. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --web-sidebar-bg: #f6f0ed;
+  --sp-bg: #fcf9f6;
+  --sp-surface-1: #fffefd;
+  --sp-surface-2: #f1e7e5;
+  --sp-surface-3: #e9dcdb;
+  --sp-surface-overlay: #fffefd;
+  --sp-text: #28132b;
+  --sp-text-muted: #624e60;
+  --sp-text-faint: #705d69;
+  --sp-text-disabled: #917f89;
+  --sp-hover: rgb(56 18 53 / 5%);
+  --sp-pressed: rgb(56 18 53 / 9%);
+  --sp-border: rgb(56 18 53 / 12%);
+  --sp-border-strong: rgb(56 18 53 / 24%);
+  --sp-shadow-pop: 0 10px 30px rgb(56 18 53 / 12%), 0 2px 4px rgb(56 18 53 / 6%);
+  --sp-backdrop: rgb(35 10 32 / 34%);
+  --sp-brand: #923711;
+  --sp-accent: #b74717;
+  --sp-accent-text: #9d3912;
+  --sp-accent-hover: #a23a10;
+  --sp-focus: #b74717;
+  --sp-on-accent: #fff9f5;
+  --sp-primary-bg: var(--sp-selected);
+  --sp-primary-text: var(--sp-on-selected);
+  --sp-status-tracking: #11734d;
+  --sp-status-idle: #8b5600;
+  --sp-status-paused: #736275;
+  --sp-status-away: #4854ab;
+  --sp-status-danger: #ab293b;
+  --sp-success-text: var(--sp-status-tracking);
+  --sp-warning-text: var(--sp-status-idle);
+  --sp-danger-text: var(--sp-status-danger);
+  --sp-viz-total: #5d415b;
+  --sp-viz-track: var(--sp-hover);
+  --sp-viz-grid: var(--sp-border);
+  --sp-viz-axis: var(--sp-border-strong);
+  --sp-viz-idle: #796575;
+}
+
+:root[data-theme='light'] .sp-brandmark__img { filter: brightness(0.52) saturate(2.3); }
+:root[data-theme='light'] .app-sidebar .web-activity i[data-level='1'] { background: #f2b899; }
+:root[data-theme='light'] .app-sidebar .web-activity i[data-level='2'] { background: #df8354; }
+:root[data-theme='light'] .app-sidebar .web-activity i[data-level='3'] { background: var(--sp-accent); }
+:root[data-theme='light'] .app-sidebar .web-activity i[data-level='4'] { background: var(--sp-selected); }
 
 .app-entry__card, .app-onboarding__card, .app-custom-range {
   border: var(--web-panel-border);
@@ -107,54 +153,185 @@
 
 /* Sidebar -------------------------------------------------------------------------------- */
 
+.app-sidebar {
+  --side-pad: 15px;
+  --side-row: 37px;
+  --side-gap: 16px;
+  border: none;
+}
+
+.app-sidebar .web-brand {
+  padding: 23px calc(var(--side-pad) + 8px) 20px;
+  gap: 10px;
+}
+
+.app-sidebar .web-brand__name { font-size: 19px; font-weight: 640; }
+
+.app-sidebar .web-sidebar__scroll {
+  min-height: 0;
+  padding: 2px var(--side-pad) 14px;
+  scrollbar-width: thin;
+}
+
+.app-sidebar .web-activity {
+  margin: 0 0 var(--side-gap);
+  padding: 11px 13px 12px;
+  border: none;
+  border-radius: var(--sp-radius-lg);
+  background: var(--sp-surface-1);
+}
+
+.app-sidebar .web-activity__top > span { gap: 6px; font-weight: 580; }
+.app-sidebar .web-activity__top button { gap: 4px; font-size: var(--sp-text-sm); }
+.app-sidebar .web-activity__body { border-radius: var(--sp-radius-sm); }
+.app-sidebar .web-activity__body:focus-visible { outline-offset: 5px; }
+.app-sidebar .web-activity__total {
+  margin: 2px 0 11px;
+  font-size: 28px;
+  font-weight: 610;
+  line-height: 1.12;
+}
+.app-sidebar .web-activity__grid, .app-sidebar .web-activity__bars {
+  height: clamp(52px, 7.5vh, 68px);
+}
+.app-sidebar .web-activity__axis { margin-top: 6px; }
+.app-sidebar .web-activity__key { display: flex; margin-top: 8px; }
+.app-sidebar .web-activity i { border-radius: 2px; }
+.app-sidebar .web-activity i[data-level='1'] { background: color-mix(in srgb, var(--sp-accent) 54%, var(--sp-surface-1)); }
+.app-sidebar .web-activity i[data-level='2'] { background: var(--sp-accent); }
+.app-sidebar .web-activity i[data-level='3'] { background: var(--sp-accent-text); }
+.app-sidebar .web-activity i[data-level='4'] { background: var(--sp-brand); }
+
+.app-sidebar .web-nav { gap: 2px; }
 .app-sidebar button.web-nav__item {
   width: 100%;
-  padding-inline: 11px;
+  min-height: var(--side-row);
+  padding: 0 11px;
+  gap: 12px;
 }
+.app-sidebar button.web-nav__item:hover:not(:disabled, [aria-current]) { background: var(--sp-hover); }
+.app-sidebar button.web-nav__item[aria-current='page'] { background: var(--sp-selected); }
+.app-sidebar button.web-nav__item:disabled { color: var(--sp-text-disabled); background: none; }
+.app-sidebar button.web-nav__item:disabled svg { color: inherit; }
+.app-sidebar button.web-nav__item:focus-visible { outline-offset: -2px; }
 
-.app-sidebar .web-nav__count {
-  font-size: 11px;
+/* Spacing separates the personal routes from the remote workspace. */
+.app-workspace { margin-top: calc(var(--side-gap) + 4px); }
+.app-workspace h2 {
+  padding: 0 11px;
+  margin-bottom: 7px;
+  color: var(--sp-text-faint);
+  font-size: var(--sp-text-sm);
+  line-height: 18px;
+  font-weight: 550;
 }
+.app-workspace > :is(p, .app-link) { margin: 4px 11px 9px; font-size: var(--sp-text-sm); }
 
-.app-sidebar .web-nav__item:not(:hover, :focus-visible) .web-nav__count {
-  visibility: hidden;
+.app-sidebar .web-sidebar__footer {
+  flex: none;
+  padding: 0 var(--side-pad);
+  background: var(--web-sidebar-bg);
 }
-
 .app-tracker {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   border-top: var(--web-panel-border);
-  padding: 12px 2px 0;
+  padding: 13px 3px 0 7px;
   gap: 6px;
 }
 
 .app-tracker__state {
   display: grid;
-  gap: 3px;
+  gap: 2px;
   flex: 1;
   min-width: 0;
   font-size: var(--sp-text-sm);
 }
+.app-tracker .app-status-label {
+  padding: 0;
+  height: auto;
+  background: none;
+  border: none;
+  font-size: var(--sp-text-md);
+  font-weight: 560;
+}
+.app-tracker__state > .sp-truncate { color: var(--sp-text-muted); }
+.app-tracker .sp-btn { padding-inline: 8px; }
+.app-tracker .sp-btn--secondary { border: none; background: var(--sp-pressed); }
 
-.app-avatar {
+.app-sidebar .web-me { gap: 6px; padding: 12px 0 14px; }
+.app-sidebar button.app-profile {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  padding: 5px 6px;
+  align-items: center;
+  min-width: 0;
+  border-radius: var(--sp-radius-md);
+}
+.app-sidebar .app-avatar {
   display: grid;
+  flex: none;
   place-items: center;
-  height: 32px;
-  width: 32px;
+  height: 33px;
+  width: 33px;
   border-radius: 50%;
   color: var(--sp-brand);
-  background: var(--sp-surface-2);
-  border: var(--web-panel-border);
-  font-weight: 600;
+  background: var(--sp-surface-3);
+  font-weight: 630;
+}
+.app-sidebar .web-me__text { display: grid; gap: 2px; }
+.app-sidebar .web-me__name { font-size: var(--sp-text-md); }
+.app-sidebar__sync {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--sp-text-muted);
+  white-space: nowrap;
+  font-size: var(--sp-text-xs);
+}
+.app-sidebar__sync > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.app-sidebar__sync > svg { color: var(--sp-success-text); flex: none; }
+.app-sidebar__sync[data-emphasis='attention'] { color: var(--sp-warning-text); }
+
+.app-sidebar button.app-profile__settings {
+  display: grid;
+  flex: none;
+  width: 33px;
+  height: 33px;
+  place-items: center;
+  border-radius: var(--sp-radius-md);
+  color: var(--sp-text-muted);
+}
+.app-sidebar .app-profile:is(:hover, [aria-expanded='true']),
+.app-sidebar .app-profile__settings:hover { color: var(--sp-text); background: var(--sp-hover); }
+.app-sidebar .app-profile__settings[aria-current='page'] {
+  background: var(--sp-selected);
+  color: var(--sp-on-selected);
 }
 
-.app-sidebar .web-me__name {
-  font-size: var(--sp-text-md);
+@media (max-height: 810px) {
+  .app-sidebar { --side-row: 33px; --side-gap: 12px; }
+  .app-sidebar .web-brand { padding-block: 17px 14px; }
+  .app-sidebar .web-activity { padding-block: 8px 10px; }
+  .app-sidebar .web-activity__total { font-size: 25px; margin: 0 0 8px; }
+  .app-sidebar .web-activity__key { margin-top: 6px; }
+  .app-sidebar .web-me { padding-block: 8px 10px; }
+  .app-tracker { padding-top: 10px; }
 }
 
-.app-sidebar .web-me__text { overflow: hidden; }
+@media (max-height: 715px) {
+  .app-sidebar { --side-row: 31px; --side-gap: 9px; }
+  .app-sidebar .web-activity__key { display: none; }
+  .app-sidebar .web-activity__grid, .app-sidebar .web-activity__bars { height: 46px; }
+  .app-sidebar .web-sidebar__scroll { padding-bottom: 8px; }
+}
 
 /* Status pill: dot + state as text (state is never colour alone). */
 .app-status-label {
@@ -190,31 +367,6 @@
 .app-pause__chevron {
   margin-left: auto;
   opacity: 0.7;
-}
-
-.app-sidebar__sync {
-  display: block;
-  min-width: 0;
-  max-width: 100%;
-  padding: 2px 4px;
-  border: 0;
-  border-radius: var(--sp-radius-md);
-  background: none;
-  font-size: var(--sp-text-xs);
-  color: var(--sp-text-faint);
-  text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-button.app-sidebar__sync:hover {
-  color: var(--sp-text-muted);
-  background: var(--sp-hover);
-}
-
-.app-sidebar__sync[data-emphasis='attention'] {
-  color: var(--sp-warning-text);
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -774,39 +926,10 @@ button.app-sidebar__sync:hover {
 /* Section tabs: the selected one is the maroon selected state. The 4 px padding keeps the focus
    ring inside the scroll box; the seven labels (415.6 px at 12 px / 500) fit the 620 px content
    width of the minimum window without scrolling. */
-.app-tabs {
-  display: flex;
-  gap: 4px;
-  padding: 4px 4px 12px;
-  margin: -8px -4px 0;
-  border-bottom: var(--sp-hairline) solid var(--sp-border);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.app-tabs__tab {
+.sp-tabs.app-tabs {
+  align-self: flex-start;
+  max-width: 100%;
   flex: none;
-  height: var(--web-control-compact);
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--sp-radius-md);
-  background: transparent;
-  color: var(--sp-text-muted);
-  font-size: var(--sp-text-sm);
-  font-weight: 500;
-  transition:
-    background-color var(--sp-duration) var(--sp-ease),
-    color var(--sp-duration) var(--sp-ease);
-}
-
-.app-tabs__tab:hover:not([aria-current='page']) {
-  background: var(--sp-hover);
-  color: var(--sp-text);
-}
-
-.app-tabs__tab[aria-current='page'] {
-  background: var(--sp-selected);
-  color: var(--sp-on-selected);
 }
 
 .app-settings {
@@ -941,31 +1064,14 @@ button.app-sidebar__sync:hover {
 }
 
 .app-search {
-  position: relative;
   flex: 1;
   min-width: 200px;
   max-width: 320px;
-  display: flex;
-}
-
-.app-search .sp-input {
-  width: 100%;
-  padding-left: 28px;
 }
 
 /* Keep executable names in their original case. */
-.app-search .sp-input::placeholder,
 .app-matchers .sp-input::placeholder {
   text-transform: none;
-}
-
-.app-search__icon {
-  position: absolute;
-  left: 9px;
-  top: 50%;
-  translate: 0 -50%;
-  color: var(--sp-text-faint);
-  pointer-events: none;
 }
 
 .app-count-note {
@@ -1101,7 +1207,7 @@ button.app-sidebar__sync:hover {
   gap: 8px;
 }
 
-.app-running__toolbar .sp-input {
+.app-running__toolbar .sp-search {
   flex: 1;
 }
 
@@ -1618,18 +1724,6 @@ button.app-sidebar__sync:hover {
 
 .app-auth .app-footnote {
   margin-top: -2px;
-}
-
-.app-password {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-.app-password__input {
-  flex: 1;
-  min-width: 0;
 }
 
 .app-account {
