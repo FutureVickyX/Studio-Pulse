@@ -69,14 +69,6 @@ async function saveApplication(input: ApplicationInput): Promise<ApplicationDefi
   return call('save_application', { input: checked.value });
 }
 
-function matcherSummary(matchers: readonly ProcessMatcher[]): string {
-  const first = matchers[0];
-  if (!first) return 'No matchers';
-  const named = first.pathIncludes ? `${first.exe} in …${first.pathIncludes}…` : first.exe;
-  const head = first.host === 'terminal' ? `${named} in a terminal` : named;
-  return matchers.length > 1 ? `${head} +${matchers.length - 1}` : head;
-}
-
 // ---------------------------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------------------------
@@ -125,7 +117,7 @@ export function ApplicationsSettings() {
           className="app-search"
           aria-label="Search applications"
           size="sm"
-          placeholder="Search applications or .exe names"
+          placeholder="Search applications"
           value={query}
           onValueChange={setQuery}
           loading={applications.loading}
@@ -278,7 +270,7 @@ function TerminalDetectionCard() {
           the editor.
         </p>
         <p className="app-field-hint">
-          Limits: since 1.18 every Windows Terminal window and tab runs in one WindowsTerminal.exe, so the label means “some
+          Limits: since 1.18 every Windows Terminal window and tab runs in one program, so the label means “some
           Windows Terminal window was in front while Claude Code ran in any tab of any window”. Gemini CLI is missed. Consoles
           handed off to Windows Terminal as the default terminal may be missed. WSL is invisible, and so are elevated terminals
           while Studio Pulse runs unelevated.
@@ -357,9 +349,6 @@ function ApplicationRow({
                 className="app-apps__rename"
                 onClick={() => setRenaming(true)}
               />
-            </span>
-            <span className="app-apps__matchers sp-mono sp-truncate" title={app.matchers.map((m) => m.exe).join(', ')}>
-              {matcherSummary(app.matchers)}
             </span>
             {hint ? (
               <span id={hintId} className="app-apps__hint">

@@ -990,12 +990,7 @@
   opacity: 1;
 }
 
-.app-apps__matchers {
-  font-size: 11px;
-  color: var(--sp-text-faint);
-}
-
-/* A command-line tool's "needs terminal detection" note, under its matchers. */
+/* A command-line tool's "needs terminal detection" note, under its name. */
 .app-apps__hint {
   font-size: 11px;
   color: var(--sp-text-muted);
