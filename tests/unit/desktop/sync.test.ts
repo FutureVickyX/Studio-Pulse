@@ -252,6 +252,14 @@ describe('sidebarSyncLabel', () => {
     expect(label('signedIn', overview('waitingForNetwork'))?.text).toBe('Offline');
   });
 
+  it('asks for attention when the server rejected intervals, even if everything else is synced or waiting', () => {
+    const lastSuccessAt = new Date(NOW).toISOString();
+    const three = label('signedIn', overview('idle', { rejectedCount: 3, lastSuccessAt }));
+    expect(three).toMatchObject({ text: '3 intervals not uploaded', emphasis: 'attention' });
+    expect(three?.title).toContain('Settings › Sync');
+    expect(label('signedIn', overview('idle', { rejectedCount: 1, pendingCount: 2 }))?.text).toBe('1 interval not uploaded');
+  });
+
   it('says when it last synced, relative to now', () => {
     const lastSuccessAt = new Date(NOW - 2 * MIN).toISOString();
     expect(label('signedIn', overview('idle', { lastSuccessAt }))?.text).toBe('Synced 2 min ago');

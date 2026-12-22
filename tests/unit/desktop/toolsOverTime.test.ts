@@ -32,7 +32,7 @@ function history(today: Record<string, number>): ToolHistory {
 const USED = history({ figma: 3 * HOUR, blender: 2 * HOUR });
 
 function render(state: Partial<ToolHistoryState>, hiddenIds: ReadonlySet<string> = new Set()): string {
-  const full: ToolHistoryState = { history: null, loading: false, stale: false, error: null, reload: () => {}, ...state };
+  const full: ToolHistoryState = { history: null, pending: false, loading: false, stale: false, error: null, reload: () => {}, ...state };
   return renderToStaticMarkup(
     createElement(ToolsOverTime, {
       state: full,

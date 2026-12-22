@@ -137,8 +137,9 @@ describe('resolveNavigation', () => {
     expect(resolveNavigation('settings/about', requested)).toBe('settings/about');
   });
 
-  it('opens Settings › Workspace for Team', () => {
+  it('opens the membership page for Team, which has the same name as a tab of Settings', () => {
     expect(resolveNavigation('home', 'team')).toBe('settings/workspace');
+    expect(SETTINGS_TABS.find(({ tab }) => tab === 'workspace')?.label).toBe(navItemForDigit(6)?.label);
   });
 
   it('allows the workspace and sync settings tabs', () => {

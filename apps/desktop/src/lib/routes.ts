@@ -26,7 +26,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { section: 'notes', label: 'Notes', available: false, digit: 3, workspace: 'notes' },
   { section: 'projects', label: 'Projects', available: false, digit: 4, workspace: 'projects' },
   { section: 'time', label: 'Activities', available: true, digit: 5 },
-  // Team members and invitations are managed in Settings › Workspace.
+  // Team members and invitations: the `settings/workspace` page.
   { section: 'team', label: 'Team', available: true, digit: 6 },
   { section: 'settings', label: 'Settings', available: true, digit: 7 },
 ];
@@ -36,7 +36,8 @@ export const SETTINGS_TABS: ReadonlyArray<{ tab: SettingsTab; label: string }> =
   { tab: 'tracking', label: 'Tracking' },
   { tab: 'applications', label: 'Applications' },
   { tab: 'privacy', label: 'Privacy' },
-  { tab: 'workspace', label: 'Workspace' },
+  // Also in the main navigation, under the same name.
+  { tab: 'workspace', label: 'Team' },
   { tab: 'sync', label: 'Sync' },
   { tab: 'about', label: 'About' },
 ];
@@ -89,7 +90,7 @@ export function isSectionAvailable(section: Section): boolean {
 
 /**
  * Resolve a navigation request against the current route. Sections that live in the team
- * workspace are not in-app pages (the current route is kept); `team` opens Settings › Workspace;
+ * workspace are not in-app pages (the current route is kept); `team` opens `settings/workspace`;
  * bare `settings` opens the General tab.
  */
 export function resolveNavigation(current: Route, requested: Route): Route {

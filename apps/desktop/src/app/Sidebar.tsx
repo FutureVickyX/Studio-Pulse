@@ -44,6 +44,9 @@ interface SidebarProps {
   shortcutError: string | null;
 }
 
+/** Under Settings and in the page search. The workspace tab is the Team page, listed on its own. */
+const settingsPages = SETTINGS_TABS.filter(({ tab }) => tab !== 'workspace');
+
 /** A page search result. */
 interface Destination {
   name: string;
@@ -66,10 +69,9 @@ export function Sidebar({
     return {
       id: item.section, label: item.label, icon: <Icon size={18} />,
       current: section === item.section, onSelect: () => onNavigate(item.section),
-      // Workspace is the Team page, listed on its own.
       ...(item.section === 'settings' && {
         itemsLabel: 'Settings pages',
-        items: SETTINGS_TABS.filter(({ tab }) => tab !== 'workspace').map(({ tab, label }) => ({
+        items: settingsPages.map(({ tab, label }) => ({
           id: settingsRoute(tab), label, current: section === 'settings' && settingsTabOf(route) === tab,
           onSelect: () => onNavigate(settingsRoute(tab)),
         })),
@@ -96,7 +98,7 @@ export function Sidebar({
         open: () => onOpenWorkspace('overview', true),
       },
     ] : []),
-    ...SETTINGS_TABS.map(({ label, tab }) => ({
+    ...settingsPages.map(({ label, tab }) => ({
       name: label, group: 'Settings', icon: <IconSettings size={18} />, open: () => onNavigate(settingsRoute(tab)),
     })),
     { name: 'Keyboard shortcuts', group: 'Help', icon: <IconKeyboard size={18} />, open: onShowShortcuts },
@@ -110,6 +112,8 @@ export function Sidebar({
           <>
             <TrackerFooter collapsed={collapsed} />
             {shortcutError && <SidebarAlert>{shortcutError}</SidebarAlert>}
+            {/* Here rather than beside the team pages, which can be scrolled out of sight. */}
+            {linkError && <SidebarAlert>{linkError}</SidebarAlert>}
             <Profile linked={linked} unlinked={Boolean(info.data) && !linked} onNavigate={onNavigate}
               onOpenWorkspace={onOpenWorkspace} onLogOut={() => setLoggingOut(true)} />
           </>
@@ -121,7 +125,6 @@ export function Sidebar({
           {!linked && (info.error
             ? <SidebarRetry label="Retry workspace link" onClick={() => void info.reload()} />
             : info.data && !collapsed ? <p className="web-side-note">Workspace links are unavailable in this build.</p> : null)}
-          {linkError && <SidebarAlert>{linkError}</SidebarAlert>}
         </SidebarNav>
       </SidebarFrame>
       {searchOpen && <PageSearch pages={pages} close={() => onSearch(false)} />}

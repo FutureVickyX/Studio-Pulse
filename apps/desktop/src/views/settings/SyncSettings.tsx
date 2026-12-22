@@ -347,9 +347,9 @@ function WorkspaceCard({ account, onNavigate }: { account: AccountStatus; onNavi
           <InlineError error={select.error} />
           {known ? (
             <p className="app-setting__status">
-              Manage this workspace in{' '}
+              Manage this workspace on the{' '}
               <button type="button" className="app-link" onClick={() => onNavigate('settings/workspace')}>
-                Settings › Workspace
+                Team page
               </button>
               .
             </p>

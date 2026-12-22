@@ -403,8 +403,10 @@ export function Tooltip({ content, children, placement = 'top', delay = 350 }: T
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
+  // Content can also arrive while the control already has the pointer or the focus.
+  const shown = visible && Boolean(content);
   useLayoutEffect(() => {
-    if (!visible) return;
+    if (!shown) return;
     const target = anchorRef.current?.firstElementChild ?? anchorRef.current;
     const tip = tipRef.current;
     if (!target || !tip) return;
@@ -417,7 +419,7 @@ export function Tooltip({ content, children, placement = 'top', delay = 350 }: T
         6,
       ),
     );
-  }, [visible, placement]);
+  }, [shown, placement]);
 
   return (
     <span
@@ -432,7 +434,7 @@ export function Tooltip({ content, children, placement = 'top', delay = 350 }: T
       }}
     >
       {children}
-      {visible && content
+      {shown
         ? (
             <div
               ref={tipRef}

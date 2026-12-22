@@ -1047,10 +1047,14 @@
   opacity: 0.45;
 }
 
-.sp-menu__item[aria-current='page'],
-.sp-menu__item[aria-current='page'] :is(.sp-menu__item-icon, .sp-menu__item-hint) {
+/* The page the window is on keeps its fill under the pointer. */
+.sp-menu__item[aria-current='page']:not(:disabled) {
   background: var(--sp-selected);
   color: var(--sp-on-selected);
+}
+
+.sp-menu__item[aria-current='page'] :is(.sp-menu__item-icon, .sp-menu__item-hint) {
+  color: inherit;
 }
 
 .sp-menu__item--danger {

@@ -1,4 +1,6 @@
-import { createContext, useCallback, useContext, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import {
+  createContext, useCallback, useContext, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore,
+} from 'react';
 import type { ReactNode } from 'react';
 import { BrandMark } from './BrandMark';
 import { cx } from './cx';
@@ -159,15 +161,30 @@ export interface SidebarFrameProps {
   footer: ReactNode;
 }
 
+/** Where focus goes when `target` goes away: the page a sub-item or chevron belongs to, if any. */
+function focusHeir(target: Element): HTMLElement | null {
+  const entry = target.closest('.web-nav__sub')?.parentElement ?? target.closest('li');
+  return entry?.querySelector<HTMLElement>('.web-nav__item') ?? null;
+}
+
 export function SidebarFrame({ controls, workspace, tools, children, footer }: SidebarFrameProps) {
   const { collapsed, toggle } = controls;
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const focused = useRef<{ control: Element; heir: HTMLElement | null } | null>(null);
+  // Ctrl+B works from any control, and some exist in one layout only. The keyboard must not lose its place.
+  useLayoutEffect(() => {
+    const last = focused.current;
+    if (!last || last.control.isConnected || document.activeElement !== document.body) return;
+    (last.heir?.isConnected ? last.heir : toggleRef.current)?.focus();
+  }, [collapsed]);
+
   const action = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
   const hint = `${action} (${shortcutHint('B')})`;
   const brand = <Brand key="brand" workspace={workspace} />;
   // Collapsed, the logo is this button; the icon takes its place on hover and focus.
   const button = (
     <SidebarTip key="toggle" text={hint}>
-      <button type="button" className="web-side-toggle" aria-label={action}
+      <button ref={toggleRef} type="button" className="web-side-toggle" aria-label={action}
         aria-keyshortcuts={mac ? 'Meta+b' : 'Control+b'} title={collapsed ? undefined : hint} onClick={toggle}>
         {collapsed ? <Logo /> : null}
         <IconSidebar size={18} />
@@ -176,7 +193,9 @@ export function SidebarFrame({ controls, workspace, tools, children, footer }: S
   );
   return (
     <SidebarContext.Provider value={controls}>
-      <aside className="web-sidebar" aria-label="Sidebar" data-collapsed={collapsed || undefined}>
+      <aside className="web-sidebar" aria-label="Sidebar" data-collapsed={collapsed || undefined}
+        onFocus={({ target }) => { focused.current = { control: target, heir: focusHeir(target) }; }}
+        onBlur={() => { focused.current = null; }}>
         <div className="web-sidebar__inner">
           <header className="web-sidebar__header">
             {/* Keyed, so changing places never remounts the control that has the focus. */}

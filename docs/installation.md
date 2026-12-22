@@ -8,7 +8,7 @@ modern browser; building and hosting it is covered in [workspace.md](workspace.m
 
 For an upgrade, right-click the Studio Pulse tray icon and select **Quit Studio Pulse** first.
 Run the new setup file over the existing installation. The app ID and local database location
-are unchanged. Find the installed version under **Settings › About**. The gear beside your profile opens Settings.
+are unchanged. Find the installed version under **Settings › About**. Settings is in the main navigation.
 Choose Dark, Light or Use system setting under **Settings › General › Theme**.
 
 1. Run `Studio Pulse_<version>_x64-setup.exe`.

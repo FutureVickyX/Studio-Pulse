@@ -20,6 +20,7 @@ import { describeSharing } from '../../lib/account';
 import { call, toCommandError } from '../../lib/api';
 import type { ApiError } from '../../lib/api';
 import { count, dateTime, plural } from '../../lib/format';
+import { finishedDaysStore } from '../../lib/stores';
 import { UPLOADED_FIELDS, UPLOADED_SUMMARY } from '../../lib/sync';
 
 export const RECORDED: readonly string[] = [
@@ -325,6 +326,7 @@ function DeleteHistoryDialog({
     try {
       const beforeMs = choice.kind === 'all' ? null : Date.now() - choice.days * DAY_MS;
       const result = await call('delete_tracking_events', { beforeMs });
+      finishedDaysStore.clear();
       onDeleted(result.deleted);
     } catch (caught) {
       setError(toCommandError(caught));

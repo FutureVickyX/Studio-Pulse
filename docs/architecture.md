@@ -31,7 +31,7 @@ information without turning the app into employee surveillance._
 
 In Phase 1, the Phase-2 surfaces (Tasks, Notes, Projects, Team) were disabled navigation
 entries. Since Phase 2B, Tasks, Notes and Projects open the team workspace in its own window (§7,
-`open_workspace`) and Team opens Settings › Workspace. No page shows fabricated data.
+`open_workspace`) and Team is a page of its own. No page shows fabricated data.
 
 ---
 
@@ -557,17 +557,19 @@ field, row counts, the database location, export (JSON/CSV) and deletion. See `d
   UI fonts (Instrument Sans, Redaction 35) are bundled from @fontsource (OFL) and the mono face is
   Windows' Cascadia Mono, so nothing is fetched at runtime.
 - Desktop navigation has Home, Activities (the existing `time` route: this device's own history),
-  Team (Workspace settings) and Settings, with the settings pages under it. The heatmap above them
-  opens Activities. **Team workspace** lists the pages of the separate team window: Overview,
-  Projects, Tasks, Notes, Time (synced entries) and Analytics. Automation and "Open workspace in
-  browser" are links on the Team page. Tracking status, pause and the profile stay at
+  Team (members and invitations, also a tab of Settings) and Settings, with the settings pages under
+  it. The heatmap above them opens Activities. **Team workspace** lists the pages of the separate team
+  window: Overview, Projects, Tasks, Notes, Time (synced entries) and Analytics. Automation and "Open
+  workspace in browser" are links on the Team page. Tracking status, pause and the profile stay at
   the bottom while the navigation scrolls; the profile menu has Notifications, Account and Log out.
   The version and shortcut help are in Settings › About. Both apps share the sidebar
   (`sidebar.tsx` in the UI package): Ctrl+B collapses it to icons. Ctrl+K finds pages and settings. Ctrl+1 through Ctrl+7
   keep the original section shortcuts. Ctrl+Shift+P pauses or resumes.
 - Activities opens with "Tools over time", a stacked area chart of daily active time in the major
   apps over the last 3 months, 30 or 7 days, apart from the page's own filters. The finished days
-  are read once per local day and only today is polled; the same 90 days set the page's app colours.
+  are read once per local day and kept while the window is open; only yesterday (its last interval can
+  still be shortened after midnight) and today are polled. The same 90 days set the app colours of
+  Home and Activities.
 
 ---
 

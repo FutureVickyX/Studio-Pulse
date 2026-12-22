@@ -281,6 +281,15 @@ export function sidebarSyncLabel(input: SidebarSyncInput): SidebarSyncLabel | nu
     case 'error':
       return { text: 'Sync needs attention', title: 'Open Settings › Sync for details.', emphasis: 'attention' };
     case 'idle': {
+      const rejected = overview.rejectedCount;
+      // First: what is waiting uploads by itself, these never do.
+      if (rejected > 0) {
+        return {
+          text: `${formatCount(rejected)} ${rejected === 1 ? 'interval' : 'intervals'} not uploaded`,
+          title: 'Rejected by the server and not retried automatically. Kept on this device. See Settings › Sync.',
+          emphasis: 'attention',
+        };
+      }
       if (pending > 0) return { text: waiting, title: `Closed intervals will upload${where} shortly.`, emphasis: 'quiet' };
       const lastMs = parse(overview.lastSuccessAt);
       if (lastMs === null) return { text: 'Up to date', title: `Nothing is waiting to upload${where}.`, emphasis: 'quiet' };

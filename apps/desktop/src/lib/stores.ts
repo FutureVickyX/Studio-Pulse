@@ -13,6 +13,7 @@ import type {
   TrackerStatus,
 } from '@studio-pulse/shared-types';
 import { call, subscribe } from './api';
+import { createFinishedDaysStore } from './finishedDays';
 import { createLiveResource } from './resource';
 
 export const trackerStatusStore = createLiveResource<TrackerStatus>({
@@ -33,6 +34,8 @@ export const applicationsStore = createLiveResource<ApplicationDefinition[]>({
 export const appInfoStore = createLiveResource<AppInfo>({
   load: () => call('get_app_info'),
 });
+
+export const finishedDaysStore = createFinishedDaysStore((range) => call('list_tracking_events', { range }));
 
 // Phase 2A — account and sync (main window only)
 

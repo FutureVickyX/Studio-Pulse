@@ -3,12 +3,14 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import { resolveRange, summarize } from '../../../packages/time-engine/src';
+import { HomeView } from '../../../apps/desktop/src/views/HomeView';
 import { TimeView } from '../../../apps/desktop/src/views/TimeView';
 
 const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 11, 4, 12);
 
 const fixture = vi.hoisted(() => ({
+  pending: false,
   applications: ['figma', 'photoshop', 'blender', 'secret'].map((id, sortOrder) => ({
     id,
     displayName: id,
@@ -27,6 +29,7 @@ vi.mock('../../../apps/desktop/src/hooks/useLive', () => ({
   useToday: () => ({ dayKey: '2026-12-04', anchorMs: NOW, timeZone: 'UTC' }),
   useSettings: () => ({ data: undefined }),
   useApplications: () => ({ data: fixture.applications }),
+  useTrackerStatus: () => ({ data: undefined }),
   useNow: () => NOW,
 }));
 // The page shows today, when only Blender ran.
@@ -37,15 +40,17 @@ vi.mock('../../../apps/desktop/src/hooks/useEvents', () => ({
     summary.byApplication = [
       { applicationId: 'blender', name: 'blender', category: 'other', activeMs: HOUR, idleMs: 0, foregroundMs: HOUR, activeShare: 1 },
     ];
+    summary.timeline = [{ id: 'e1', applicationId: 'blender', kind: 'active', startMs: NOW - HOUR, endMs: NOW, open: false }];
     summary.totals = { activeMs: HOUR, idleMs: 0, foregroundMs: HOUR };
-    return { range, summary, loading: false, stale: false, error: null, reload: () => {} };
+    return { range, summary, loading: false, stale: false, error: null, reload: () => {}, timeZone: 'UTC', anchorMs: NOW };
   },
 }));
 vi.mock('../../../apps/desktop/src/hooks/useToolHistory', () => ({
   useToolHistory: () => {
     const active = { figma: 3 * HOUR, blender: HOUR, secret: 5 * HOUR };
     return {
-      history: {
+      pending: fixture.pending,
+      history: fixture.pending ? null : {
         days: [{ day: '2026-12-04', activeByApplication: active }],
         applications: Object.entries(active).map(([id, ms]) => ({ applicationId: id, name: id, activeMs: ms, foregroundMs: ms })),
       },
@@ -82,5 +87,32 @@ describe('Activities', () => {
   it('leaves applications excluded from reports out of the chart', () => {
     expect(html).toContain('figma');
     expect(html).not.toContain('secret');
+  });
+});
+
+describe('Colours of Home and Activities', () => {
+  const page = (view: 'home' | 'activities') =>
+    renderToStaticMarkup(view === 'home' ? createElement(HomeView, { onNavigate: () => {} }) : createElement(TimeView));
+
+  it('are the same for the same day', () => {
+    for (const view of ['home', 'activities'] as const) {
+      const colors = new Set([...page(view).matchAll(/--c:(var\(--sp-series-[^)]*\))/g)].map(([, color]) => color));
+      // Figma is only in the chart.
+      colors.delete('var(--sp-series-1)');
+      expect([...colors], view).toEqual(['var(--sp-series-2)']);
+    }
+  });
+
+  it('are not shown before they are final', () => {
+    fixture.pending = true;
+    try {
+      for (const view of ['home', 'activities'] as const) {
+        const html = page(view);
+        expect(html, view).toContain('sp-skeleton');
+        expect(html, view).not.toContain('--sp-series-');
+      }
+    } finally {
+      fixture.pending = false;
+    }
   });
 });

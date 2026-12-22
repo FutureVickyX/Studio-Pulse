@@ -31,15 +31,17 @@ const short = (ms: number) => formatDuration(ms, 'compact');
 // Colour map
 // ---------------------------------------------------------------------------------------------
 
-/** The colour map of a page: from its 90-day history when it has one, else from its own summary. */
+/** The colour map of a page: from the 90-day history when there is one, else from the page's own summary. */
 export function useApplicationColors(
   summary: UsageSummary | null,
   applications: readonly ApplicationDefinition[] | undefined,
-  history: ToolHistory | null = null,
+  history: ToolHistory | null,
+  /** Applications left out of the tools chart. Default: those excluded from reports. */
+  hiddenIds?: ReadonlySet<string>,
 ): Map<string, string> {
   return useMemo(
-    () => pageApplicationColors(history, summary?.byApplication ?? [], applications ?? []),
-    [summary, applications, history],
+    () => pageApplicationColors(history, summary?.byApplication ?? [], applications ?? [], hiddenIds),
+    [summary, applications, history, hiddenIds],
   );
 }
 
@@ -262,12 +264,12 @@ export function DayTimeline({
     const entries = summary.byApplication
       .filter((usage) => seen.has(usage.applicationId))
       .map((usage) => ({ id: usage.applicationId, label: usage.name, color: colorFor(colors, usage.applicationId) }));
-    // One "Other" entry for folded applications.
+    // One "Other" entry for folded applications; one alone keeps its name.
     const folded = entries.filter((entry) => entry.color === 'var(--sp-series-other)');
     const named = entries.filter((entry) => entry.color !== 'var(--sp-series-other)');
     return [
       ...named,
-      ...(folded.length > 0 ? [{ id: 'other', label: `Other (${folded.length})`, color: 'var(--sp-series-other)' }] : []),
+      ...(folded.length > 1 ? [{ id: 'other', label: `Other (${folded.length})`, color: 'var(--sp-series-other)' }] : folded),
       { id: 'idle', label: 'Idle', color: TOTAL_COLOR, variant: 'hatched' as const },
     ];
   }, [summary, colors]);

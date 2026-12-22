@@ -25,7 +25,7 @@ the desktop build links to a workspace (§3.3).
 | **Notes** | Personal (private) and shared notes, filtered by scope, project and archived; search by title and text. The editor autosaves (§5.2). Owners share or unshare, move to a project, pin, archive and delete. |
 | **Time** | Your synced desktop sessions for Today, Yesterday, 7 days or 30 days, with active and foreground totals overall and by project; filter by application to see one application's totals. Select sessions and attribute them to a project and optionally a task, or clear the attribution. Days here group sessions by the day they started; Analytics splits sessions at midnight and counts overlapping time once, so totals can differ slightly. |
 | **Analytics** (`#/analytics`) | Recorded time and task progress for a range, for your own work or the workspace (§8). |
-| **Notifications** (`#/notifications`) | Your private in-app notices for this workspace: task events, reminders and opted-in daily/weekly summaries (a summary opens in a dialog). Mark read or unread, mark all read, load older notices. The sidebar entry, and at 760 px and below a bell in the top bar, show the unread count. |
+| **Notifications** (`#/notifications`) | Your private in-app notices for this workspace: task events, reminders and opted-in daily/weekly summaries (a summary opens in a dialog). Mark read or unread, mark all read, load older notices. It opens from the profile menu. The profile, and at 760 px and below a bell in the top bar, show the unread count. |
 | **Automation** (`#/automation`) | Your personal notification preferences: rules, time zone, reminder timing, quiet hours and summary schedule. Owners and admins also switch workspace rules and see recent job outcomes without recipients or private timing. See [automation.md](automation.md). |
 
 The layout is a sidebar on desktop widths and a top bar with a slide-over menu at 760 px and below. It has one colour
@@ -52,7 +52,7 @@ npm run dev:web
 
 4. Open `http://127.0.0.1:5180`. Sign in with an existing account or create one, then create a
    workspace or join one with an invitation code. Invitations are created in the desktop app
-   (**Settings › Workspace**) by an owner or admin.
+   (**Team**) by an owner or admin.
 
 Without the two values the page explains what is missing instead of failing.
 

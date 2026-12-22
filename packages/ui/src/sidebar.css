@@ -56,7 +56,7 @@
   grid-template-columns: minmax(0, 1fr);
   flex: none;
   gap: 10px;
-  padding: 13px var(--side-pad) 12px;
+  padding: 13px var(--side-pad) 9px;
 }
 
 .web-sidebar__scroll {
@@ -65,7 +65,8 @@
   min-height: 0;
   overflow: hidden auto;
   overscroll-behavior: contain;
-  padding: 1px 0 14px var(--side-pad);
+  /* At the top, room for the focus ring of the first control. */
+  padding: 4px 0 14px var(--side-pad);
 }
 /* As wide as the header and footer; a scroll bar then takes the space beside it, not from it. */
 .web-sidebar__scroll > * { width: calc(var(--side-w) - 2 * var(--side-pad)); }
@@ -358,8 +359,9 @@ button.web-side-card:is(:hover, [aria-expanded='true'], [data-current]) { backgr
   text-underline-offset: 2px;
 }
 .web-side-retry:hover { color: var(--sp-text); }
-.web-group > :is(.web-side-alert, .web-side-retry, .web-side-note),
-.web-group > .sp-tooltip-anchor > :is(.web-side-alert, .web-side-retry) { margin: 2px var(--side-inset) 8px; }
+.web-group > .web-side-note,
+.web-group > .sp-tooltip-anchor > .web-side-retry { margin: 2px var(--side-inset) 8px; }
+.web-sidebar__footer > .sp-tooltip-anchor > .web-side-alert { padding-inline: var(--side-inset); }
 .web-side-note { color: var(--sp-text-muted); font-size: var(--sp-text-sm); }
 
 .web-connection {
@@ -449,7 +451,7 @@ button.web-side-card:is(:hover, [aria-expanded='true'], [data-current]) { backgr
 
 @media (max-height: 810px) {
   .web-sidebar { --side-row: 33px; --side-gap: 11px; }
-  .web-sidebar__header { gap: 8px; padding-block: 10px; }
+  .web-sidebar__header { gap: 8px; padding-block: 10px 7px; }
   .web-find, .web-side-tools .web-side-square { height: 33px; }
   .web-sidebar__footer { gap: 6px; padding-block: 8px; }
 }

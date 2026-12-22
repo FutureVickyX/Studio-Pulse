@@ -97,22 +97,45 @@ describe('toolsOverTime: which applications are named', () => {
     expectReconciled(history, 90);
   });
 
-  it('never names an application without a colour of its own', () => {
-    // Nine applications: only the seven most active over 90 days have a slot. The other two lead this week.
-    const early = { a: 90, b: 80, c: 70, d: 60, e: 50, f: 40, g: 30 };
-    const history = historyOf(early, ...Array.from({ length: 6 }, () => ({})), { x: 9, y: 8, a: 1, b: 1 });
-    const colors = colorsOf(history);
-    expect(colorFor(colors, 'x')).toBe(OTHER_COLOR);
+  /** Seven applications long ago, then only `week` on the last day. */
+  const long = { a: 90, b: 80, c: 70, d: 60, e: 50, f: 40, g: 30 };
+  const lately = (week: Record<string, number>, before: Record<string, number> = long) =>
+    historyOf(before, ...Array.from({ length: 40 }, () => ({})), week);
+
+  it('names the leaders of a short range, although nine applications share eight colours', () => {
+    const history = lately({ x: 9, y: 8, a: 1, b: 1 });
+    expect(ids(pick(history))).toEqual(['a', 'b', 'c', 'd', 'e', OTHER_TOOLS_ID]);
     const week = pick(history, 7);
-    expect(ids(week)).toEqual(['a', 'b', OTHER_TOOLS_ID]);
-    expect(week.days[6]!.values).toEqual([HOUR, HOUR, 17 * HOUR]);
+    expect(ids(week)).toEqual(['a', 'b', 'x', 'y']);
+    expect(week.series.map((series) => series.color)).not.toContain(OTHER_COLOR);
+    expect(new Set(week.series.map((series) => series.color)).size).toBe(4);
     expectReconciled(history, 7);
   });
 
-  it('keeps a single leftover in "Other apps" when it has no colour of its own', () => {
-    const early = { a: 90, b: 80, c: 70, d: 60, e: 50, f: 40, g: 30, y: 1 };
-    const history = historyOf(early, ...Array.from({ length: 6 }, () => ({})), { a: 5, b: 4, c: 3, d: 2, e: 1, x: 9 });
-    expect(ids(pick(history, 7))).toEqual(['a', 'b', 'c', 'd', 'e', OTHER_TOOLS_ID]);
+  it('names a tool adopted this week that is used more than everything else', () => {
+    const before = { ...long, h: 20 };
+    const history = historyOf(before, ...Array.from({ length: 40 }, () => ({})), ...Array.from({ length: 7 }, () => ({ fresh: 2, a: 0.5 })));
+    expect(ids(pick(history, 7))).toEqual(['a', 'fresh']);
+  });
+
+  it('gives a single leftover its name, in the neutral colour when it has none of its own', () => {
+    const history = historyOf({ a: 6, b: 5, c: 4 });
+    const colors = new Map([['a', SERIES_COLORS[0]!], ['b', SERIES_COLORS[1]!]]);
+    expect(toolsOverTime(history, 90, colors, NONE).series[2]).toEqual({ id: 'c', label: 'c', color: OTHER_COLOR });
+  });
+
+  it('names the top of every range first when the ranges lead with more than eight applications', () => {
+    // 90 days: a–e. 30 days: p–t. This week: u–y.
+    const month = { p: 9, q: 8, r: 7, s: 6, t: 5 };
+    const history = historyOf(long, ...Array.from({ length: 40 }, () => ({})), month, ...Array.from({ length: 20 }, () => ({})), { u: 4.4, v: 4.3, w: 4.2, x: 4.1, y: 4 });
+    expect(ids(pick(history))).toEqual(['a', 'b', 'c', 'd', 'e', OTHER_TOOLS_ID]);
+    expect(ids(pick(history, 30))).toContain('p');
+    expect(ids(pick(history, 7))).toContain('u');
+    // The rest would look like "Other apps" beside it, so it is part of it.
+    for (const dayCount of [90, 30, 7]) {
+      expect(pick(history, dayCount).series.filter((series) => series.color === OTHER_COLOR).map((series) => series.id)).toEqual([OTHER_TOOLS_ID]);
+      expectReconciled(history, dayCount);
+    }
   });
 
   it('breaks ties the same way every time: by 90-day time, then by id', () => {
@@ -189,15 +212,38 @@ describe('pageApplicationColors', () => {
     expect(excludedApplicationIds(applications)).toEqual(new Set(['secret']));
   });
 
-  it('folds what no longer fits: the most active take the free slots', () => {
-    const history = historyOf({ a: 1, b: 1, c: 1, d: 1, e: 1, f: 1, g: 1 });
-    const page = [
-      { applicationId: 'late', activeMs: 1, foregroundMs: 1 },
-      { applicationId: 'busy', activeMs: 5, foregroundMs: 5 },
-    ];
-    const colors = pageApplicationColors(history, page, applications);
-    expect(colorFor(colors, 'busy')).toBe(SERIES_COLORS[7]);
-    expect(colorFor(colors, 'late')).toBe(OTHER_COLOR);
+  const nine = historyOf({ a: 9, b: 8, c: 7, d: 6, e: 5, f: 4, g: 3, h: 2, i: 1 });
+  const slots = (colors: ReadonlyMap<string, string>, names: string) => [...names].map((id) => colorFor(colors, id));
+
+  it('uses all eight slots before it folds', () => {
+    const colors = pageApplicationColors(nine, [], applications);
+    expect(new Set(slots(colors, 'abcdefgh'))).toEqual(new Set(SERIES_COLORS));
+    expect(colorFor(colors, 'i')).toBe(OTHER_COLOR);
+  });
+
+  it("lets the page's applications take the slots of those neither it nor the chart shows", () => {
+    const without = pageApplicationColors(nine, [], applications);
+    const colors = pageApplicationColors(nine, usage('i', 'h', 'a'), applications);
+    expect(colorFor(colors, 'i')).toBe(colorFor(without, 'g'));
+    expect(colorFor(colors, 'g')).toBe(OTHER_COLOR);
+    expect(slots(colors, 'abcdefh')).toEqual(slots(without, 'abcdefh'));
+    // The chart keeps its own, even when the page shows none of them.
+    const crowded = pageApplicationColors(nine, usage('f', 'g', 'h', 'i', 'j'), applications);
+    expect(slots(crowded, 'abcde')).toEqual(slots(without, 'abcde'));
+    expect(slots(crowded, 'fghij').filter((color) => color === OTHER_COLOR)).toHaveLength(2);
+  });
+
+  it('never swaps colours when only the ranking on the page changes', () => {
+    const page = (busy: string) => usage('h', 'i', 'j', 'k').map((item) => ({ ...item, activeMs: item.applicationId === busy ? 9 : 1 }));
+    const [before, after] = ['i', 'j'].map((busy) => pageApplicationColors(historyOf({ a: 9, b: 8, c: 7, d: 6, e: 5, f: 4, g: 3 }), page(busy).slice(0, 3), applications));
+    expect(slots(after!, 'hij')).toEqual(slots(before!, 'hij'));
+    expect(slots(before!, 'hij')).not.toContain(OTHER_COLOR);
+  });
+
+  it('colours the leaders of the chart even when they are excluded applications the page shows', () => {
+    const history = historyOf({ a: 9, b: 8, c: 7, d: 6, e: 5, f: 4, g: 3, h: 2, secret: 20 });
+    expect(colorFor(pageApplicationColors(history, [], applications), 'secret')).toBe(OTHER_COLOR);
+    expect(colorFor(pageApplicationColors(history, [], applications, NONE), 'secret')).not.toBe(OTHER_COLOR);
   });
 
   it('gives the chart and the tables the same colours', () => {
@@ -245,22 +291,22 @@ describe('joinToolHistory', () => {
     event('secret', midnight - HOUR, 2),
     event('figma', midnight + 2 * HOUR, 4),
   ];
-  const report = (preset: 'today' | 'custom', at = now): UsageSummary =>
+  const report = (from: number, to: number, zone = timeZone): UsageSummary =>
     summarize(events, {
-      range: resolveRange(preset, {
-        now: at,
-        timeZone,
-        customStart: addDaysToKey(day, 1 - HISTORY_DAYS),
-        customEnd: addDaysToKey(day, -1),
+      range: resolveRange('custom', {
+        now,
+        timeZone: zone,
+        customStart: addDaysToKey(day, from),
+        customEnd: addDaysToKey(day, to),
       }),
       applications,
       includeExcluded: true,
     });
+  const finished = report(1 - HISTORY_DAYS, -2);
+  const recent = report(-1, 0);
 
-  it('joins the finished days and today into 90 local days, across a clock change', () => {
-    const finished = report('custom');
-    const today = report('today');
-    const history = joinToolHistory(finished, today)!;
+  it('joins the finished and the recent days into 90 local days, across a clock change', () => {
+    const history = joinToolHistory(finished, recent, applications)!;
     expect(history.days).toHaveLength(HISTORY_DAYS);
     expect(history.days[0]!.day).toBe(addDaysToKey(day, 1 - HISTORY_DAYS));
     expect(history.days[HISTORY_DAYS - 1]!.day).toBe(day);
@@ -271,14 +317,17 @@ describe('joinToolHistory', () => {
 
     // The chart's day totals are the reports' day totals.
     const shown = toolsOverTime(history, HISTORY_DAYS, pageApplicationColors(history, [], applications), NONE);
-    expect(shown.days.map((item) => item.totalMs)).toEqual([...finished.byDay, ...today.byDay].map((item) => item.activeMs));
-    expect(shown.totalMs).toBe(finished.totals.activeMs + today.totals.activeMs);
+    expect(shown.days.map((item) => item.totalMs)).toEqual([...finished.byDay, ...recent.byDay].map((item) => item.activeMs));
+    expect(shown.totalMs).toBe(finished.totals.activeMs + recent.totals.activeMs);
   });
 
   it('is null while the two parts belong to different days or time zones', () => {
-    const finished = report('custom');
-    expect(joinToolHistory(finished, report('today', now + 24 * HOUR))).toBeNull();
-    const elsewhere = summarize([], { range: resolveRange('today', { now, timeZone: 'America/Toronto' }), applications });
-    expect(joinToolHistory(finished, elsewhere)).toBeNull();
+    expect(joinToolHistory(finished, report(0, 1), applications)).toBeNull();
+    expect(joinToolHistory(finished, report(-1, 0, 'America/Toronto'), applications)).toBeNull();
+  });
+
+  it('names applications as the registry does now, and deleted ones as last recorded', () => {
+    const named = joinToolHistory(finished, recent, [{ ...app('figma', 0), displayName: 'Figma 2' }])!;
+    expect(named.applications.map((usage) => usage.name).sort()).toEqual(['BLENDER', 'Figma 2', 'SECRET']);
   });
 });

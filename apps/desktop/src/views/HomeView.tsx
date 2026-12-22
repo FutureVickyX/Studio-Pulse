@@ -13,6 +13,7 @@ import {
 } from '../components/report';
 import { useReport } from '../hooks/useEvents';
 import { useApplications, useSettings, useTrackerStatus } from '../hooks/useLive';
+import { useToolHistory } from '../hooks/useToolHistory';
 import { toCommandError } from '../lib/api';
 import type { ApiError } from '../lib/api';
 import { clockTime, longDate } from '../lib/format';
@@ -24,12 +25,15 @@ export function HomeView({ onNavigate }: { onNavigate: (route: Route) => void })
   const report = useReport('today');
   const applications = useApplications();
   const settings = useSettings();
-  const colors = useApplicationColors(report.summary, applications.data);
+  // The colours of Activities, so an application looks the same on both pages.
+  const toolHistory = useToolHistory();
+  const colors = useApplicationColors(report.summary, applications.data, toolHistory.history);
   const tracking = settings.data?.tracking;
   const idleMinutes = tracking?.idleTimeoutMinutes ?? null;
   const idleDetection = tracking?.pauseWhenIdle ?? true;
   const summary = report.summary;
   const empty = summary !== null && summary.timeline.length === 0;
+  const waiting = report.loading || (summary !== null && !empty && toolHistory.pending);
 
   return (
     <div className="app-page">
@@ -53,7 +57,7 @@ export function HomeView({ onNavigate }: { onNavigate: (route: Route) => void })
         idleDetection={idleDetection}
       />
 
-      {report.loading ? (
+      {waiting ? (
         <Card title="Today’s activity">
           <Skeleton height={60} />
         </Card>

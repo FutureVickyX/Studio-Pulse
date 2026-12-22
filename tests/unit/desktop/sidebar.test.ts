@@ -9,7 +9,7 @@ import { profileItems, Sidebar } from '../../../apps/desktop/src/app/Sidebar';
 import { SignOutButton, SignOutDialog } from '../../../apps/desktop/src/views/settings/accountForms';
 import { WorkspaceSettings } from '../../../apps/desktop/src/views/settings/WorkspaceSettings';
 
-const state = vi.hoisted(() => ({ linked: true, signedIn: true, offline: false, tracking: false }));
+const state = vi.hoisted(() => ({ linked: true, signedIn: true, offline: false, tracking: false, rejected: 0 }));
 vi.mock('../../../apps/desktop/src/hooks/useLive', () => ({
   useAppInfo: () => ({ data: { workspaceUrl: state.linked ? 'https://studio.example' : null, version: '1.2.3' } }),
   useNow: () => 0,
@@ -27,7 +27,7 @@ vi.mock('../../../apps/desktop/src/hooks/useCloud', () => ({
     : { state: 'signedOut', userId: null, email: null, displayName: null, syncWorkspaceId: null, workspaces: [] } }),
   useSyncStatus: () => ({ data: {
     workspaceId: 'b', phase: state.offline ? 'waitingForNetwork' : 'idle',
-    pendingCount: 0, rejectedCount: 0, lastSuccessAt: null,
+    pendingCount: 0, rejectedCount: state.rejected, lastSuccessAt: null,
   } }),
   useCommandAction: () => ({ pending: false, error: null }),
 }));
@@ -67,6 +67,7 @@ describe('Desktop sidebar', () => {
   beforeEach(() => {
     state.linked = state.signedIn = true;
     state.offline = state.tracking = false;
+    state.rejected = 0;
   });
 
   it('lists its own pages first, without a visible heading, and the team workspace after them', () => {
@@ -89,6 +90,8 @@ describe('Desktop sidebar', () => {
     const found = () => [...render('home', {}, null, true).matchAll(/<\/svg><span>([^<]*)<\/span><small>([^<]*)</g)].map(([, name, group]) => `${name} · ${group}`);
     const extra = ['Automation · Team workspace', 'Open workspace in browser · Team workspace'];
     expect(found()).toEqual(expect.arrayContaining(['Activities · This device', 'Time · Team workspace', ...extra]));
+    // The Team page is also a tab of Settings; it is one result.
+    expect(found().filter((entry) => /^(Team|Workspace) · /.test(entry))).toEqual(['Team · This device']);
     state.linked = false;
     expect(found()).toContain('Activities · This device');
     expect(found().filter((entry) => entry.endsWith('Team workspace'))).toEqual([]);
@@ -142,6 +145,13 @@ describe('Desktop sidebar', () => {
     expect(footer()).toContain('aria-label="Account: Sam Park. Northwind. Offline"');
   });
 
+  it('points out intervals the server rejected, also when collapsed', () => {
+    state.rejected = 3;
+    expect(render('home')).toContain('aria-label="Account: Sam Park. Northwind. 3 intervals not uploaded"');
+    expect(render('home')).toContain('data-emphasis="attention"');
+    expect(render('home', { collapsed: true })).toContain('class="web-side-avatar__dot"');
+  });
+
   it('signed out, the profile is this device', () => {
     state.signedIn = false;
     expect(render('home')).toContain('aria-label="Account: This device. Local only"');
@@ -155,9 +165,11 @@ describe('Desktop sidebar', () => {
     expect(render('home', { collapsed: true })).toContain('title="Overview isn’t available in this build"');
   });
 
-  it.each([false, true])('announces a workspace that failed to open (collapsed: %s)', (collapsed) => {
-    const [alert = ''] = /<p[^>]*role="alert".*?<\/p>/s.exec(render('home', { collapsed }, 'No browser found.')) ?? [];
+  it.each([false, true])('announces a workspace that failed to open, where it cannot scroll away (collapsed: %s)', (collapsed) => {
+    const [scrolling = '', footer = ''] = render('home', { collapsed }, 'No browser found.').split('<footer');
+    const [alert = ''] = /<p[^>]*role="alert".*?<\/p>/s.exec(footer) ?? [];
     expect(text(alert)).toBe('No browser found.');
+    expect(scrolling).not.toContain('role="alert"');
   });
 
   it('the shared heatmap names the correct destination even with empty history', () => {

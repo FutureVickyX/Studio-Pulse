@@ -46,7 +46,7 @@ describe('matchShortcut: Ctrl+1…7 sections', () => {
     }
   });
 
-  it('Ctrl+6 goes to Team (Settings › Workspace)', () => {
+  it('Ctrl+6 goes to Team', () => {
     expect(matchShortcut(ctrlDigit(6), NORMAL)).toEqual({ type: 'navigate', route: 'team' });
   });
 

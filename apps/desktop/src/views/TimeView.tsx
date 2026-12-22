@@ -76,8 +76,9 @@ export function TimeView() {
     includeExcluded: view.includeExcluded,
   });
   const toolHistory = useToolHistory();
-  const colors = useApplicationColors(report.summary, applications.data, toolHistory.history);
   const excludedIds = useMemo(() => excludedApplicationIds(applications.data ?? []), [applications.data]);
+  const hiddenIds = view.includeExcluded ? NONE_HIDDEN : excludedIds;
+  const colors = useApplicationColors(report.summary, applications.data, toolHistory.history, hiddenIds);
   const toggleId = useId();
 
   const tracking = settings.data?.tracking;
@@ -88,6 +89,8 @@ export function TimeView() {
   const singleDay = (range?.days.length ?? 1) === 1;
   const live = range ? today.anchorMs >= range.startMs && today.anchorMs < range.endMs : false;
   const empty = summary !== null && summary.totals.foregroundMs === 0;
+  // Nothing is drawn in colours that would change a moment later.
+  const waiting = report.loading || (summary !== null && !empty && toolHistory.pending);
 
   const dates =
     view.preset === 'custom' && !view.custom
@@ -101,7 +104,7 @@ export function TimeView() {
       <ToolsOverTime
         state={toolHistory}
         colors={colors}
-        hiddenIds={view.includeExcluded ? NONE_HIDDEN : excludedIds}
+        hiddenIds={hiddenIds}
         timeZone={today.timeZone}
         anchorMs={today.anchorMs}
       />
@@ -144,7 +147,7 @@ export function TimeView() {
             idleDetection={idleDetection}
           />
 
-          {report.loading ? (
+          {waiting ? (
             <Card>
               <Skeleton height={140} />
             </Card>
