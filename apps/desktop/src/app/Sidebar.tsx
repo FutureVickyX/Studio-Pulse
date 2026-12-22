@@ -5,7 +5,7 @@ import { currentTimeZone, formatDayLabel, groupActivityByHour } from '@studio-pu
 import {
   ActivityGrid, Dialog, IconApps, IconBell, IconChart, IconCheckCircle, IconClock, IconExternal, IconHome,
   IconKeyboard, IconMonitor, IconNotes, IconProjects, IconPulse, IconSettings, IconSignOut, IconTasks, IconTeam,
-  IconUser, SearchInput, SidebarAlert, SidebarFrame, SidebarNav, SidebarProfile, SidebarRetry, SidebarTip, StatusDot,
+  IconUser, SearchInput, Separator, SidebarAlert, SidebarFrame, SidebarNav, SidebarProfile, SidebarRetry, SidebarTip, StatusDot,
 } from '@studio-pulse/ui';
 import type { MenuItem, NavItem, SidebarControls } from '@studio-pulse/ui';
 import { LiveDuration, StatusLabel } from '../components/common';
@@ -120,7 +120,9 @@ export function Sidebar({
         }
       >
         <LocalActivity onOpen={() => onNavigate('time')} />
+        <Separator />
         <SidebarNav label="Main" labelHidden items={local} />
+        <Separator />
         <SidebarNav label="Team workspace" items={team.filter((page) => page.id !== 'notifications')}>
           {!linked && (info.error
             ? <SidebarRetry label="Retry workspace link" onClick={() => void info.reload()} />
@@ -201,7 +203,7 @@ export function profileItems(state: AccountStatus['state'] | undefined, { linked
       id: 'account', label: 'Account', icon: <IconUser />, hint: expired || state === 'signedOut' ? 'Sign in' : undefined,
       onSelect: () => onNavigate('settings/sync'),
     },
-    ...(expired || state === 'signedIn' ? [{ id: 'log-out', label: 'Log out', icon: <IconSignOut />, onSelect: onLogOut }] : []),
+    ...(expired || state === 'signedIn' ? [{ id: 'log-out', label: 'Log out', icon: <IconSignOut />, separated: true, onSelect: onLogOut }] : []),
   ];
 }
 

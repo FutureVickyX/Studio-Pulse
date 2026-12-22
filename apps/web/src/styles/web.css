@@ -934,6 +934,10 @@ button.web-row:hover .web-row__title {
   font-size: var(--sp-text-sm);
 }
 
+.web-meta + .sp-separator {
+  margin-block: 12px;
+}
+
 .web-meta div {
   display: flex;
   justify-content: space-between;
@@ -1046,10 +1050,18 @@ button.web-row:hover .web-row__title {
   }
 }
 
-/* Notes read like the sidebar's navigation: rows with a hover fill, the open one selected. */
+/* Notes read like the sidebar's navigation: rows with a hover fill, the open one selected. The line
+   between two of them starts and ends with their text. */
 .web-note-list {
   gap: 2px;
   padding: 0 8px;
+}
+
+.web-note-list > li + li::before {
+  content: '';
+  display: block;
+  margin: 0 12px 2px;
+  border-top: var(--web-panel-border);
 }
 
 .web-note-item {
@@ -1408,6 +1420,16 @@ button.web-row:hover .web-row__title {
   color: var(--sp-text-faint);
 }
 
+.web-analytics-toolbar__settings {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.web-analytics-toolbar__settings > .sp-separator {
+  margin-right: 4px;
+}
+
 .web-analytics-toolbar__text,
 .web-analytics-updated {
   color: var(--sp-text-faint);
@@ -1479,7 +1501,7 @@ button.web-row:hover .web-row__title {
 }
 
 .web-analytics-card-link {
-  margin-top: 12px;
+  margin-block: 12px;
   font-size: var(--sp-text-sm);
 }
 

@@ -1153,10 +1153,21 @@
 
 /* Privacy --------------------------------------------------------------------------------- */
 
-.app-privacy-lists {
+/* Two halves with a separator between them; stacked, the line lies flat. */
+.app-split {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   gap: 16px 24px;
+}
+
+@media (max-width: 640px) {
+  .app-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-split > .sp-separator {
+    border-width: var(--sp-hairline) 0 0;
+  }
 }
 
 /* Sub-section titles inside cards, as .sp-card__title but quieter. */
@@ -1171,7 +1182,7 @@
   margin-top: 20px;
 }
 
-.app-privacy-lists .app-list-title {
+.app-split .app-list-title {
   margin-top: 0;
 }
 
@@ -1215,14 +1226,14 @@
 }
 
 /* Eyebrow labels over each value. */
-.app-facts dt {
+:is(.app-facts, .app-fact) dt {
   font-size: var(--sp-text-sm);
   font-weight: 500;
   color: var(--sp-text-faint);
   margin-bottom: 4px;
 }
 
-.app-facts dd {
+:is(.app-facts, .app-fact) dd {
   margin: 0;
   color: var(--sp-text);
   min-width: 0;
@@ -1651,12 +1662,6 @@
 .app-cloud__select {
   width: 300px;
   max-width: 100%;
-}
-
-.app-cloud__forms {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 20px 28px;
 }
 
 .app-cloud__form {

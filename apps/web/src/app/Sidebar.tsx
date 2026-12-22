@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import {
   IconApps, IconBell, IconChart, IconClock, IconLock, IconMore, IconNotes, IconPlus, IconProjects, IconSearch,
   IconSettings, IconSignOut, IconTasks, IconUser, isSidebarShortcut, isTypingTarget, Menu,
-  shortcutHint, SidebarFrame, SidebarNav, SidebarProfile, SidebarTip,
+  Separator, shortcutHint, SidebarFrame, SidebarNav, SidebarProfile, SidebarTip,
 } from '@studio-pulse/ui';
 import type { MenuItem, NavItem, NavSubItem, SidebarControls } from '@studio-pulse/ui';
 import { ProjectDialog } from '../components/ProjectForm';
@@ -56,7 +56,7 @@ export function profileItems({ unread, current, onNotifications, onAccount, onLo
       hint: unread ? `${unread} unread` : undefined, onSelect: onNotifications,
     },
     { id: 'account', label: 'Account', icon: <IconUser />, onSelect: onAccount },
-    { id: 'log-out', label: 'Log out', icon: <IconSignOut />, onSelect: onLogOut },
+    { id: 'log-out', label: 'Log out', icon: <IconSignOut />, separated: true, onSelect: onLogOut },
   ];
 }
 
@@ -193,15 +193,19 @@ export function Sidebar({ controls, connection, unread, reports, openReport }: S
         }
       >
         <SidebarActivity />
+        <Separator />
         <SidebarNav label="Workspace" items={main} />
         {active.length > 0 && !collapsed && (
-          <SidebarNav label="Active projects" items={[
-            ...active.map((project) => ({
-              id: project.id, label: project.name, icon: <IconProjects size={18} />, ...link({ name: 'project', id: project.id }),
-              current: route.name === 'project' && route.id === project.id,
-            })),
-            { id: 'all', label: 'All projects', icon: <IconMore size={18} />, ...link({ name: 'projects' }) },
-          ]} />
+          <>
+            <Separator />
+            <SidebarNav label="Active projects" items={[
+              ...active.map((project) => ({
+                id: project.id, label: project.name, icon: <IconProjects size={18} />, ...link({ name: 'project', id: project.id }),
+                current: route.name === 'project' && route.id === project.id,
+              })),
+              { id: 'all', label: 'All projects', icon: <IconMore size={18} />, ...link({ name: 'projects' }) },
+            ]} />
+          </>
         )}
       </SidebarFrame>
       {dialog === 'search' && <WorkspaceSearch pages={pages} reports={reports} openReport={openReport} onClose={close} />}

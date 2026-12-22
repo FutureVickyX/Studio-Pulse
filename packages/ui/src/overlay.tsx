@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
 import { cx } from './cx';
 import { IconButton } from './Button';
 import { IconCheck, IconClose } from './icons';
+import { Separator } from './Separator';
 
 // ---------------------------------------------------------------------------------------------
 // Positioning helper
@@ -183,6 +184,8 @@ export interface MenuItem {
   icon?: ReactNode;
   disabled?: boolean;
   danger?: boolean;
+  /** A line above it sets it apart from the items before. */
+  separated?: boolean;
   /** One choice of several: true ticks the current one. Omit for a plain action. */
   checked?: boolean;
   /** It leads to the page that is open now. */
@@ -338,30 +341,32 @@ export function Menu({ trigger, items, header, label, placement = 'bottom-start'
                 </div>
               ) : null}
               {items.map((item, index) => (
-                <button
-                  key={item.id}
-                  ref={(node) => {
-                    itemRefs.current[index] = node;
-                  }}
-                  type="button"
-                  role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
-                  aria-checked={item.checked}
-                  aria-current={item.current ? 'page' : undefined}
-                  tabIndex={-1}
-                  disabled={item.disabled}
-                  className={cx('sp-menu__item', item.danger && 'sp-menu__item--danger')}
-                  onClick={() => {
-                    close(true);
-                    item.onSelect();
-                  }}
-                >
-                  {item.checked !== undefined ? (
-                    <span className="sp-menu__item-icon sp-menu__item-check">{item.checked ? <IconCheck size={16} /> : null}</span>
-                  ) : null}
-                  {item.icon ? <span className="sp-menu__item-icon">{item.icon}</span> : null}
-                  <span className="sp-menu__item-label">{item.label}</span>
-                  {item.hint ? <span className="sp-menu__item-hint">{item.hint}</span> : null}
-                </button>
+                <Fragment key={item.id}>
+                  {item.separated && index > 0 ? <Separator /> : null}
+                  <button
+                    ref={(node) => {
+                      itemRefs.current[index] = node;
+                    }}
+                    type="button"
+                    role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                    aria-checked={item.checked}
+                    aria-current={item.current ? 'page' : undefined}
+                    tabIndex={-1}
+                    disabled={item.disabled}
+                    className={cx('sp-menu__item', item.danger && 'sp-menu__item--danger')}
+                    onClick={() => {
+                      close(true);
+                      item.onSelect();
+                    }}
+                  >
+                    {item.checked !== undefined ? (
+                      <span className="sp-menu__item-icon sp-menu__item-check">{item.checked ? <IconCheck size={16} /> : null}</span>
+                    ) : null}
+                    {item.icon ? <span className="sp-menu__item-icon">{item.icon}</span> : null}
+                    <span className="sp-menu__item-label">{item.label}</span>
+                    {item.hint ? <span className="sp-menu__item-hint">{item.hint}</span> : null}
+                  </button>
+                </Fragment>
               ))}
             </div>
           )

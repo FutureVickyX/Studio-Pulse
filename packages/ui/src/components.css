@@ -1109,6 +1109,32 @@
 }
 
 /* ------------------------------------------------------------------------------------------ */
+/* Separator                                                                                  */
+/* ------------------------------------------------------------------------------------------ */
+
+/* A border, not a fill: high-contrast modes drop fills. */
+.sp-separator {
+  flex: none;
+  border: 0 solid var(--sp-border);
+  border-top-width: var(--sp-hairline);
+}
+
+.sp-separator[aria-orientation='vertical'] {
+  align-self: stretch;
+  border-width: 0 0 0 var(--sp-hairline);
+}
+
+.sp-separator--inline[aria-orientation='vertical'] {
+  align-self: center;
+  height: 16px;
+  border-color: var(--sp-border-strong);
+}
+
+.sp-menu > .sp-separator {
+  margin-block: 4px;
+}
+
+/* ------------------------------------------------------------------------------------------ */
 /* Disclosure                                                                                 */
 /* ------------------------------------------------------------------------------------------ */
 

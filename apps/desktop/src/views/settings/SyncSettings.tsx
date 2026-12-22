@@ -11,6 +11,7 @@ import {
   IconPlus,
   IconRefresh,
   Select,
+  Separator,
   SkeletonLines,
   StatusDot,
   TextInput,
@@ -368,8 +369,9 @@ function WorkspaceCard({ account, onNavigate }: { account: AccountStatus; onNavi
 function AddWorkspaceCard({ account }: { account: AccountStatus }) {
   return (
     <Card title="Add a workspace" description="Create a workspace for your studio, or join one with an invitation code.">
-      <div className="app-cloud__forms">
+      <div className="app-split">
         <CreateWorkspaceForm account={account} />
+        <Separator orientation="vertical" />
         <JoinWorkspaceForm account={account} />
       </div>
     </Card>

@@ -24,6 +24,7 @@ export type {
 export { Badge, Banner, Card, Disclosure, EmptyState, Kbd, Skeleton, SkeletonLines, StatusDot } from './layout';
 export type { BadgeTone, BannerProps, BannerTone, CardProps, StatusTone } from './layout';
 export { Dialog, Menu, Tooltip, placeFloating } from './overlay';
+export { Separator, type SeparatorProps } from './Separator';
 export type { AnchorRect, DialogProps, MenuItem, MenuProps, MenuTriggerProps, Placement, TooltipProps } from './overlay';
 export { AreaChart, BarList, ChartTooltip, ColumnChart, Legend, StatGrid, StatTile, Swatch, TimelineStrip } from './charts';
 export type {

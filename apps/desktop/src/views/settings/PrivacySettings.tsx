@@ -11,6 +11,7 @@ import {
   IconDownload,
   IconShield,
   IconTrash,
+  Separator,
   SkeletonLines,
   TextInput,
 } from '@studio-pulse/ui';
@@ -66,7 +67,7 @@ export function useDataSummary() {
 
 export function RecordedLists() {
   return (
-    <div className="app-privacy-lists">
+    <div className="app-split">
       <div>
         <h3 className="app-list-title">What Studio Pulse records</h3>
         <ul className="app-checklist">
@@ -78,6 +79,7 @@ export function RecordedLists() {
           ))}
         </ul>
       </div>
+      <Separator orientation="vertical" />
       <div>
         <h3 className="app-list-title">Never recorded</h3>
         <ul className="app-checklist">

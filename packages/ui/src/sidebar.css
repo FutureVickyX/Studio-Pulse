@@ -267,7 +267,8 @@ button.web-side-card:is(:hover, [aria-expanded='true'], [data-current]) { backgr
 
 /* Navigation ---------------------------------------------------------------------------------- */
 
-.web-group + .web-group { margin-top: var(--side-gap); }
+.web-sidebar__scroll > .sp-separator { margin-bottom: var(--side-gap); }
+.web-group + .sp-separator { margin-top: var(--side-gap); }
 .web-group__label {
   margin-bottom: 4px;
   padding: 0 var(--side-inset);
@@ -396,10 +397,6 @@ button.web-side-card:is(:hover, [aria-expanded='true'], [data-current]) { backgr
 .web-sidebar[data-collapsed] .web-side-toggle:is(:hover, :focus-visible) > svg { opacity: 1; }
 /* The column has no room for a scroll bar; the wheel, touch and focus still scroll it. */
 .web-sidebar[data-collapsed] .web-sidebar__scroll { scrollbar-width: none; }
-.web-sidebar[data-collapsed] .web-group + .web-group {
-  padding-top: var(--side-gap);
-  border-top: var(--web-panel-border);
-}
 .web-sidebar[data-collapsed] :is(.web-side-alert, .web-side-retry) {
   display: grid;
   place-items: center;

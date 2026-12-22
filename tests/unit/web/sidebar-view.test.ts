@@ -77,6 +77,7 @@ describe('Web sidebar', () => {
   it('lists the pages alone while there is nothing to put under them', () => {
     const html = render({ name: 'overview' });
     expect(groups(html)).toEqual([MAIN]);
+    expect(html.match(/role="separator"/g)).toHaveLength(1);
     expect(html).not.toMatch(/aria-label="(Pinned notes|Saved reports)"/);
   });
 
@@ -96,6 +97,7 @@ describe('Web sidebar', () => {
       ],
       ['Active projects', 'Project b', 'Project a', 'All projects'],
     ]);
+    expect(html.match(/role="separator"/g)).toHaveLength(2);
   });
 
   it.each<[string, Route, string]>([
@@ -154,6 +156,7 @@ describe('Web profile menu', () => {
     const go = { onNotifications: vi.fn(), onAccount: vi.fn(), onLogOut: vi.fn() };
     const items = profileItems({ unread: 3, current: false, ...go });
     expect(items.map(({ label, hint }) => [label, hint])).toEqual([['Notifications', '3 unread'], ['Account', undefined], ['Log out', undefined]]);
+    expect(items.map((item) => item.separated)).toEqual([undefined, undefined, true]);
     for (const item of items) item.onSelect();
     for (const call of Object.values(go)) expect(call).toHaveBeenCalledOnce();
     expect(profileItems({ unread: 0, current: false, ...go })[0]?.hint).toBeUndefined();

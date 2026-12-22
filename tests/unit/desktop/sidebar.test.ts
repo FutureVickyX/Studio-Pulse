@@ -75,6 +75,8 @@ describe('Desktop sidebar', () => {
     expect(groups(html)).toEqual([MAIN, TEAM]);
     expect(html).toMatch(/<h2[^>]*class="web-group__label sp-visually-hidden">Main</);
     expect(html).toMatch(/<h2[^>]*class="web-group__label">Team workspace</);
+    // One line after the heatmap, one between the two groups.
+    expect(html.match(/role="separator"/g)).toHaveLength(2);
     expect(html).not.toMatch(/1\.2\.3|<kbd/);
   });
 
@@ -193,6 +195,7 @@ describe('Desktop profile menu', () => {
     expect(summary('signedIn', props)).toEqual([
       ['Notifications', undefined, false], ['Account', undefined, undefined], ['Log out', undefined, undefined],
     ]);
+    expect(profileItems('signedIn', props).map((item) => item.separated)).toEqual([undefined, undefined, true]);
   });
 
   it('signed out, offers to sign in instead of logging out', () => {

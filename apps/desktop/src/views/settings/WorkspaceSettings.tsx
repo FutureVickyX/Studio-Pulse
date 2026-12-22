@@ -15,6 +15,7 @@ import {
   IconTeam,
   IconUserPlus,
   Select,
+  Separator,
   SkeletonLines,
   TextInput,
 } from '@studio-pulse/ui';
@@ -56,6 +57,7 @@ export function WorkspaceSettings({ onNavigate, onOpenWorkspace, linkError }: Wo
             <Button size="sm" variant="ghost" icon={<IconExternal size={14} />} onClick={() => onOpenWorkspace('overview', true)}>
               Open workspace in browser
             </Button>
+            <Separator inline />
             <Button size="sm" variant="ghost" icon={<IconSettings size={14} />} title="Open Automation in the workspace window"
               onClick={() => onOpenWorkspace('automation')}>
               Automation
@@ -86,22 +88,23 @@ function WorkspaceDetails({ onNavigate }: Pick<WorkspaceSettingsProps, 'onNaviga
   return (
     <>
       <Card title={<span className="sp-keep-case">{workspace.name}</span>} description="Your sync workspace. Closed intervals from this device upload here.">
-        <dl className="app-facts">
-          <div>
+        <div className="app-split">
+          <dl className="app-fact">
             <dt>Your role</dt>
             <dd>
               <Badge tone={workspace.role === 'member' ? 'subtle' : 'accent'}>{ROLE_LABELS[workspace.role]}</Badge>
               <p className="app-facts__note">{ROLE_DESCRIPTIONS[workspace.role]}</p>
             </dd>
-          </div>
-          <div>
+          </dl>
+          <Separator orientation="vertical" />
+          <dl className="app-fact">
             <dt>Time-entry visibility</dt>
             <dd>
               {visibility.label}
               <p className="app-facts__note">{visibility.description}</p>
             </dd>
-          </div>
-        </dl>
+          </dl>
+        </div>
       </Card>
       {canInvite(workspace.role) ? (
         <InviteCard key={workspace.id} workspace={workspace} />
