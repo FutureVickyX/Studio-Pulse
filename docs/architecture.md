@@ -556,12 +556,14 @@ field, row counts, the database location, export (JSON/CSV) and deletion. See `d
 - `@studio-pulse/ui` holds design tokens (CSS variables with local theme overrides) and primitives. The
   UI fonts (Instrument Sans, Redaction 35) are bundled from @fontsource (OFL) and the mono face is
   Windows' Cascadia Mono, so nothing is fetched at runtime.
-- Desktop navigation has Home, Activities (the existing `time` route) and Team (Workspace settings).
-  The heatmap opens Activities. The separate team window has Overview, Projects, Tasks, Notes,
-  Time, Analytics, Notifications and Automation. Its Time page shows synced entries. The settings
-  pages are listed under Settings. The profile menu has Notifications, Account and Log out;
-  shortcut help is in Settings › About. Both apps share the sidebar (`sidebar.tsx` in the UI
-  package): Ctrl+B collapses it to icons. Ctrl+K finds pages and settings. Ctrl+1 through Ctrl+7
+- Desktop navigation has Home, Activities (the existing `time` route: this device's own history),
+  Team (Workspace settings) and Settings, with the settings pages under it. The heatmap above them
+  opens Activities. **Team workspace** lists the pages of the separate team window: Overview,
+  Projects, Tasks, Notes, Time (synced entries) and Analytics. Automation and "Open workspace in
+  browser" are links on the Team page. Tracking status, pause and the profile stay at
+  the bottom while the navigation scrolls; the profile menu has Notifications, Account and Log out.
+  The version and shortcut help are in Settings › About. Both apps share the sidebar
+  (`sidebar.tsx` in the UI package): Ctrl+B collapses it to icons. Ctrl+K finds pages and settings. Ctrl+1 through Ctrl+7
   keep the original section shortcuts. Ctrl+Shift+P pauses or resumes.
 - Activities opens with "Tools over time", a stacked area chart of daily active time in the major
   apps over the last 3 months, 30 or 7 days, apart from the page's own filters. The finished days

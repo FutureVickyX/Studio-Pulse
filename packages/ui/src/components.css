@@ -1047,6 +1047,12 @@
   opacity: 0.45;
 }
 
+.sp-menu__item[aria-current='page'],
+.sp-menu__item[aria-current='page'] :is(.sp-menu__item-icon, .sp-menu__item-hint) {
+  background: var(--sp-selected);
+  color: var(--sp-on-selected);
+}
+
 .sp-menu__item--danger {
   color: var(--sp-danger-text);
 }

@@ -2,8 +2,8 @@ import '@studio-pulse/ui/sidebar.css';
 import { useEffect, useState } from 'react';
 import {
   IconApps, IconBell, IconChart, IconClock, IconLock, IconMore, IconNotes, IconPlus, IconProjects, IconSearch,
-  IconSettings, IconSignOut, IconTasks, IconUser, isSidebarShortcut, isTypingTarget, Menu, NotificationBell,
-  shortcutHint, SidebarFrame, SidebarNav, SidebarProfile, SidebarSwitcher, SidebarTip,
+  IconSettings, IconSignOut, IconTasks, IconUser, isSidebarShortcut, isTypingTarget, Menu,
+  shortcutHint, SidebarFrame, SidebarNav, SidebarProfile, SidebarTip,
 } from '@studio-pulse/ui';
 import type { MenuItem, NavItem, NavSubItem, SidebarControls } from '@studio-pulse/ui';
 import { ProjectDialog } from '../components/ProjectForm';
@@ -19,6 +19,7 @@ import { useNotes, useProjects, useTasks, useWorkspace } from './workspace';
 import { SidebarActivity } from './SidebarActivity';
 import { WorkspaceSearch } from './WorkspaceSearch';
 
+/** Every page, for the search. Notifications is listed in the profile menu instead of the navigation. */
 const pages = [
   { label: 'Overview', icon: IconApps, route: { name: 'overview' } },
   { label: 'Projects', icon: IconProjects, route: { name: 'projects' } },
@@ -41,14 +42,19 @@ export function pinnedNotes(notes: readonly Note[] = []): Note[] {
   return notes.filter((n) => n.pinned && !n.archived_at).sort(compareNotes).slice(0, MAX_LISTED);
 }
 
-export function profileItems({ unread, onNotifications, onAccount, onLogOut }: {
+export function profileItems({ unread, current, onNotifications, onAccount, onLogOut }: {
   unread: number | undefined;
+  /** The notifications page is open. */
+  current: boolean;
   onNotifications: () => void;
   onAccount: () => void;
   onLogOut: () => void;
 }): MenuItem[] {
   return [
-    { id: 'notifications', label: 'Notifications', icon: <IconBell />, hint: unread ? `${unread} unread` : undefined, onSelect: onNotifications },
+    {
+      id: 'notifications', label: 'Notifications', icon: <IconBell />, current,
+      hint: unread ? `${unread} unread` : undefined, onSelect: onNotifications,
+    },
     { id: 'account', label: 'Account', icon: <IconUser />, onSelect: onAccount },
     { id: 'log-out', label: 'Log out', icon: <IconSignOut />, onSelect: onLogOut },
   ];
@@ -79,13 +85,12 @@ export function Sidebar({ controls, connection, unread, reports, openReport }: S
   // The project's own entry marks its page while it is listed; collapsed, that list is hidden.
   const listed = !collapsed && route.name === 'project' && active.some((p) => p.id === route.id);
 
-  const count = (value: number | undefined, one: string, many: string, isUnread = false) =>
-    value ? { value, label: `${value} ${value === 1 ? one : many}`, unread: isUnread } : undefined;
+  const count = (value: number | undefined, one: string, many: string) =>
+    value ? { value, label: `${value} ${value === 1 ? one : many}` } : undefined;
   const counts: Partial<Record<Section, NavItem['count']>> = {
     projects: count(projects.data?.filter((p) => p.status === 'active').length, 'active project', 'active projects'),
     tasks: count(tasks.data?.filter((t) => t.assignee_id === user.id && isOpenTask(t)).length,
       'open task assigned to you', 'open tasks assigned to you'),
-    notifications: count(unread, 'unread notification', 'unread notifications', true),
   };
   const subItems: Partial<Record<Section, { itemsLabel: string; items: NavSubItem[] }>> = {
     tasks: {
@@ -111,9 +116,9 @@ export function Sidebar({ controls, connection, unread, reports, openReport }: S
       ] : [],
     },
   };
-  const main = pages.map(({ route: to, label, icon: Icon }): NavItem => ({
+  const main = pages.filter((page) => page.route.name !== 'notifications').map(({ route: to, label, icon: Icon }): NavItem => ({
     id: to.name, label, ...link(to), ...subItems[to.name], count: counts[to.name],
-    icon: to.name === 'notifications' ? <NotificationBell key={workspace.id} count={unread} /> : <Icon size={18} />,
+    icon: <Icon size={18} />,
     current: to.name === section && !(to.name === 'projects' && listed),
   }));
 
@@ -136,17 +141,14 @@ export function Sidebar({ controls, connection, unread, reports, openReport }: S
     <>
       <SidebarFrame
         controls={controls}
-        switcher={
-          <SidebarSwitcher
-            label="Switch workspace"
-            name={workspace.name}
-            detail={ROLE_LABEL[workspace.role]}
-            items={workspaces.length > 1 ? workspaces.map((w) => ({
-              id: w.id, label: w.name, hint: ROLE_LABEL[w.role], checked: w.id === workspace.id,
-              onSelect: () => selectWorkspace(w.id),
-            })) : []}
-          />
-        }
+        workspace={{
+          name: workspace.name,
+          role: ROLE_LABEL[workspace.role],
+          items: workspaces.length > 1 ? workspaces.map((w) => ({
+            id: w.id, label: w.name, hint: ROLE_LABEL[w.role], checked: w.id === workspace.id,
+            onSelect: () => selectWorkspace(w.id),
+          })) : [],
+        }}
         tools={
           <>
             <SidebarTip text={`Search workspace (${shortcutHint('K')})`}>
@@ -178,8 +180,10 @@ export function Sidebar({ controls, connection, unread, reports, openReport }: S
               avatar={initials(user.displayName)}
               name={user.displayName}
               email={user.email}
+              unread={count(unread, 'unread notification', 'unread notifications')}
               items={profileItems({
                 unread,
+                current: section === 'notifications',
                 onNotifications: () => nav.navigate({ name: 'notifications' }),
                 onAccount: () => setDialog('account'),
                 onLogOut: () => void signOut(),

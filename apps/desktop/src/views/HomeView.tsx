@@ -36,7 +36,7 @@ export function HomeView({ onNavigate }: { onNavigate: (route: Route) => void })
       <PageHeader
         title="Home"
         subtitle={<span className="sp-num">Today · {longDate(report.anchorMs, report.timeZone)}</span>}
-        actions={<Button size="sm" onClick={() => onNavigate('time')}>View activities</Button>}
+        actions={<Button size="sm" onClick={() => onNavigate('time')}>Open Activities</Button>}
       />
 
       <StatusHero />

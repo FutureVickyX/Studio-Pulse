@@ -185,6 +185,8 @@ export interface MenuItem {
   danger?: boolean;
   /** One choice of several: true ticks the current one. Omit for a plain action. */
   checked?: boolean;
+  /** It leads to the page that is open now. */
+  current?: boolean;
   onSelect: () => void;
 }
 
@@ -344,6 +346,7 @@ export function Menu({ trigger, items, header, label, placement = 'bottom-start'
                   type="button"
                   role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
                   aria-checked={item.checked}
+                  aria-current={item.current ? 'page' : undefined}
                   tabIndex={-1}
                   disabled={item.disabled}
                   className={cx('sp-menu__item', item.danger && 'sp-menu__item--danger')}

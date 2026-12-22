@@ -24,7 +24,13 @@ export function Shell() {
   const sidebar = useSidebar('studio-pulse:sidebar:desktop');
   const { toggle: toggleSidebar } = sidebar;
 
+  // Why the team workspace did not open, shown where the click was (a shortcut or a search result
+  // counts as the sidebar) until the next attempt or page.
+  const [linkError, setLinkError] = useState<{ message: string; from: 'sidebar' | 'team' } | null>(null);
+  const linkErrorAt = (place: 'sidebar' | 'team') => (linkError?.from === place ? linkError.message : null);
+
   const navigate = useCallback((requested: Route) => {
+    setLinkError(null);
     setRoute((current) => resolveNavigation(current, requested));
   }, []);
 
@@ -43,15 +49,14 @@ export function Shell() {
     [navigate],
   );
 
-  // One path for the sidebar entries and Ctrl+2/3/4, so both report a failure the same way
-  // (including "this build doesn't link to a team workspace", which Rust answers).
-  const [linkError, setLinkError] = useState<string | null>(null);
-  const openWorkspace = useCallback(async (target: WorkspaceSection, browser = false) => {
+  // One path for the sidebar, Ctrl+2/3/4 and the Team page's links, so all report a failure the same
+  // way (including "this build doesn't link to a team workspace", which Rust answers).
+  const openWorkspace = useCallback(async (target: WorkspaceSection, browser = false, from: 'sidebar' | 'team' = 'sidebar') => {
     setLinkError(null);
     try {
       await call('open_workspace', { section: target, browser });
     } catch (error) {
-      setLinkError(toCommandError(error).message);
+      setLinkError({ message: toCommandError(error).message, from });
     }
   }, []);
 
@@ -94,7 +99,7 @@ export function Shell() {
         onOpenWorkspace={openWorkspace}
         searchOpen={searchOpen}
         onSearch={setSearchOpen}
-        linkError={linkError}
+        linkError={linkErrorAt('sidebar')}
         onShowShortcuts={() => setShortcutsOpen(true)}
         shortcutError={pauseActions.error?.message ?? null}
       />
@@ -102,7 +107,14 @@ export function Shell() {
         <ErrorBoundary key={section} label="This page">
           {section === 'home' ? <HomeView onNavigate={navigate} /> : null}
           {section === 'time' ? <TimeView /> : null}
-          {section === 'settings' && settingsTab ? <SettingsView tab={settingsTab} onNavigate={navigate} /> : null}
+          {section === 'settings' && settingsTab ? (
+            <SettingsView
+              tab={settingsTab}
+              onNavigate={navigate}
+              onOpenWorkspace={(target, browser) => void openWorkspace(target, browser, 'team')}
+              linkError={linkErrorAt('team')}
+            />
+          ) : null}
         </ErrorBoundary>
       </main>
       {shortcutsOpen ? <ShortcutsDialog onClose={() => setShortcutsOpen(false)} /> : null}

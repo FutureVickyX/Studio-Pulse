@@ -11,7 +11,7 @@ interface BellProps {
   size?: number;
 }
 
-export function NotificationBell({ count, size = 18 }: BellProps) {
+function NotificationBell({ count, size = 18 }: BellProps) {
   const swing = useRef<HTMLSpanElement>(null);
   const previous = useRef(count);
   const reduce = useReduce();

@@ -66,6 +66,10 @@ describe('Activities', () => {
     expect(order).toEqual([...order].sort((a, b) => a - b));
   });
 
+  it('says where the time comes from, not which range the filters below have', () => {
+    expect(html).toContain('Activities</h1><p class="app-page__subtitle">Recorded on this device</p>');
+  });
+
   it('gives an application one colour in the chart and in the tables', () => {
     // Second in the 90 days' registry order, although it is alone in the page's own range.
     const swatch = '--c:var(--sp-series-2)';

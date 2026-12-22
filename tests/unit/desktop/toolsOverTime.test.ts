@@ -44,8 +44,6 @@ function render(state: Partial<ToolHistoryState>, hiddenIds: ReadonlySet<string>
   );
 }
 
-const cells = (row: string) => [...row.matchAll(/<t[hd][^>]*>(.*?)<\/t[hd]>/g)].map((match) => match[1]!.replace(/<[^>]*>/g, ''));
-
 describe('ToolsOverTime', () => {
   it('names the range and offers the three of them, last 3 months first', () => {
     const html = render({ history: USED });
@@ -59,21 +57,18 @@ describe('ToolsOverTime', () => {
     expect(html).toContain('aria-label="Range for tools over time"');
   });
 
-  it('keeps every value of the chart in a table, newest day first', () => {
+  it('shows the chart without a table of daily totals', () => {
     const html = render({ history: USED });
-    const rows = [...html.matchAll(/<tr>(.*?)<\/tr>/g)].map((match) => cells(match[1]!));
-    expect(rows).toHaveLength(1 + HISTORY_DAYS);
-    expect(rows[0]).toEqual(['Day', 'FIGMA', 'BLENDER', 'Total']);
-    expect(rows[1]).toEqual(['Today', '3h 00m', '2h 00m', '5h 00m']);
-    expect(rows[2]).toEqual(['Yesterday', '0m', '0m', '0m']);
+    expect(html).toContain('sp-area');
+    expect(html).not.toContain('<table');
+    expect(html).not.toContain('<details');
   });
 
-  it('uses the page colours in the legend and the table head', () => {
+  it('uses the page colours in the legend', () => {
     const html = render({ history: USED });
     const colors = pageApplicationColors(USED, [], []);
     for (const id of ['figma', 'blender']) {
-      // Legend and table head.
-      expect(html.split(`--c:${colorFor(colors, id)}"`)).toHaveLength(3);
+      expect(html.split(`--c:${colorFor(colors, id)}"`)).toHaveLength(2);
     }
   });
 

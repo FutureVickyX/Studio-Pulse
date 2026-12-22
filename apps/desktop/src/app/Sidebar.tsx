@@ -5,8 +5,7 @@ import { currentTimeZone, formatDayLabel, groupActivityByHour } from '@studio-pu
 import {
   ActivityGrid, Dialog, IconApps, IconBell, IconChart, IconCheckCircle, IconClock, IconExternal, IconHome,
   IconKeyboard, IconMonitor, IconNotes, IconProjects, IconPulse, IconSettings, IconSignOut, IconTasks, IconTeam,
-  IconUser, SearchInput, SidebarAlert, SidebarFrame, SidebarNav, SidebarProfile, SidebarRetry, SidebarSwitcher,
-  SidebarTip, StatusDot,
+  IconUser, SearchInput, SidebarAlert, SidebarFrame, SidebarNav, SidebarProfile, SidebarRetry, SidebarTip, StatusDot,
 } from '@studio-pulse/ui';
 import type { MenuItem, NavItem, SidebarControls } from '@studio-pulse/ui';
 import { LiveDuration, StatusLabel } from '../components/common';
@@ -14,7 +13,7 @@ import { PauseControl } from '../components/PauseControl';
 import { useAccount, useSyncStatus } from '../hooks/useCloud';
 import { useReport } from '../hooks/useEvents';
 import { useAppInfo, useNow, useTrackerStatus } from '../hooks/useLive';
-import { ROLE_LABELS, selectedWorkspace } from '../lib/account';
+import { selectedWorkspace } from '../lib/account';
 import { clockTime, count, duration, UI_LOCALE } from '../lib/format';
 import { NAV_ITEMS, SETTINGS_TABS, settingsRoute, settingsTabOf, sidebarSection } from '../lib/routes';
 import { describeStatus, hasLiveSession } from '../lib/status';
@@ -26,10 +25,11 @@ const icons = {
   time: IconPulse, team: IconTeam, settings: IconSettings,
 };
 
+/** For the page search. Notifications is listed in the profile menu instead of the navigation. */
 const workspacePages: readonly [WorkspaceSection, string, typeof IconApps][] = [
   ['overview', 'Overview', IconApps], ['projects', 'Projects', IconProjects], ['tasks', 'Tasks', IconTasks],
   ['notes', 'Notes', IconNotes], ['time', 'Time', IconClock], ['analytics', 'Analytics', IconChart],
-  ['notifications', 'Notifications', IconBell], ['automation', 'Automation', IconSettings],
+  ['notifications', 'Notifications', IconBell],
 ];
 
 interface SidebarProps {
@@ -43,8 +43,6 @@ interface SidebarProps {
   onShowShortcuts: () => void;
   shortcutError: string | null;
 }
-
-type Go = Pick<SidebarProps, 'onNavigate' | 'onOpenWorkspace'>;
 
 /** A page search result. */
 interface Destination {
@@ -62,7 +60,6 @@ export function Sidebar({
   const info = useAppInfo();
   const linked = Boolean(info.data?.workspaceUrl);
   const section = sidebarSection(route);
-  const go = { onNavigate, onOpenWorkspace };
 
   const local = NAV_ITEMS.filter((item) => item.available).map((item): NavItem => {
     const Icon = icons[item.section];
@@ -90,10 +87,15 @@ export function Sidebar({
   }));
   const pages: Destination[] = [
     ...results('This device', local),
-    ...(linked ? [...results('Team workspace', team), {
-      name: 'Open workspace in browser', group: 'Team workspace', icon: <IconExternal size={18} />,
-      open: () => onOpenWorkspace('overview', true),
-    }] : []),
+    // The last two are also links on the Team page; the sidebar leaves them out.
+    ...(linked ? [
+      ...results('Team workspace', team),
+      { name: 'Automation', group: 'Team workspace', icon: <IconSettings size={18} />, open: () => onOpenWorkspace('automation') },
+      {
+        name: 'Open workspace in browser', group: 'Team workspace', icon: <IconExternal size={18} />,
+        open: () => onOpenWorkspace('overview', true),
+      },
+    ] : []),
     ...SETTINGS_TABS.map(({ label, tab }) => ({
       name: label, group: 'Settings', icon: <IconSettings size={18} />, open: () => onNavigate(settingsRoute(tab)),
     })),
@@ -104,18 +106,18 @@ export function Sidebar({
     <>
       <SidebarFrame
         controls={controls}
-        switcher={<WorkspaceSwitcher linked={linked} {...go} />}
         footer={
           <>
             <TrackerFooter collapsed={collapsed} />
             {shortcutError && <SidebarAlert>{shortcutError}</SidebarAlert>}
-            <Profile linked={linked} unlinked={Boolean(info.data) && !linked} onLogOut={() => setLoggingOut(true)} {...go} />
+            <Profile linked={linked} unlinked={Boolean(info.data) && !linked} onNavigate={onNavigate}
+              onOpenWorkspace={onOpenWorkspace} onLogOut={() => setLoggingOut(true)} />
           </>
         }
       >
         <LocalActivity onOpen={() => onNavigate('time')} />
-        <SidebarNav label="This device" items={local} />
-        <SidebarNav label="Team workspace" items={team}>
+        <SidebarNav label="Main" labelHidden items={local} />
+        <SidebarNav label="Team workspace" items={team.filter((page) => page.id !== 'notifications')}>
           {!linked && (info.error
             ? <SidebarRetry label="Retry workspace link" onClick={() => void info.reload()} />
             : info.data && !collapsed ? <p className="web-side-note">Workspace links are unavailable in this build.</p> : null)}
@@ -129,45 +131,8 @@ export function Sidebar({
 }
 
 // ---------------------------------------------------------------------------------------------
-// Header
+// Active time
 // ---------------------------------------------------------------------------------------------
-
-/** The account's workspaces and the way out to the browser. Empty when there is nothing to choose. */
-export function switcherItems(user: AccountStatus | undefined, linked: boolean, { onNavigate, onOpenWorkspace }: Go): MenuItem[] {
-  if (user?.state !== 'signedIn') return [];
-  if (!linked && user.workspaces.every((workspace) => workspace.id === user.syncWorkspaceId)) return [];
-  return [
-    ...user.workspaces.map((workspace): MenuItem => {
-      const checked = workspace.id === user.syncWorkspaceId;
-      return {
-        id: workspace.id, label: workspace.name, checked, hint: checked ? undefined : 'Change in Sync',
-        // Settings › Sync explains what a workspace receives next to the choice, so it is made there.
-        onSelect: () => { if (!checked) onNavigate('settings/sync'); },
-      };
-    }),
-    ...(linked ? [{
-      id: 'browser', label: 'Open workspace in browser', icon: <IconExternal />,
-      onSelect: () => onOpenWorkspace('overview', true),
-    }] : []),
-  ];
-}
-
-function WorkspaceSwitcher({ linked, ...go }: Go & { linked: boolean }) {
-  const user = useAccount().data;
-  const sync = useSyncStatus().data;
-  if (user?.state !== 'signedIn') return <SidebarSwitcher name="Studio Pulse" detail="This device" label="Workspace" />;
-  const workspace = selectedWorkspace(user);
-  // Chosen, but its details haven't loaded (an offline start): the uploader still knows its name.
-  const chosen = user.syncWorkspaceId !== null;
-  return (
-    <SidebarSwitcher
-      label="Sync workspace"
-      name={workspace?.name ?? (chosen ? sync?.workspaceName : null) ?? 'Studio Pulse'}
-      detail={workspace ? ROLE_LABELS[workspace.role] : chosen ? 'Sync workspace' : 'No sync workspace'}
-      items={switcherItems(user, linked, go)}
-    />
-  );
-}
 
 function LocalActivity({ onOpen }: { onOpen: () => void }) {
   const report = useReport('last7');
@@ -180,7 +145,7 @@ function LocalActivity({ onOpen }: { onOpen: () => void }) {
       days={summary?.range.days ?? []} timeZone={timeZone} formatDuration={duration}
       formatDay={(day) => formatDayLabel(day, timeZone, report.anchorMs, UI_LOCALE)}
       openTime={onOpen} message={report.error
-        ? <button type="button" className="web-activity__message" onClick={report.reload}>Activity unavailable · Retry</button>
+        ? <button type="button" className="web-heat__message" onClick={report.reload}>Activity unavailable · Retry</button>
         : null} />
   );
 }
@@ -214,7 +179,7 @@ function TrackerFooter({ collapsed }: { collapsed: boolean }) {
   );
 }
 
-interface ProfileProps extends Go {
+interface ProfileProps extends Pick<SidebarProps, 'onNavigate' | 'onOpenWorkspace'> {
   linked: boolean;
   /** Known to have no workspace link, as opposed to not known yet. */
   unlinked: boolean;
@@ -258,12 +223,12 @@ function Profile(props: ProfileProps) {
       email={user ? user.email ?? 'Not signed in' : failure ? 'Account status unavailable' : 'Checking account…'}
       detail={
         <span className="app-sync" data-emphasis={failure ? 'attention' : label?.emphasis}>
-          {upToDate && <IconCheckCircle size={13} />}<span>{status}</span>
+          {workspace && upToDate ? <><IconCheckCircle size={13} /><span>{workspace.name}</span></> : <span>{status}</span>}
         </span>
       }
-      detailText={status}
+      detailText={[workspace?.name, status].filter(Boolean).join('. ')}
       attention={Boolean(failure) || label?.emphasis === 'attention'}
-      title={[name, status, failure?.message ?? label?.title].filter(Boolean).join(' · ')}
+      title={[name, workspace?.name, status, failure?.message ?? label?.title].filter(Boolean).join(' · ')}
       items={profileItems(user?.state, props)}
     />
   );

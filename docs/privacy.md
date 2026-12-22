@@ -72,7 +72,7 @@ Everything is recorded on your computer first, in a SQLite database at:
 
 The **Team workspace** window loads the hosted site when you open it. It uses its own web
 session in WebView2. It cannot read the tracker database or the tracker's Windows credentials.
-On a shared computer, sign out of the workspace and the desktop account separately.
+On a shared computer, log out of the workspace and the desktop account separately.
 
 Tracking records stay local until you enable sync. If you sign in and choose a workspace in
 **Settings › Sync**, closed intervals are uploaded to that workspace's Supabase project. The

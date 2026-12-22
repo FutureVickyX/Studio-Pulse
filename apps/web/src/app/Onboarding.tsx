@@ -123,7 +123,7 @@ export function Onboarding({
             </div>
 
             <button type="button" className="web-entry__link" onClick={() => void client.auth.signOut({ scope: 'local' })}>
-              Sign out
+              Log out
             </button>
           </div>
         </section>

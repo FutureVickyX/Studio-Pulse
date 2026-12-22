@@ -141,7 +141,8 @@ Use HTTPS in a release. Local development can use HTTP on `localhost` or `127.0.
 Debug builds can also read this address at runtime. A linked build shows a **Team workspace**
 section in the tracker. Select **Overview** to open the live workspace in its own Studio Pulse
 window. **Ctrl+2**, **Ctrl+3** and **Ctrl+4** go directly to Tasks, Notes and Projects.
-Select the profile at the bottom to open the site in your browser, manage sync or open Automation.
+**Team** has links to open the site in your browser and to Automation. The profile at the bottom
+leads to notifications, the account and logging out.
 The heatmap and **Activities** (Ctrl+5) open device history. **Team workspace › Time**
 opens synced sessions for the workspace. Ctrl+K still finds pages and settings.
 The desktop account controls tracker sync. The workspace has its own sign-in.

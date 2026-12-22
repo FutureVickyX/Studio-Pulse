@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useId, useMemo, useRef, useStat
 import type { ReactNode } from 'react';
 import { BrandMark } from './BrandMark';
 import { cx } from './cx';
-import { IconAlertCircle, IconChevronRight, IconChevronsUpDown, IconRefresh, IconSidebar } from './icons';
+import { IconAlertCircle, IconChevronDown, IconChevronRight, IconChevronsUpDown, IconRefresh, IconSidebar } from './icons';
 import { Menu, Tooltip } from './overlay';
 import type { MenuItem } from './overlay';
 
@@ -141,10 +141,17 @@ export function useSidebarCollapsed(): boolean {
 // Frame
 // ---------------------------------------------------------------------------------------------
 
+export interface SidebarWorkspace {
+  name: string;
+  role: string;
+  /** The menu behind the name. Leave empty when there is nothing to choose. */
+  items: readonly MenuItem[];
+}
+
 export interface SidebarFrameProps {
   controls: SidebarControls;
-  /** The workspace switcher, beside the collapse button. */
-  switcher: ReactNode;
+  /** Named under the product, in an app that shows one workspace at a time. */
+  workspace?: SidebarWorkspace;
   /** A second header row (search, quick create). */
   tools?: ReactNode;
   /** The part that scrolls. */
@@ -152,24 +159,28 @@ export interface SidebarFrameProps {
   footer: ReactNode;
 }
 
-export function SidebarFrame({ controls, switcher, tools, children, footer }: SidebarFrameProps) {
+export function SidebarFrame({ controls, workspace, tools, children, footer }: SidebarFrameProps) {
   const { collapsed, toggle } = controls;
   const action = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
   const hint = `${action} (${shortcutHint('B')})`;
+  const brand = <Brand key="brand" workspace={workspace} />;
+  // Collapsed, the logo is this button; the icon takes its place on hover and focus.
+  const button = (
+    <SidebarTip key="toggle" text={hint}>
+      <button type="button" className="web-side-toggle" aria-label={action}
+        aria-keyshortcuts={mac ? 'Meta+b' : 'Control+b'} title={collapsed ? undefined : hint} onClick={toggle}>
+        {collapsed ? <Logo /> : null}
+        <IconSidebar size={18} />
+      </button>
+    </SidebarTip>
+  );
   return (
     <SidebarContext.Provider value={controls}>
       <aside className="web-sidebar" aria-label="Sidebar" data-collapsed={collapsed || undefined}>
         <div className="web-sidebar__inner">
           <header className="web-sidebar__header">
-            <div className="web-side-bar">
-              {switcher}
-              <SidebarTip text={hint}>
-                <button type="button" className="web-side-square web-side-toggle" aria-label={action}
-                  aria-keyshortcuts={mac ? 'Meta+b' : 'Control+b'} title={collapsed ? undefined : hint} onClick={toggle}>
-                  <IconSidebar size={18} />
-                </button>
-              </SidebarTip>
-            </div>
+            {/* Keyed, so changing places never remounts the control that has the focus. */}
+            <div className="web-side-bar">{collapsed ? [button, brand] : [brand, button]}</div>
             {tools ? <div className="web-side-bar web-side-tools">{tools}</div> : null}
           </header>
           <div className="web-sidebar__scroll">{children}</div>
@@ -218,44 +229,42 @@ export function SidebarRetry({ label, onClick }: { label: string; onClick: () =>
 }
 
 // ---------------------------------------------------------------------------------------------
-// Header: workspace switcher
+// Header: product and workspace
 // ---------------------------------------------------------------------------------------------
 
-export interface SidebarSwitcherProps {
-  name: string;
-  detail: string;
-  /** What the menu does, e.g. "Switch workspace". */
-  label: string;
-  /** Leave empty when there is nothing to choose: the name is then plain text. */
-  items?: readonly MenuItem[];
+function Logo() {
+  return <span className="web-side-logo"><BrandMark size={16} /></span>;
 }
 
-export function SidebarSwitcher({ name, detail, label, items = [] }: SidebarSwitcherProps) {
+/** Collapsed, only the workspace menu is left of this, as a button under the logo. */
+function Brand({ workspace }: { workspace: SidebarWorkspace | undefined }) {
   const collapsed = useSidebarCollapsed();
+  const items = workspace?.items ?? [];
+  const full = workspace ? `${workspace.name} · ${workspace.role}` : undefined;
+  if (collapsed && !items.length) return null;
   const face = (
     <>
-      <span className="web-side-logo"><BrandMark size={16} /></span>
-      <span className={cx('web-side-text', collapsed && 'sp-visually-hidden')}>
-        <span className="web-side-name">{name}</span>
-        <span className="web-side-detail">{detail}</span>
+      <Logo />
+      <span className="web-side-text">
+        <span className="web-side-name">Studio Pulse</span>
+        {workspace ? (
+          <span className="web-side-detail web-side-workspace">
+            <span>{workspace.name}</span>
+            {items.length ? <IconChevronDown size={13} /> : null}
+          </span>
+        ) : null}
       </span>
     </>
   );
-  const full = `${name} · ${detail}`;
-  if (!items.length) {
-    return (
-      <SidebarTip text={full}>
-        <div className="web-side-card" title={collapsed ? undefined : full}>{face}</div>
-      </SidebarTip>
-    );
-  }
+  if (!workspace || !items.length) return <div className="web-side-card" title={full}>{face}</div>;
+  const action = `Switch workspace: ${workspace.name}`;
   return (
-    <Menu aria-label={label} label={label} items={items} trigger={(props) => (
-      <SidebarTip text={full}>
-        <button {...props} type="button" className="web-side-card" aria-label={`${label}: ${name}, ${detail}`}
+    <Menu aria-label="Switch workspace" label="Switch workspace" items={items} trigger={(props) => (
+      <SidebarTip text={action}>
+        <button {...props} type="button" className={collapsed ? 'web-side-square' : 'web-side-card'}
+          aria-label={collapsed ? action : `Studio Pulse, ${workspace.name}. Switch workspace`}
           title={collapsed ? undefined : full}>
-          {face}
-          {collapsed ? null : <IconChevronsUpDown size={16} />}
+          {collapsed ? <IconChevronsUpDown size={18} /> : face}
         </button>
       </SidebarTip>
     )} />
@@ -287,14 +296,16 @@ export interface NavItem extends NavTarget {
   /** Native tooltip, and the tooltip when collapsed. Defaults to the label. */
   title?: string;
   /** `label` is the whole phrase ("3 open tasks"). */
-  count?: { value: number; label: string; unread?: boolean };
+  count?: { value: number; label: string };
   /** Pages under this one. With any, a chevron named `itemsLabel` shows and hides them. */
   items?: readonly NavSubItem[];
   itemsLabel?: string;
 }
 
-export function SidebarNav({ label, items, children }: {
+export function SidebarNav({ label, labelHidden = false, items, children }: {
   label: string;
+  /** The label is only for assistive technology. */
+  labelHidden?: boolean;
   items: readonly NavItem[];
   /** Notes about the whole group, between its label and its items. */
   children?: ReactNode;
@@ -303,7 +314,7 @@ export function SidebarNav({ label, items, children }: {
   const id = useId();
   return (
     <nav className="web-group" aria-labelledby={id}>
-      <h2 id={id} className={cx('web-group__label', collapsed && 'sp-visually-hidden')}>{label}</h2>
+      <h2 id={id} className={cx('web-group__label', (collapsed || labelHidden) && 'sp-visually-hidden')}>{label}</h2>
       {children}
       <ul className="web-nav">{items.map((item) => <NavEntry key={item.id} item={item} />)}</ul>
     </nav>
@@ -338,8 +349,8 @@ function NavEntry({ item }: { item: NavItem }) {
             {count ? (
               <>
                 {collapsed
-                  ? <span className="web-nav__dot" data-unread={count.unread || undefined} aria-hidden="true" />
-                  : <span className={count.unread ? 'web-nav__unread' : 'web-nav__count'} title={count.label} aria-hidden="true">{count.value}</span>}
+                  ? <span className="web-nav__dot" aria-hidden="true" />
+                  : <span className="web-nav__count" title={count.label} aria-hidden="true">{count.value}</span>}
                 <span className="sp-visually-hidden">, {count.label}</span>
               </>
             ) : null}
@@ -416,15 +427,17 @@ export interface SidebarProfileProps {
   attention?: boolean;
   /** A longer explanation for the tooltip. */
   title?: string;
+  /** Something new behind the menu: a badge, or a dot on the avatar when collapsed. */
+  unread?: { value: number; label: string };
   items: readonly MenuItem[];
 }
 
-export function SidebarProfile({ avatar, name, email, detail, detailText, attention = false, title, items }: SidebarProfileProps) {
+export function SidebarProfile({ avatar, name, email, detail, detailText, attention = false, title, unread, items }: SidebarProfileProps) {
   const collapsed = useSidebarCollapsed();
   // An account without a name goes by its email: say it once.
   const address = email === name ? null : email;
   const words = detailText ?? address;
-  const full = title ?? [name, words].filter(Boolean).join(' · ');
+  const full = title ?? [name, words, unread?.label].filter(Boolean).join(' · ');
   return (
     <Menu
       aria-label="Account"
@@ -442,10 +455,11 @@ export function SidebarProfile({ avatar, name, email, detail, detailText, attent
       trigger={(props) => (
         <SidebarTip text={full}>
           <button {...props} type="button" className="web-side-card" title={collapsed ? undefined : full}
-            aria-label={`Account: ${[name, words].filter(Boolean).join('. ')}`}>
+            data-current={items.some((item) => item.current) || undefined}
+            aria-label={`Account: ${[name, words, unread?.label].filter(Boolean).join('. ')}`}>
             <span className="web-side-avatar" aria-hidden="true">
               {avatar}
-              {collapsed && attention ? <span className="web-side-avatar__dot" /> : null}
+              {collapsed && (attention || unread) ? <span className="web-side-avatar__dot" data-unread={!attention || undefined} /> : null}
             </span>
             {collapsed ? null : (
               <>
@@ -453,6 +467,7 @@ export function SidebarProfile({ avatar, name, email, detail, detailText, attent
                   <span className="web-side-name">{name}</span>
                   {detail || address ? <span className="web-side-detail">{detail ?? address}</span> : null}
                 </span>
+                {unread ? <span className="web-side-unread" aria-hidden="true">{unread.value > 99 ? '99+' : unread.value}</span> : null}
                 <IconChevronsUpDown size={16} />
               </>
             )}

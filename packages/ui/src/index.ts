@@ -3,7 +3,7 @@
  * Import `@studio-pulse/ui/styles.css` once at the app root.
  */
 
-export { BellButton, NotificationBell } from './uistacks/bell-button';
+export { BellButton } from './uistacks/bell-button';
 export { PriorityIcon } from './uistacks/priority-icon';
 export { PasswordInput } from './uistacks/password-input';
 export { cx } from './cx';
@@ -54,7 +54,7 @@ export * from './icons';
 export { ActivityGrid } from './ActivityGrid';
 export {
   isSidebarShortcut, isTypingTarget, navItemOpen, parseSidebarPrefs, shortcutHint,
-  SidebarAlert, SidebarFrame, SidebarNav, SidebarProfile, SidebarRetry, SidebarSwitcher, SidebarTip, useSidebar,
+  SidebarAlert, SidebarFrame, SidebarNav, SidebarProfile, SidebarRetry, SidebarTip, useSidebar,
 } from './sidebar';
 export type { NavItem, NavSubItem, SidebarControls } from './sidebar';
 export { SearchInput, type SearchInputProps } from './uistacks/search-input';

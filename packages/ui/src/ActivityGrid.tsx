@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { IconChevronDown, IconPulse } from './icons';
+import { IconChevronDown } from './icons';
 import { Skeleton } from './layout';
 import { Menu } from './overlay';
 import { SidebarTip, useSidebarCollapsed } from './sidebar';
@@ -34,49 +34,53 @@ export function ActivityGrid({
 
   if (collapsed) {
     const state = message ? 'Active time unavailable' : hours ? summary : 'Loading active time';
+    const daily = (rows?.length ? rows : Array.from({ length: 7 }, () => [])).map((row) => row.reduce((sum, ms) => sum + ms, 0));
+    const longest = Math.max(1, ...daily);
     return (
       <SidebarTip text={state}>
         <button type="button" className="web-side-square web-side-activity" aria-label={`${state}. Open ${destination}`} onClick={openTime}>
-          <IconPulse size={18} />
+          <span aria-hidden="true">
+            {daily.map((ms, index) => <i key={index} style={{ height: `${Math.max(12, ms / longest * 100)}%` }} />)}
+          </span>
         </button>
       </SidebarTip>
     );
   }
 
   return (
-    <section className="web-activity" aria-label={label}>
-      <div className="web-activity__top">
-        <span><IconPulse size={16} /> Active time</span>
+    <section className="web-heat" aria-label={label}>
+      <div className="web-heat__top">
+        <span>Active time</span>
         <Menu aria-label="Activity period" placement="bottom-end"
           trigger={(props) => <button {...props} type="button" aria-label={`Activity period: ${ranges[period]}`}>
             {ranges[period]} <IconChevronDown size={13} />
           </button>}
-          items={(['last7', 'today'] as const).map((id) => ({ id, label: ranges[id], onSelect: () => setPeriod(id) }))}
+          items={(['last7', 'today'] as const).map((id) => ({ id, label: ranges[id], checked: id === period, onSelect: () => setPeriod(id) }))}
         />
       </div>
       {message ?? (hours ? (
-        <button className="web-activity__body" type="button" onClick={openTime}
+        <button className="web-heat__body" type="button" onClick={openTime}
           aria-label={`${summary}, local time. Open ${destination}`}>
-          <span className="web-activity__total">{formatDuration(total)}</span>
-          <span aria-hidden="true" className={weekly ? 'web-activity__grid' : 'web-activity__bars'}>
+          <span className="web-heat__figure">
+            <span className="web-heat__total">{formatDuration(total)}</span>
+            {destination === 'Activities' ? <span>This device</span> : null}
+          </span>
+          <span aria-hidden="true" className={weekly ? 'web-heat__grid' : 'web-heat__bars'}>
             {hours.map((ms, index) => (
               <i key={index} data-level={ms ? Math.ceil(4 * ms / max) : 0}
                 style={weekly ? undefined : { height: Math.max(4, ms / max * 100) + '%' }}
                 title={`${dayLabels[Math.floor(index / 24)]} · ${String(index % 24).padStart(2, '0')}:00 · ${formatDuration(ms)} active`} />
             ))}
           </span>
-          <span className="web-activity__axis" aria-hidden="true">
-            {['00', '06', '12', '18', '23'].map((tick) => <span key={tick}>{tick}</span>)}
-          </span>
-          <span className="web-activity__key">
-            <span title={timeZone}>{destination === 'Activities' ? 'This device' : 'Local time'}</span>
+          <span className="web-heat__key">
+            <span title={`Local time (${timeZone})`}>00:00 – 24:00</span>
             {total ? <span>Low {[1, 2, 3, 4].map((level) => <i key={level} data-level={level} />)} High</span> : empty}
           </span>
         </button>
       ) : (
-        <span className="web-activity__loading" role="status" aria-label="Loading activity">
-          <Skeleton width="48%" height={26} />
-          <Skeleton height={58} delay={0.06} />
+        <span className="web-heat__loading" role="status" aria-label="Loading activity">
+          <Skeleton width="48%" height={24} />
+          <Skeleton height="var(--side-heat-h)" delay={0.06} />
           <Skeleton height={10} delay={0.12} />
         </span>
       ))}

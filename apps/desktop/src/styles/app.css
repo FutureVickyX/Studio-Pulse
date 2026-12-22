@@ -163,10 +163,11 @@
 
 .app-tracker__state {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   flex: 1;
   min-width: 0;
-  padding-left: 5px;
+  padding-left: var(--side-inset);
   font-size: var(--sp-text-sm);
 }
 .app-tracker .app-status-label {
@@ -275,20 +276,6 @@
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-/* Measurement label. */
-.app-page__note {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 6px;
-  border: var(--sp-hairline) solid var(--sp-border);
-  border-radius: var(--sp-radius-md);
-  color: var(--sp-text-faint);
-  font-size: var(--sp-text-sm);
-  font-weight: 500;
-  white-space: nowrap;
 }
 
 .app-grid-2 {
@@ -738,6 +725,13 @@
   align-items: center;
   justify-content: space-between;
   gap: 10px 16px;
+}
+
+/* Beside the range it spells out, away from the switch. */
+.app-filters__dates {
+  margin-right: auto;
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-md);
 }
 
 .app-filters__toggle {

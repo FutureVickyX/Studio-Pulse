@@ -32,11 +32,12 @@ The layout is a sidebar on desktop widths and a top bar with a slide-over menu a
 palette (no light or dark switch) and uses `@studio-pulse/ui`, the same tokens and
 primitives as the desktop app.
 
-The sidebar, from top to bottom: the workspace and your role (a menu when you belong to several),
+The sidebar, from top to bottom: Studio Pulse and the workspace (a menu when you belong to several),
 search (Ctrl/⌘+K) and quick create, your active time, the pages, up to five active projects, and your
-profile (Notifications, Account, Log out). Tasks lists My tasks and All tasks under it, Notes your
-pinned notes, and Analytics your saved reports. The button beside the workspace, the sidebar's edge
-or Ctrl/⌘+B collapses it to icons. This browser remembers that and which lists you left open.
+profile (Notifications, Account, Log out), which also counts unread notifications. Tasks lists My tasks and All tasks under it, Notes your
+pinned notes, and Analytics your saved reports. The button that appears beside the workspace, the
+sidebar's edge or Ctrl/⌘+B collapses it to icons; the logo then expands it again. This browser
+remembers that and which lists you left open.
 
 ## 2. Run it locally
 

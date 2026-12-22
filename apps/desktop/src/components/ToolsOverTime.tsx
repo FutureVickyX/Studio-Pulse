@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { formatDayLabel, formatDuration } from '@studio-pulse/time-engine';
-import { Card, Disclosure, EmptyState, IconClock, Select, Skeleton, StackedAreaChart, Swatch } from '@studio-pulse/ui';
+import { Card, EmptyState, IconClock, Select, Skeleton, StackedAreaChart } from '@studio-pulse/ui';
 import type { StackedAreaDatum } from '@studio-pulse/ui';
 import type { ToolHistoryState } from '../hooks/useToolHistory';
 import { parseDayKeyUtc } from '../lib/days';
 import { UI_LOCALE } from '../lib/format';
 import { TOOL_RANGES, toolsOverTime } from '../lib/toolHistory';
-import type { ToolRange, ToolsOverTime as ToolsOverTimeData } from '../lib/toolHistory';
+import type { ToolRange } from '../lib/toolHistory';
 import { ErrorBanner } from './common';
 
 const short = (ms: number) => formatDuration(ms, 'compact');
@@ -81,19 +81,15 @@ export function ToolsOverTime({
       ) : null}
       {usage ? (
         usage.totalMs > 0 ? (
-          <div>
-            <StackedAreaChart
-              series={usage.series}
-              data={data}
-              formatValue={short}
-              height={CHART_HEIGHT - X_AXIS_HEIGHT}
-              stale={state.stale}
-              aria-label={`Active time per day by app, ${period}`}
-            />
-            <Disclosure summary="Daily totals as a table" className="app-chart-table">
-              <ToolsTable usage={usage} data={data} />
-            </Disclosure>
-          </div>
+          // No table twin: the owner took it out. The arrow keys read every day's values.
+          <StackedAreaChart
+            series={usage.series}
+            data={data}
+            formatValue={short}
+            height={CHART_HEIGHT - X_AXIS_HEIGHT}
+            stale={state.stale}
+            aria-label={`Active time per day by app, ${period}`}
+          />
         ) : (
           <div className="app-tools__empty" style={{ minHeight: CHART_HEIGHT }}>
             <EmptyState icon={<IconClock size={18} />} title={`No active time in the ${period}`}>
@@ -108,51 +104,5 @@ export function ToolsOverTime({
         </div>
       ) : null}
     </Card>
-  );
-}
-
-/** Fixed columns: with several apps in a narrow window the table scrolls sideways instead of squeezing. */
-const DAY_COLUMN = 112;
-const NUMBER_COLUMN = 104;
-
-/** Table twin of the chart: every value, readable without hovering. */
-function ToolsTable({ usage, data }: { usage: ToolsOverTimeData; data: ReadonlyArray<StackedAreaDatum> }) {
-  return (
-    <div className="app-table-wrap" role="region" aria-label="Active time per day by app" tabIndex={0}>
-      <table
-        className="app-table app-table--compact app-tools-table"
-        style={{ minWidth: DAY_COLUMN + NUMBER_COLUMN * (usage.series.length + 1) }}
-      >
-        <thead>
-          <tr>
-            <th scope="col">Day</th>
-            {usage.series.map((series) => (
-              <th key={series.id} scope="col" className="app-table__num" style={{ width: NUMBER_COLUMN }}>
-                <Swatch color={series.color} shape="dot" />
-                {series.label}
-              </th>
-            ))}
-            <th scope="col" className="app-table__num" style={{ width: NUMBER_COLUMN }}>
-              Total
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {usage.days
-            .map((day, index) => (
-              <tr key={day.day}>
-                <th scope="row">{data[index]?.title}</th>
-                {day.values.map((ms, column) => (
-                  <td key={usage.series[column]?.id} className="app-table__num">
-                    {short(ms)}
-                  </td>
-                ))}
-                <td className="app-table__num app-table__strong">{short(day.totalMs)}</td>
-              </tr>
-            ))
-            .reverse()}
-        </tbody>
-      </table>
-    </div>
   );
 }

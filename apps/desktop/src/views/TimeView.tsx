@@ -35,7 +35,7 @@ import {
 import { useReport } from '../hooks/useEvents';
 import { useApplications, useSettings, useToday } from '../hooks/useLive';
 import { useToolHistory } from '../hooks/useToolHistory';
-import { addDaysToKey } from '../lib/days';
+import { addDaysToKey, rangeDates } from '../lib/days';
 import { UI_LOCALE } from '../lib/format';
 import { excludedApplicationIds } from '../lib/toolHistory';
 
@@ -89,24 +89,14 @@ export function TimeView() {
   const live = range ? today.anchorMs >= range.startMs && today.anchorMs < range.endMs : false;
   const empty = summary !== null && summary.totals.foregroundMs === 0;
 
-  const subtitle = range
-    ? range.days.length > 1
-      ? `${range.label} · ${formatDayLabel(range.days[0] ?? '', today.timeZone, today.anchorMs, UI_LOCALE)} – ${formatDayLabel(
-          range.days[range.days.length - 1] ?? '',
-          today.timeZone,
-          today.anchorMs,
-          UI_LOCALE,
-        )}`
-      : range.label === 'Today' || range.label === 'Yesterday'
-        ? range.label
-        : formatDayLabel(range.days[0] ?? '', today.timeZone, today.anchorMs, UI_LOCALE)
-    : view.preset === 'custom'
+  const dates =
+    view.preset === 'custom' && !view.custom
       ? 'Choose a start and end date'
-      : '';
+      : rangeDates(range, (day) => formatDayLabel(day, today.timeZone, today.anchorMs, UI_LOCALE));
 
   return (
     <div className="app-page">
-      <PageHeader title="Activities" subtitle={subtitle} actions={<span className="app-page__note">Recorded on this device</span>} />
+      <PageHeader title="Activities" subtitle="Recorded on this device" />
 
       <ToolsOverTime
         state={toolHistory}
@@ -123,6 +113,7 @@ export function TimeView() {
           value={view.preset}
           onChange={(preset) => setView({ ...view, preset })}
         />
+        {dates ? <p className="app-filters__dates">{dates}</p> : null}
         <div className="app-filters__toggle">
           <Switch
             id={toggleId}

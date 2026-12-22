@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import type { Route, Settings } from '@studio-pulse/shared-types';
+import type { Settings } from '@studio-pulse/shared-types';
 import { SkeletonLines, Tabs } from '@studio-pulse/ui';
 import { ErrorBanner, ErrorBoundary, PageHeader } from '../../components/common';
 import { useSettings } from '../../hooks/useLive';
@@ -12,10 +12,11 @@ import { PrivacySettings } from './PrivacySettings';
 import { SyncSettings } from './SyncSettings';
 import { TrackingSettings } from './TrackingSettings';
 import { WorkspaceSettings } from './WorkspaceSettings';
+import type { WorkspaceSettingsProps } from './WorkspaceSettings';
 
 const items = SETTINGS_TABS.map(({ tab, label }) => ({ value: tab, label }));
 
-export function SettingsView({ tab, onNavigate }: { tab: SettingsTab; onNavigate: (route: Route) => void }) {
+export function SettingsView({ tab, onNavigate, ...links }: WorkspaceSettingsProps & { tab: SettingsTab }) {
   const settings = useSettings();
   const label = SETTINGS_TABS.find((item) => item.tab === tab)?.label ?? 'Settings';
 
@@ -42,7 +43,7 @@ export function SettingsView({ tab, onNavigate }: { tab: SettingsTab; onNavigate
           {tab === 'tracking' ? needsSettings((value) => <TrackingSettings settings={value} />) : null}
           {tab === 'applications' ? <ApplicationsSettings /> : null}
           {tab === 'privacy' ? <PrivacySettings /> : null}
-          {tab === 'workspace' ? <WorkspaceSettings onNavigate={onNavigate} /> : null}
+          {tab === 'workspace' ? <WorkspaceSettings onNavigate={onNavigate} {...links} /> : null}
           {tab === 'sync' ? <SyncSettings onNavigate={onNavigate} /> : null}
           {tab === 'about' ? <AboutSettings /> : null}
         </ErrorBoundary>

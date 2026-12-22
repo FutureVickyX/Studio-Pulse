@@ -36,9 +36,9 @@ export function SidebarActivity() {
       rows={data} days={range.days} timeZone={TIME_ZONE} formatDay={formatDay} formatDuration={formatDuration}
       openTime={() => nav.navigate({ name: 'time' })}
       message={problem ? (
-        <button type="button" className="web-activity__message" onClick={() => void reload()}>Activity unavailable · Retry</button>
+        <button type="button" className="web-heat__message" onClick={() => void reload()}>Activity unavailable · Retry</button>
       ) : data === null ? (
-        <button type="button" className="web-activity__message" onClick={() => nav.navigate({ name: 'analytics' })}>Large history · See analytics</button>
+        <button type="button" className="web-heat__message" onClick={() => nav.navigate({ name: 'analytics' })}>Large history · See analytics</button>
       ) : null}
     />
   );

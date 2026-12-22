@@ -1,5 +1,5 @@
 /*
- * Activities: the "Tools over time" card. Loaded after app.css, whose card and table rules it adjusts.
+ * Activities: the "Tools over time" card. Loaded after app.css, whose card rules it adjusts.
  * The --sp-series-* steps pass the palette checks on both card surfaces (#200925 and #fffefd), so the
  * light theme needs no steps of its own.
  */
@@ -27,31 +27,16 @@
   place-content: center;
 }
 
-/* The chart's legend and the table's disclosure row are reserved too, so nothing below moves. */
+/* The chart's legend is reserved too, so nothing below moves. */
 .app-tools__loading {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 14px;
-  padding-bottom: 52px;
+  gap: 12px;
 }
 
+/* 12 px of bar centred in the legend's 17.4 px line. */
 .app-tools__loading-legend {
   max-width: 320px;
-}
-
-/* Table twin: the head stays in view over up to 90 days, and long app names wrap. */
-.app-tools-table thead th {
-  position: sticky;
-  top: 0;
-  height: auto;
-  padding-block: 8px;
-  background: var(--sp-surface-1);
-  vertical-align: bottom;
-  white-space: normal;
-  overflow-wrap: anywhere;
-}
-
-.app-tools-table .sp-swatch {
-  margin-right: 6px;
+  margin-block: 2.7px;
 }

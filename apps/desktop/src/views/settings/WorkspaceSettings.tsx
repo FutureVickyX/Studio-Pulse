@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import type { AccountStatus, InvitationCreated, Route, WorkspaceSummary } from '@studio-pulse/shared-types';
+import type { AccountStatus, InvitationCreated, Route, WorkspaceSection, WorkspaceSummary } from '@studio-pulse/shared-types';
 import { currentTimeZone } from '@studio-pulse/time-engine';
 import {
   Badge,
@@ -9,7 +9,9 @@ import {
   Field,
   IconCheck,
   IconCopy,
+  IconExternal,
   IconRefresh,
+  IconSettings,
   IconTeam,
   IconUserPlus,
   Select,
@@ -18,7 +20,7 @@ import {
 } from '@studio-pulse/ui';
 import { ErrorBanner, InlineError } from '../../components/common';
 import { storeAccount, useAccount, useCommandAction } from '../../hooks/useCloud';
-import { useNow } from '../../hooks/useLive';
+import { useAppInfo, useNow } from '../../hooks/useLive';
 import {
   canInvite,
   describeVisibility,
@@ -34,8 +36,39 @@ import { call } from '../../lib/api';
 import { dateTime, parseIso } from '../../lib/format';
 import { relativeTime } from '../../lib/sync';
 
-/** Settings › Workspace: the sync workspace, your role, its visibility policy and invitations. */
-export function WorkspaceSettings({ onNavigate }: { onNavigate: (route: Route) => void }) {
+export interface WorkspaceSettingsProps {
+  onNavigate: (route: Route) => void;
+  /** Opens the team workspace in its own window, or in the browser. */
+  onOpenWorkspace: (section: WorkspaceSection, browser?: boolean) => void;
+  /** Why the last link on this page did not open. */
+  linkError: string | null;
+}
+
+/** The Team page: the sync workspace, your role, its visibility policy, invitations and links to the workspace. */
+export function WorkspaceSettings({ onNavigate, onOpenWorkspace, linkError }: WorkspaceSettingsProps) {
+  const linked = Boolean(useAppInfo().data?.workspaceUrl);
+  return (
+    <>
+      <WorkspaceDetails onNavigate={onNavigate} />
+      {linked ? (
+        <div>
+          <div className="app-button-row">
+            <Button size="sm" variant="ghost" icon={<IconExternal size={14} />} onClick={() => onOpenWorkspace('overview', true)}>
+              Open workspace in browser
+            </Button>
+            <Button size="sm" variant="ghost" icon={<IconSettings size={14} />} title="Open Automation in the workspace window"
+              onClick={() => onOpenWorkspace('automation')}>
+              Automation
+            </Button>
+          </div>
+          {linkError ? <p className="app-inline-error" role="alert">{linkError}</p> : null}
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function WorkspaceDetails({ onNavigate }: Pick<WorkspaceSettingsProps, 'onNavigate'>) {
   const account = useAccount();
 
   if (!account.data) {

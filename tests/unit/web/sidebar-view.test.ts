@@ -63,7 +63,7 @@ const groups = (html: string) => [...html.matchAll(/<nav [^>]*>(.*?)<\/nav>/gs)]
 const current = (html: string) =>
   [...html.matchAll(/<(a|button)[^>]*aria-current="page".*?<\/\1>/gs)].map(([item]) => text(item));
 
-const MAIN = ['Workspace', 'Overview', 'Projects', 'Tasks', 'Notes', 'Time', 'Analytics', 'Notifications', 'Automation'];
+const MAIN = ['Workspace', 'Overview', 'Projects', 'Tasks', 'Notes', 'Time', 'Analytics', 'Automation'];
 
 function seed() {
   seedQueryData(keys.projects('ws'), [project('a', 3), project('b', 5), project('c', 9, 'archived')]);
@@ -92,7 +92,7 @@ describe('Web sidebar', () => {
         'Tasks, 1 open task assigned to you', 'My tasks', 'All tasks',
         'Notes', 'Note n2', 'Note n1, private', 'Time',
         'Analytics', 'Report 4', 'Report 3', 'Report 2', 'Manage saved reports',
-        'Notifications, 3 unread notifications', 'Automation',
+        'Automation',
       ],
       ['Active projects', 'Project b', 'Project a', 'All projects'],
     ]);
@@ -117,23 +117,28 @@ describe('Web sidebar', () => {
     const html = render({ name: 'project', id: 'a' }, { controls: { collapsed: true, open: { tasks: true } }, unread: 1 });
     expect(groups(html)).toEqual([[
       'Workspace', 'Overview', 'Projects, 2 active projects', 'Tasks, 1 open task assigned to you', 'Notes', 'Time',
-      'Analytics', 'Notifications, 1 unread notification', 'Automation',
+      'Analytics', 'Automation',
     ]]);
     expect(current(html)).toEqual(['Projects, 2 active projects']);
     for (const name of [
-      'Expand sidebar', 'Switch workspace: Northwind, Admin', 'Search workspace', 'Quick create',
-      'Loading active time. Open Time', 'Workspace updates: Live', 'Account: Ana Member. ana@northwind.example',
+      'Expand sidebar', 'Switch workspace: Northwind', 'Search workspace', 'Quick create',
+      'Loading active time. Open Time', 'Workspace updates: Live',
+      'Account: Ana Member. ana@northwind.example. 1 unread notification',
     ]) expect(html).toContain(`aria-label="${name}"`);
     expect(current(render({ name: 'tasks', view: 'all' }, { controls: { collapsed: true } })))
       .toEqual(['Tasks, 1 open task assigned to you']);
   });
 
-  it('offers to switch only between several workspaces', () => {
-    const name = '<span class="web-side-name">Northwind</span><span class="web-side-detail">Admin</span>';
-    expect(render({ name: 'time' })).toMatch(/aria-haspopup="menu"[^>]*aria-label="Switch workspace: Northwind, Admin"/);
-    const html = render({ name: 'time' }, { workspaces: WORKSPACES.slice(0, 1) });
-    expect(html).toContain(name);
-    expect(html).not.toContain('Switch workspace');
+  it('names the product, then the workspace, and offers to switch only between several', () => {
+    const card = (html: string) => text(/<(button|div)[^>]*class="web-side-card".*?<\/\1>/s.exec(html)?.[0] ?? '');
+    const several = render({ name: 'time' });
+    expect(card(several)).toBe('Studio PulseNorthwind');
+    expect(several).toMatch(/aria-haspopup="menu"[^>]*aria-label="Studio Pulse, Northwind. Switch workspace" title="Northwind · Admin"/);
+    const one = WORKSPACES.slice(0, 1);
+    expect(card(render({ name: 'time' }, { workspaces: one }))).toBe('Studio PulseNorthwind');
+    for (const collapsed of [false, true]) {
+      expect(render({ name: 'time' }, { workspaces: one, controls: { collapsed } })).not.toContain('Switch workspace');
+    }
   });
 
   it('lists five entries at most, the last changed first', () => {
@@ -147,11 +152,29 @@ describe('Web sidebar', () => {
 describe('Web profile menu', () => {
   it('has exactly Notifications, Account and Log out', () => {
     const go = { onNotifications: vi.fn(), onAccount: vi.fn(), onLogOut: vi.fn() };
-    const items = profileItems({ unread: 3, ...go });
+    const items = profileItems({ unread: 3, current: false, ...go });
     expect(items.map(({ label, hint }) => [label, hint])).toEqual([['Notifications', '3 unread'], ['Account', undefined], ['Log out', undefined]]);
     for (const item of items) item.onSelect();
     for (const call of Object.values(go)) expect(call).toHaveBeenCalledOnce();
-    expect(profileItems({ unread: 0, ...go })[0]?.hint).toBeUndefined();
+    expect(profileItems({ unread: 0, current: false, ...go })[0]?.hint).toBeUndefined();
+  });
+
+  it('counts unread notifications on the profile, with a dot on the avatar when collapsed', () => {
+    const profile = (unread: number, collapsed = false) =>
+      /<button[^>]*aria-label="Account: .*?<\/button>/s.exec(render({ name: 'time' }, { unread, controls: { collapsed } }))?.[0] ?? '';
+    expect(profile(3)).toContain('ana@northwind.example. 3 unread notifications"');
+    expect(profile(3)).toMatch(/class="web-side-unread"[^>]*>3</);
+    expect(profile(120)).toMatch(/class="web-side-unread"[^>]*>99\+</);
+    expect(profile(3, true)).toContain('class="web-side-avatar__dot" data-unread="true"');
+    for (const quiet of [profile(0), profile(0, true)]) expect(quiet).not.toMatch(/unread|avatar__dot/);
+  });
+
+  it('marks its own item on the notifications page, where nothing in the navigation is current', () => {
+    const html = render({ name: 'notifications' });
+    expect(current(html)).toEqual([]);
+    expect(html).toMatch(/class="web-side-card"[^>]*data-current="true"[^>]*aria-label="Account: /);
+    const go = { unread: 0, onNotifications: noop, onAccount: noop, onLogOut: noop };
+    expect(profileItems({ ...go, current: true }).map((item) => item.current)).toEqual([true, undefined, undefined]);
   });
 
   it('Account shows who is signed in and every workspace', () => {
