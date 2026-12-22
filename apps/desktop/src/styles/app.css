@@ -1199,6 +1199,12 @@ button.app-sidebar__sync:hover {
   color: var(--sp-text-faint);
 }
 
+/* A command-line tool's "needs terminal detection" note, under its matchers. */
+.app-apps__hint {
+  font-size: 11px;
+  color: var(--sp-text-muted);
+}
+
 .app-apps__category {
   width: 100%;
 }
@@ -1244,6 +1250,12 @@ button.app-sidebar__sync:hover {
 .app-matchers__error {
   grid-column: 1 / -1;
   margin-top: 0;
+}
+
+/* "Runs in a terminal" sits under its row's two fields. */
+.app-matchers__host {
+  grid-column: 1 / -1;
+  margin-top: -2px;
 }
 
 .app-field-hint {

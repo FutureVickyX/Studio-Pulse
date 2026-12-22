@@ -4,10 +4,12 @@
 without turning the app into employee surveillance.**
 
 Studio Pulse is a lightweight Windows companion for creative teams working in graphic design,
-brand identity, motion, video and 3D. It records which creative application is in the
-foreground, separates **active** time from **idle** time, and shows honest daily and weekly totals.
-Nothing is uploaded unless you sign in to a workspace, nothing is hidden, and nothing beyond the
-application name and timing is collected.
+brand identity, motion, video and 3D. It records which of the apps you choose is in the
+foreground (creative apps, and AI tools such as Claude or ChatGPT if you switch them on),
+separates **active** time from **idle** time, and shows honest daily and weekly totals. Nothing is
+uploaded unless you sign in to a workspace, nothing is hidden, and nothing beyond the application
+name and timing is collected. Opt-in terminal detection can credit AI coding tools such as Claude
+Code that run inside a terminal; it reads the running-program list in memory only.
 
 > **Status: Phase 1 (desktop tracking), Phase 2A (Supabase accounts, workspaces, RLS and desktop
 > sync), Phase 2B (the team workspace: projects, tasks, notes and time attribution, in
@@ -27,6 +29,14 @@ application name and timing is collected.
   Photoshop, Illustrator, After Effects, Premiere Pro, Media Encoder, InDesign, Audition,
   Lightroom, Substance 3D Painter, Affinity Designer, CorelDRAW, Inkscape, DaVinci Resolve,
   Blender, Cinema 4D, Houdini, Krita, GIMP, Framer and VS Code. You can add any other `.exe`.
+  Later additions, all off until you switch them on: an **AI tools** category with Claude,
+  ChatGPT (the ChatGPT and Codex desktop app), Grok Build, Windsurf (Devin Desktop), Grok Bot,
+  Microsoft Copilot (including the Microsoft 365 Copilot app it replaced), GitHub Copilot,
+  Gemini and Perplexity, a Terminal app, and the command-line tools Claude Code, Codex CLI,
+  Copilot CLI and Grok Build CLI, which count only with opt-in terminal detection (Settings ›
+  Applications; see [privacy](docs/privacy.md)). They can be switched on whether or not the app is
+  installed yet. When an update corrects a built-in's executable names, the correction reaches
+  existing installs unless you edited that app's matchers.
 - **Active vs idle.** Idle after a configurable timeout (default 5 minutes), applied
   retroactively, so a 60-minute Photoshop session with 20 minutes away reports 60 m foreground,
   40 m active and 20 m idle.

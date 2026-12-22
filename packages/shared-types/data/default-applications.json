@@ -1,6 +1,6 @@
 {
-  "$comment": "Built-in application registry. Single source of truth for Rust (include_str!) and TypeScript. Matchers: `exe` is the process image file name (case-insensitive, `*` wildcard allowed); optional `pathIncludes` is a case-insensitive substring of the full image path used to disambiguate generic names. Users can edit, disable or extend every entry in the app.",
-  "version": 1,
+  "$comment": "Built-in application registry. Single source of truth for Rust (include_str!) and TypeScript. Matchers: `exe` is the process image file name (case-insensitive, `*` wildcard allowed); optional `pathIncludes` is a case-insensitive substring of the full image path used to disambiguate generic names; optional `host: \"terminal\"` marks a command-line tool that runs inside a terminal, matched only by opt-in terminal detection and never against the window in front. Append new entries at the end so existing sort orders and colour slots stay put. Users can edit, disable or extend every entry in the app.",
+  "version": 2,
   "applications": [
     {
       "id": "figma",
@@ -159,6 +159,142 @@
       "matchers": [
         { "exe": "Code.exe", "pathIncludes": "Microsoft VS Code" },
         { "exe": "Code - Insiders.exe" }
+      ]
+    },
+    {
+      "id": "claude",
+      "displayName": "Claude",
+      "category": "ai",
+      "enabledByDefault": false,
+      "matchers": [
+        { "exe": "Claude.exe", "pathIncludes": "__pzs8sxrjxfjjc" },
+        { "exe": "claude.exe", "pathIncludes": "AnthropicClaude" }
+      ]
+    },
+    {
+      "id": "chatgpt",
+      "displayName": "ChatGPT",
+      "category": "ai",
+      "enabledByDefault": false,
+      "matchers": [{ "exe": "ChatGPT.exe" }, { "exe": "Codex.exe", "pathIncludes": "OpenAI.Codex_" }]
+    },
+    {
+      "id": "grok-build",
+      "displayName": "Grok Build",
+      "category": "ai",
+      "enabledByDefault": false,
+      "matchers": [{ "exe": "Cursor.exe" }]
+    },
+    {
+      "id": "terminal",
+      "displayName": "Terminal",
+      "category": "code",
+      "enabledByDefault": false,
+      "matchers": [
+        { "exe": "WindowsTerminal.exe" },
+        { "exe": "conhost.exe" },
+        { "exe": "cmd.exe" },
+        { "exe": "powershell.exe" },
+        { "exe": "pwsh.exe" },
+        { "exe": "wezterm-gui.exe" },
+        { "exe": "alacritty.exe" },
+        { "exe": "mintty.exe" }
+      ]
+    },
+    {
+      "id": "claude-code",
+      "displayName": "Claude Code",
+      "category": "ai",
+      "enabledByDefault": false,
+      "matchers": [{ "exe": "claude.exe", "host": "terminal" }]
+    },
+    {
+      "id": "codex-cli",
+      "displayName": "Codex CLI",
+      "category": "ai",
+      "enabledByDefault": false,
+      "matchers": [{ "exe": "codex.exe", "host": "terminal" }]
+    },
+    {
+      "id": "copilot-cli",
+      "displayName": "Copilot CLI",
+      "category": "ai",
+      "enabledByDefault": false,
+      "matchers": [{ "exe": "copilot.exe", "host": "terminal" }]
+    },
+    {
+      "id": "grok-build-cli",
+      "displayName": "Grok Build CLI",
+      "category": "ai",
+      "enabledByDefault": false,
+      "matchers": [
+        { "exe": "grok.exe", "host": "terminal" },
+        { "exe": "gork.exe", "host": "terminal" },
+        { "exe": "agent.exe", "pathIncludes": ".grok", "host": "terminal" },
+        { "exe": "agent-host.exe", "pathIncludes": ".grok", "host": "terminal" }
+      ]
+    },
+    {
+      "id": "windsurf",
+      "displayName": "Windsurf (Devin Desktop)",
+      "category": "ai",
+      "enabledByDefault": false,
+      "matchers": [
+        { "exe": "Windsurf.exe" },
+        { "exe": "Devin.exe", "pathIncludes": "\\Programs\\Windsurf\\" },
+        { "exe": "Devin.exe", "pathIncludes": "\\Program Files\\Windsurf\\" },
+        { "exe": "Devin.exe", "pathIncludes": "\\Programs\\Devin\\" },
+        { "exe": "Devin.exe", "pathIncludes": "\\Program Files\\Devin\\" }
+      ]
+    },
+    {
+      "id": "grok-bot",
+      "displayName": "Grok Bot",
+      "category": "ai",
+      "enabledByDefault": false,
+      "matchers": [{ "exe": "Grok Bot.exe" }]
+    },
+    {
+      "id": "microsoft-copilot",
+      "displayName": "Microsoft Copilot",
+      "category": "ai",
+      "enabledByDefault": false,
+      "matchers": [
+        { "exe": "mscopilot.exe" },
+        { "exe": "msedge.exe", "pathIncludes": "\\Microsoft\\Copilot" },
+        { "exe": "Copilot.exe", "pathIncludes": "Microsoft.Copilot_" },
+        { "exe": "M365Copilot.exe" }
+      ]
+    },
+    {
+      "id": "github-copilot-app",
+      "displayName": "GitHub Copilot",
+      "category": "ai",
+      "enabledByDefault": false,
+      "matchers": [
+        { "exe": "github.exe", "pathIncludes": "\\GitHub Copilot" },
+        { "exe": "github.exe", "pathIncludes": "\\github-copilot\\" },
+        { "exe": "GitHub Copilot.exe" }
+      ]
+    },
+    {
+      "id": "gemini",
+      "displayName": "Gemini",
+      "category": "ai",
+      "enabledByDefault": false,
+      "matchers": [
+        { "exe": "Gemini.exe", "pathIncludes": "\\Google\\Gemini\\" },
+        { "exe": "GeminiAppLauncher.exe", "pathIncludes": "\\Google\\Gemini\\" }
+      ]
+    },
+    {
+      "id": "perplexity",
+      "displayName": "Perplexity",
+      "category": "ai",
+      "enabledByDefault": false,
+      "matchers": [
+        { "exe": "Perplexity*.exe", "pathIncludes": "PerplexityAI.PerplexityApp_" },
+        { "exe": "Perplexity.exe", "pathIncludes": "\\Programs\\perplexity\\" }
       ]
     }
   ]

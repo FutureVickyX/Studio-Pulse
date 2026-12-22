@@ -1227,7 +1227,10 @@ struct Snapshot {
     tracking_rows: Vec<Vec<Value>>,
     meta: Vec<Vec<Value>>,
     preferences: Vec<Vec<Value>>,
+    /// The Phase 1 columns of every application row.
     applications: Vec<Vec<Value>>,
+    /// `CREATE TABLE` of `applications` (migration 3 rebuilds it).
+    applications_schema: Vec<Vec<Value>>,
     /// `sqlite_schema` rows of the other tables and their indexes.
     other_schema: Vec<Vec<Value>>,
     /// `(name, sql)` of the indexes on `tracking_events`.
@@ -1246,11 +1249,21 @@ impl Snapshot {
             ),
             meta: dump(conn, "SELECT * FROM meta ORDER BY key"),
             preferences: dump(conn, "SELECT * FROM preferences ORDER BY key"),
-            applications: dump(conn, "SELECT * FROM applications ORDER BY id"),
+            applications: dump(
+                conn,
+                "SELECT id, display_name, category, matchers_json, enabled, include_in_reports,
+                     built_in, sort_order, created_at_ms, updated_at_ms
+                 FROM applications ORDER BY id",
+            ),
+            applications_schema: dump(
+                conn,
+                "SELECT type, name, sql FROM sqlite_schema WHERE tbl_name = 'applications'
+                 ORDER BY type, name",
+            ),
             other_schema: dump(
                 conn,
                 "SELECT type, name, tbl_name, sql FROM sqlite_schema
-                 WHERE tbl_name <> 'tracking_events' ORDER BY type, name",
+                 WHERE tbl_name NOT IN ('tracking_events', 'applications') ORDER BY type, name",
             ),
             tracking_indexes: dump(
                 conn,
@@ -1263,7 +1276,11 @@ impl Snapshot {
 
 #[test]
 fn a_phase1_database_is_upgraded_in_place_without_changing_its_history() {
-    assert_eq!(MIGRATIONS.len(), 2, "this test proves the 1 -> 2 upgrade");
+    assert_eq!(
+        MIGRATIONS.len(),
+        3,
+        "this test proves the 1 -> 3 upgrade (sync outbox, then the AI tools rebuild)"
+    );
     let dir = TempDir::new().unwrap();
     let path = dir.path().join("data").join("studio-pulse.sqlite3");
     build_v1_database(&path);
@@ -1273,16 +1290,38 @@ fn a_phase1_database_is_upgraded_in_place_without_changing_its_history() {
     assert_eq!(before.tracking_rows.len(), 5);
 
     let store = Store::open(&path).unwrap();
-    assert_eq!(store.schema_version().unwrap(), 2);
+    assert_eq!(store.schema_version().unwrap(), 3);
 
-    // Additive: every Phase 1 table, index, row and value is exactly as it was.
+    // Every Phase 1 table, index, row and value is exactly as it was. Migration 3 rebuilds
+    // `applications` with the same rows and values, plus `matchers_customised`.
     let conn = raw(&path);
     let after = Snapshot::take(&conn);
-    assert_eq!(after.user_version, 2);
+    assert_eq!(after.user_version, 3);
     assert_eq!(after.tracking_rows, before.tracking_rows, "history intact");
     assert_eq!(after.meta, before.meta);
     assert_eq!(after.preferences, before.preferences);
-    assert_eq!(after.applications, before.applications);
+    assert_eq!(
+        after.applications, before.applications,
+        "application rows intact"
+    );
+    assert_ne!(after.applications_schema, before.applications_schema);
+    assert!(after.applications_schema.iter().any(|row| matches!(
+        &row[2],
+        Value::Text(sql) if sql.contains("'ai'") && sql.contains("matchers_customised")
+    )));
+    // The Figma default Phase 1 shipped has a second matcher, so this row counts as customised;
+    // Blender's matches its default; a custom application always counts.
+    assert_eq!(
+        dump(
+            &conn,
+            "SELECT id, matchers_customised FROM applications ORDER BY id"
+        ),
+        [
+            vec![text("blender"), Value::Integer(0)],
+            vec![text("custom-0000beef"), Value::Integer(1)],
+            vec![text("figma"), Value::Integer(1)],
+        ]
+    );
     assert_eq!(
         after.other_schema, before.other_schema,
         "other tables untouched"
@@ -1410,7 +1449,7 @@ fn a_phase1_database_is_upgraded_in_place_without_changing_its_history() {
     // Reopening does not run the migration again.
     drop(store);
     let store = Store::open(&path).unwrap();
-    assert_eq!(store.schema_version().unwrap(), 2);
+    assert_eq!(store.schema_version().unwrap(), 3);
     assert_eq!(store.list_all_events().unwrap().len(), 7);
 }
 
@@ -1441,7 +1480,10 @@ fn a_failed_upgrade_leaves_the_phase1_database_as_it_was() {
         .execute_batch("DROP INDEX tracking_events_outbox_by_user")
         .unwrap();
     let store = Store::open(&path).unwrap();
-    assert_eq!(store.schema_version().unwrap(), 2);
+    assert_eq!(
+        store.schema_version().unwrap(),
+        i64::try_from(MIGRATIONS.len()).unwrap()
+    );
     assert_eq!(store.list_all_events().unwrap().len(), 5);
 }
 
@@ -1462,8 +1504,9 @@ fn concurrent_starts_upgrade_a_phase1_database_exactly_once() {
             })
         })
         .collect();
+    let latest = i64::try_from(MIGRATIONS.len()).unwrap();
     for handle in handles {
-        assert_eq!(handle.join().unwrap(), Ok(2));
+        assert_eq!(handle.join().unwrap(), Ok(latest));
     }
     let after = Snapshot::take(&raw(&path));
     assert_eq!(after.tracking_rows, before.tracking_rows);

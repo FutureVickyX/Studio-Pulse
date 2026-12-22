@@ -9,16 +9,21 @@
 //! and `CreateToolhelp32Snapshot` + `Process32FirstW`/`Process32NextW` (the image name of a
 //! foreground process that `OpenProcess` refuses, such as dwm.exe); and for the
 //! running-application picker `EnumWindows`, `IsWindowVisible`, `GetWindow(GW_OWNER)`,
-//! `GetWindowLongW(GWL_EXSTYLE)` and `DwmGetWindowAttribute(DWMWA_CLOAKED)`.
+//! `GetWindowLongW(GWL_EXSTYLE)` and `DwmGetWindowAttribute(DWMWA_CLOAKED)`. Opt-in terminal
+//! detection uses the same snapshot API for the process list (pid, parent pid and image name of
+//! each process) and `OpenProcess` + `GetProcessTimes` / `QueryFullProcessImageNameW` for the
+//! processes started from the terminal in front, and reads a candidate's program-file header
+//! (its PE subsystem, via [`super::is_console_image`]) to tell console programs from windowed ones.
 //!
 //! Hung windows: when an app stops pumping messages for about five seconds (a large save, a heavy
 //! render, a bake), Windows hides its top-level window and shows a "ghost" window owned by dwm.exe
 //! in its place, and the ghost becomes the foreground window. The probe maps the ghost back to the
 //! hung window, so a freeze reads as more time in the app rather than a switch away from it.
 //!
-//! Privacy: nothing here reads window titles, class names, window contents, keystrokes or the
-//! clipboard. A window handle is only ever used to find the process that owns it, or (for a
-//! ghost) the window it stands in for.
+//! Privacy: nothing here reads window titles, class names, window contents, command lines,
+//! process memory, keystrokes or the clipboard. A window handle is only ever used to find the
+//! process that owns it, or (for a ghost) the window it stands in for. Process names and paths
+//! are returned to the caller and never logged: log lines carry process ids and error codes only.
 //!
 //! Every `unsafe` block is a single FFI call (or a read of memory the OS just handed us) and
 //! carries a `SAFETY:` note. No Rust panic can unwind across the enumeration callbacks: they only
@@ -54,7 +59,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     WS_EX_TOOLWINDOW,
 };
 
-use super::{exe_name_from_path, ProcessInfo, SystemProbe};
+use super::{exe_name_from_path, ProcessEntry, ProcessInfo, SystemProbe};
 use crate::tracker::SessionState;
 
 /// Image name of the UWP frame host. Its windows belong to the hosted app's process.
@@ -308,6 +313,36 @@ impl SystemProbe for Win32Probe {
             .is_some_and(|process| process.exe_name.eq_ignore_ascii_case(LOCK_APP_EXE));
         classify_session(wts, screen_saver, lock_app)
     }
+
+    fn process_table(&mut self) -> Option<Vec<ProcessEntry>> {
+        let mut table = Vec::new();
+        let complete = for_each_snapshot_entry(|entry| {
+            table.push(ProcessEntry {
+                pid: entry.th32ProcessID,
+                parent_pid: entry.th32ParentProcessID,
+                exe_name: snapshot_name(entry),
+            });
+            true
+        });
+        complete.then_some(table)
+    }
+
+    fn process_created(&mut self, pid: u32) -> Option<u64> {
+        ProcessHandle::open(pid).ok()?.creation_time()
+    }
+
+    fn process_image_path(&mut self, pid: u32, created: u64) -> Option<String> {
+        let process = ProcessHandle::open(pid).ok()?;
+        // Same handle for both reads, so the path belongs to the process with this start time.
+        if process.creation_time()? != created {
+            return None;
+        }
+        process.image_path().ok()
+    }
+
+    fn image_is_console(&mut self, path: &str) -> Option<bool> {
+        super::is_console_image(path)
+    }
 }
 
 /// Processes owning a visible, unowned, non-tool, non-cloaked top-level window, excluding this
@@ -461,12 +496,26 @@ impl Drop for Snapshot {
 /// to the process itself. For processes `OpenProcess` refuses; costs one snapshot of the process
 /// list, so callers use it once per window, not once per poll.
 fn snapshot_exe_name(pid: u32) -> Option<String> {
+    let mut name = None;
+    for_each_snapshot_entry(|entry| {
+        if entry.th32ProcessID == pid {
+            name = Some(snapshot_name(entry));
+            return false;
+        }
+        true
+    });
+    name
+}
+
+/// Take one process snapshot and call `visit` for each entry until it returns false. Returns
+/// false when the snapshot could not be taken. The snapshot handle is closed before returning.
+fn for_each_snapshot_entry(mut visit: impl FnMut(&PROCESSENTRY32W) -> bool) -> bool {
     // SAFETY: plain FFI call; the returned handle is owned by `Snapshot` and closed on drop.
     let snapshot = match unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) } {
         Ok(handle) => Snapshot(handle),
         Err(err) => {
             log::debug!("CreateToolhelp32Snapshot failed: {err}");
-            return None;
+            return false;
         }
     };
     let mut entry = PROCESSENTRY32W {
@@ -477,15 +526,20 @@ fn snapshot_exe_name(pid: u32) -> Option<String> {
     // `dwSize` set, as the API requires.
     let mut found = unsafe { Process32FirstW(snapshot.0, &mut entry) };
     while found.is_ok() {
-        if entry.th32ProcessID == pid {
-            let name = &entry.szExeFile;
-            let len = name.iter().position(|&c| c == 0).unwrap_or(name.len());
-            return Some(String::from_utf16_lossy(&name[..len]));
+        if !visit(&entry) {
+            break;
         }
         // SAFETY: as for Process32FirstW.
         found = unsafe { Process32NextW(snapshot.0, &mut entry) };
     }
-    None
+    true
+}
+
+/// The image file name of a snapshot entry (`szExeFile`, NUL-terminated UTF-16).
+fn snapshot_name(entry: &PROCESSENTRY32W) -> String {
+    let name = &entry.szExeFile;
+    let len = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+    String::from_utf16_lossy(&name[..len])
 }
 
 fn process_info_from_path(pid: u32, exe_path: String) -> ProcessInfo {
@@ -976,6 +1030,93 @@ mod tests {
         assert!(name.eq_ignore_ascii_case(expected), "{name} vs {expected}");
         // Pids are multiples of 4; this one never exists.
         assert_eq!(snapshot_exe_name(u32::MAX - 2), None);
+    }
+
+    /// Kills and reaps a spawned child even when an assertion fails first.
+    struct Reaped(std::process::Child);
+
+    impl Drop for Reaped {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    #[test]
+    fn process_table_reads_the_parent_link_of_a_spawned_child() {
+        use std::process::{Command, Stdio};
+
+        let mut probe = Win32Probe::new();
+        let own = std::process::id();
+        // A short-lived console child: cmd.exe waiting on ping for about two seconds.
+        let child = Command::new("cmd")
+            .args(["/c", "ping", "-n", "3", "127.0.0.1"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn cmd.exe");
+        let child = Reaped(child);
+        let child_pid = child.0.id();
+
+        let table = probe.process_table().expect("a process snapshot");
+        let me = table
+            .iter()
+            .find(|entry| entry.pid == own)
+            .expect("own pid is listed");
+        assert!(!me.exe_name.is_empty());
+        let entry = table
+            .iter()
+            .find(|entry| entry.pid == child_pid)
+            .expect("the child is listed");
+        assert_eq!(
+            entry.parent_pid, own,
+            "th32ParentProcessID is the parent link"
+        );
+        assert!(entry.exe_name.eq_ignore_ascii_case("cmd.exe"));
+
+        // The PID-reuse guard relies on a child never being older than its parent.
+        let own_created = probe.process_created(own).expect("own creation time");
+        let child_created = probe
+            .process_created(child_pid)
+            .expect("child creation time");
+        assert!(child_created >= own_created);
+        let path = probe
+            .process_image_path(child_pid, child_created)
+            .expect("child image path");
+        assert!(exe_name_from_path(&path).eq_ignore_ascii_case("cmd.exe"));
+        drop(child);
+    }
+
+    #[test]
+    fn program_files_are_told_apart_by_subsystem() {
+        let mut probe = Win32Probe::new();
+        let windows = std::env::var("SystemRoot").unwrap_or_else(|_| r"C:\Windows".to_owned());
+        assert_eq!(
+            probe.image_is_console(&format!(r"{windows}\System32\cmd.exe")),
+            Some(true)
+        );
+        assert_eq!(
+            probe.image_is_console(&format!(r"{windows}\explorer.exe")),
+            Some(false)
+        );
+    }
+
+    #[test]
+    fn process_times_and_paths_are_guarded_by_creation_time() {
+        let mut probe = Win32Probe::new();
+        let own = std::process::id();
+        let created = probe.process_created(own).expect("own creation time");
+        let path = probe
+            .process_image_path(own, created)
+            .expect("own image path");
+        let exe = std::env::current_exe().expect("current exe");
+        let expected = exe.file_name().and_then(|name| name.to_str()).unwrap_or("");
+        assert!(exe_name_from_path(&path).eq_ignore_ascii_case(expected));
+        // A different start time means a different process: nothing is returned.
+        assert_eq!(probe.process_image_path(own, created.wrapping_add(1)), None);
+        assert_eq!(probe.process_created(0), None);
+        assert_eq!(probe.process_created(u32::MAX - 2), None);
     }
 
     #[test]

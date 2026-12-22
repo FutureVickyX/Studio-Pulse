@@ -24,6 +24,7 @@ import { UPLOADED_FIELDS, UPLOADED_SUMMARY } from '../../lib/sync';
 
 export const RECORDED: readonly string[] = [
   'Which tracked application was in front (its name)',
+  'With terminal detection on: which AI coding tool ran in that terminal (its name)',
   'When each stretch started and ended',
   'Whether that time was active or idle',
   'This device’s random identifier',
@@ -33,6 +34,7 @@ export const NEVER_RECORDED: readonly string[] = [
   'Screenshots or screen recordings',
   'Keystrokes, key counts or mouse movements',
   'Window titles, file names or file contents',
+  'Executable paths, the other programs running, or command lines',
   'Clipboard contents',
   'Browsing history, URLs or messages',
 ];

@@ -1,8 +1,14 @@
 # AI tools tracking: plan
 
 Date: 21 December 2026. Written by Claude Code for the owner and for Codex, who will implement it.
-Nothing here is built or tested. "Verified" in §3 means a vendor or package-manager source was
-found, not that a probe ran on a real install. The macOS port is in [macos-plan.md](macos-plan.md).
+Nothing here was built or tested when it was written. "Verified" in §3 means a vendor or
+package-manager source was found, not that a probe ran on a real install. The macOS port is in
+[macos-plan.md](macos-plan.md).
+
+Update, 22 December 2026: M1 and M3 are built. Of M2, the built-ins (W4, from researched
+matchers without probe records, by the owner's decision) and the matcher refresh on seed (the W5
+refresh) are built. Not built: W7 (the web Analytics "AI tools" group and digest subtotal) and the
+W5 notice, so M2 is not complete. See §10.
 
 ## 1. Summary
 
@@ -41,7 +47,8 @@ those started from that terminal, held in memory only. Leave web-only tools untr
 - **New built-ins.** They are seeded at every start with `ON CONFLICT DO NOTHING`
   (`store/applications.rs:28-59`). After onboarding they arrive disabled, with only the static line at
   `ApplicationsSettings.tsx:155-156`, and
-  later matcher fixes never reach existing installs. Only the matched id and a display-name
+  later matcher fixes never reached existing installs (now fixed by the refresh in §10). Only the
+  matched id and a display-name
   snapshot are stored and synced (`cloud/sync.rs:664-682`).
 - **Promises** (`privacy.md:3, 26-43`; `architecture.md:419-426`; `PrivacySettings.tsx:25-38`):
   "creative application", enabled apps only, no titles or URLs, paths in memory. None mentions
@@ -57,17 +64,17 @@ those started from that terminal, held in memory only. Leave web-only tools untr
 | Codex CLI | OpenAI | terminal | `codex.exe` in `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`; npm: `node.exe` starts `codex.exe` | n/a | `codex` | yes |
 | IDE extensions: Claude Code, Codex, GitHub Copilot | Anthropic, OpenAI, GitHub | VS Code and forks, JetBrains, Visual Studio | bundled `claude.exe` / `codex.exe app-server` as IDE children; Copilot has none of its own (`copilot-language-server.exe` in Visual Studio) | n/a | bundled | Codex yes, others to confirm |
 | Grok (chat) | xAI | web, mobile, X; no desktop chat app | browser | n/a | n/a | yes |
-| Grok Bot | xAI | desktop client (beta since Aug 2026), mobile | probably `Grok Bot.exe`: to confirm | to confirm | n/a | to confirm |
+| Grok Bot | xAI | desktop client (beta since Aug 2026), mobile | `Grok Bot.exe` in `%LOCALAPPDATA%\Programs\Grok Bot\` (or Program Files with `/allusers`, or Scoop) | `com.anysphere.sand` | n/a | sources (§10), not probed |
 | Grok Build (Cursor until 30 Nov 2026) | SpaceXAI | desktop IDE | still `Cursor.exe` in `%LOCALAPPDATA%\Programs\cursor\` (updates may move it to `Cursor_`) | `com.todesktop.230313mzl4w4u92` | `cursor`, `grok-build` | yes |
 | Grok Build CLI (was `cursor-agent`) | SpaceXAI | terminal | `grok.exe`, `gork.exe`, `agent.exe` (copies of `agent-host.exe`) in `%USERPROFILE%\.grok\bin`; `GROK_HOME` moves `bin`, so a `.grok` path filter misses custom homes | n/a | `grok` (may show as `agent-host`) | yes |
-| Gemini app | Google | desktop (Windows since Sep 2026), web, mobile | to confirm (installer `GeminiSetup.exe`) | `com.google.GeminiMacOS` | n/a | to confirm |
+| Gemini app | Google | desktop (Windows since Sep 2026), web, mobile | `Gemini.exe` and `GeminiAppLauncher.exe` in `%LOCALAPPDATA%\Google\Gemini\` (installer `GeminiSetup.exe`; one Chocolatey script) | `com.google.GeminiMacOS` | n/a | sources (§10), not probed |
 | Gemini CLI | Google | terminal (Node.js) | `node.exe`; only the command line (`@google/gemini-cli`) identifies it | n/a | `gemini` (node) | yes |
 | Antigravity, Antigravity IDE | Google | agent app; VS Code-based IDE | `Antigravity.exe`, `Antigravity IDE.exe` in `%LOCALAPPDATA%\Programs\Antigravity IDE\` (pre-2.0 installs ran the IDE as `Antigravity.exe`; the updater can relocate into a `_` subfolder) | `com.google.antigravity`, `com.google.antigravity-ide` | `antigravity-ide` | yes (forum and Chocolatey reports) |
-| Microsoft Copilot; Microsoft 365 Copilot | Microsoft | desktop (Copilot preinstalled), web, mobile | Copilot: package `Microsoft.Copilot_8wekyb3d8bbwe`, was `Copilot.exe`, 2026 build `mscopilot.exe` with a bundled `msedge.exe`. 365: `M365Copilot.exe` (was `WebViewHost.exe`) | `com.microsoft.m365copilot` (the `microsoft-copilot` cask's pkg id, container and prefs); Microsoft 365 Copilot to confirm | n/a | to confirm |
+| Microsoft Copilot; Microsoft 365 Copilot | Microsoft | desktop (Copilot preinstalled), web, mobile | Copilot: legacy package `Microsoft.Copilot_8wekyb3d8bbwe` with `Copilot.exe`; 2026 build `C:\Program Files (x86)\Microsoft\Copilot\Application\mscopilot.exe` with a private `msedge.exe`. 365: `M365Copilot.exe` (was `WebViewHost.exe`) in `Microsoft.MicrosoftOfficeHub_…`; the unified Copilot app replaces it in place | `com.microsoft.m365copilot` (the `microsoft-copilot` cask's pkg id, container and prefs); Microsoft 365 Copilot to confirm | n/a | paths from sources (§10); window owner not probed |
 | GitHub Copilot CLI | GitHub | terminal | WinGet `GitHub.Copilot`; npm pulls a native Windows build through the optional dependency `@github/copilot-win32-x64` (to confirm whether `copilot.exe` runs as a child of `node.exe`) | n/a | `copilot` | WinGet id yes; exe name to confirm |
-| GitHub Copilot app | GitHub | desktop (GA June 2026) | probably `GitHub Copilot.exe`: to confirm | `com.github.githubapp` | n/a | to confirm |
-| Devin Desktop (was Windsurf) | Cognition | desktop IDE; Devin CLI | `Devin.exe` (was `Windsurf.exe`); the CLI is also `devin.exe`, in `%LOCALAPPDATA%\devin\bin\` | `com.exafunction.windsurf` | `devin` | yes |
-| Perplexity; Comet browser | Perplexity | desktop app; AI browser | app to confirm; `comet.exe` in `%LOCALAPPDATA%\Perplexity\Comet\Application\` | `ai.perplexity.macv3`, `ai.perplexity.comet` | n/a | to confirm |
+| GitHub Copilot app | GitHub | desktop (GA June 2026) | `github.exe` in `%LOCALAPPDATA%\Programs\GitHub Copilot\` or `%ProgramFiles%\GitHub Copilot\` (only the Scoop manifest names the exe) | `com.github.githubapp` | n/a | sources (§10), not probed |
+| Devin Desktop (was Windsurf) | Cognition | desktop IDE; Devin CLI | `Devin.exe` (was `Windsurf.exe`) in `%LOCALAPPDATA%\Programs\Devin\` or `C:\Program Files\Devin\` (pre-rename installs keep their `Windsurf` folder); the CLI is also `devin.exe`, in `%LOCALAPPDATA%\devin\bin\` or a WinGet `CognitionAI.DevinCLI_…\bin\` folder | `com.exafunction.windsurf` | `devin` | yes |
+| Perplexity; Comet browser | Perplexity | desktop app; AI browser | Store-only MSIX `PerplexityAI.PerplexityApp_…__3jh4kjrg4dzr2`, exe name not yet seen; the retired app was `%LOCALAPPDATA%\Programs\perplexity\Perplexity.exe`. `comet.exe` in `%LOCALAPPDATA%\Perplexity\Comet\Application\` | `ai.perplexity.macv3`, `ai.perplexity.comet` | n/a | package from sources (§10); exe not probed |
 | LM Studio | Element Labs | desktop, `lms` CLI | `LM Studio.exe` in `%LOCALAPPDATA%\Programs\LM Studio\` | `ai.elementlabs.lmstudio` | `lms` | to confirm |
 | Ollama | Ollama | tray and chat app, CLI, always-on server | `ollama app.exe` (window, to confirm it owns the chat window); `ollama.exe` (server, CLI) | `com.electron.ollama` (`com.ollama.ollama` is only the launchctl label) | `ollama` | to confirm |
 | Comfy Desktop | Comfy Org | desktop (Electron) | to confirm (older `ComfyUI.exe`); generation runs in `python.exe` | `com.todesktop.241012ess7yxs0e` | `python`, `comfy` | to confirm |
@@ -98,17 +105,17 @@ separate `OpenAI.CodexPrimaryRuntime…` package is also installed; it owns no w
 | `chatgpt` | ChatGPT | `ChatGPT.exe`; `Codex.exe` + `OpenAI.Codex_` (covers the Codex app and Classic) | M1 |
 | `grok-build` | Grok Build (Cursor) | `Cursor.exe`; add `Grok Build.exe` once seen | M1 |
 | `terminal` (category `code`) | Terminal | `WindowsTerminal.exe`, `conhost.exe`, `cmd.exe`, `powershell.exe`, `pwsh.exe`, `wezterm-gui.exe`, `alacritty.exe`, `mintty.exe`. The terminal counts as a window like any app; with terminal detection on (tier b), the time goes to the AI CLI running inside it instead | M1 |
-| `windsurf` | Windsurf | `Windsurf.exe` and `Devin.exe` (the 2026 rename), each + install folder. The CLI `devin.exe` in `%LOCALAPPDATA%\devin\bin\` collides without a path (matching is case-insensitive), so probe the app folder first | M2 |
-| `grok-bot` | Grok Bot | to confirm; probe it first, since the owner asked for it | M2 |
-| `microsoft-copilot` | Microsoft Copilot | `Copilot.exe`, `mscopilot.exe`, `msedge.exe`, each + `Microsoft.Copilot_` | M2 |
-| `microsoft-365-copilot`, `github-copilot-app`, `gemini`, `perplexity` | as named | to confirm | M2 |
+| `windsurf` | Windsurf (Devin Desktop) | `Windsurf.exe`; `Devin.exe` + one of four app folders, so the Devin CLI's `devin.exe` never matches | M2, shipped (§10) |
+| `grok-bot` | Grok Bot | `Grok Bot.exe` | M2, shipped (§10) |
+| `microsoft-copilot` | Microsoft Copilot | `mscopilot.exe`; `msedge.exe` + `\Microsoft\Copilot`; `Copilot.exe` + `Microsoft.Copilot_`; and the Microsoft 365 Copilot app's `M365Copilot.exe` (merged: no separate entry) | M2, shipped (§10) |
+| `github-copilot-app`, `gemini`, `perplexity` | GitHub Copilot, Gemini, Perplexity | see §10 | M2, shipped (§10) |
 
 Out of scope by the owner's decision (21 December 2026): Antigravity, Kiro, Trae and the
 local-model apps (Ollama, LM Studio, Comfy). Their §3 rows stay as research only.
 
 All except `terminal` get category `ai` and are appended at the end of the JSON, so existing `sort_order` values and
 web colour slots don't move. Several unrelated programs are called `claude.exe`, and `devin.exe`
-matches `Devin.exe`, so those matchers need a `pathIncludes`. `msedge.exe` + `Microsoft.Copilot_`
+matches `Devin.exe`, so those matchers need a `pathIncludes`. `msedge.exe` + `\Microsoft\Copilot`
 outranks a plain `msedge.exe`, so Copilot's bundled Edge isn't counted as Edge. If Topaz is added,
 it goes in `photo` and `video`. Comet is a browser and stays a custom app.
 
@@ -195,7 +202,7 @@ extension, which is a later decision.
 - **Onboarding and Settings › Applications** group by category, so "AI tools" appears with no new
   layout. "Creative app" (Welcome step `Onboarding.tsx:152`, `privacy.md:3`) becomes "the apps you choose".
 - **Existing users.** New built-ins arrive off, which is right, except where a new built-in has a
-  `pathIncludes` matcher (`claude`, `chatgpt` with `Codex.exe`, later `devin-desktop` and
+  `pathIncludes` matcher (`claude`, `chatgpt` with `Codex.exe`, later `windsurf` and
   `microsoft-copilot`). It then outranks a user's custom app on the same exe (rank 3 against 1),
   arrives disabled, and the process becomes Disabled, so that time silently stops being recorded.
   Rule: when seeding after onboarding, a new built-in must not outrank an enabled custom app with
@@ -205,9 +212,11 @@ extension, which is a later decision.
   - New rows are seeded at `max(sort_order) + 10`, so they never tie with a custom app.
   - Migration 0003 adds a `matchers_customised` flag. Seeding then refreshes the matchers of
     built-ins the user hasn't edited, but never their name, enabled state or category.
-  - SQL can't see the compiled defaults, so Rust sets the flag right after 0003: 1 where
-    `matchers_json` differs from the current defaults, else 0. The defaults file is unchanged
-    since `f7cabc3`, so untouched rows still match them.
+  - SQL can't see the defaults, so Rust sets the flag right after 0003: 1 where `matchers_json`
+    differs from the defaults version-2 builds seeded, else 0. The defaults file was unchanged
+    from `f7cabc3` until 0003, so those defaults are frozen in
+    `migrations/0003_v2_default_matchers.json`, and the comparison never uses the running build's
+    defaults (0003 can run inside any later release).
   - `save` always rewrites `matchers_json` (`store/applications.rs:152-167`), so set the flag only
     when the saved matchers differ from the defaults. Reset clears it. Reset also rewrites
     `sort_order = index*10` (`applications.rs:37-45, 101-104`), which can bring back the tie that
@@ -228,11 +237,11 @@ extension, which is a later decision.
 | --- | --- | --- |
 | W1 | `ai` category end to end; migration 0003 with `matchers_customised`; tests | M |
 | W2 | M1 built-ins, `REQUIRED_APPS`, matching tests on sample paths | S |
-| W3 | Probe sessions on a real PC for each "to confirm" tool (exe and path recorded) | M |
-| W4 | M2 built-ins from the probe records | S |
-| W5 | "New built-in apps" notice; matcher refresh on seed | M |
+| W3 | Probe sessions on a real PC for each "to confirm" tool (exe and path recorded). Not a gate for M2 any more (owner, 22 December 2026); the open probes are listed in §10 | M |
+| W4 | M2 built-ins, from researched matchers instead of probe records (done) | S |
+| W5 | "New built-in apps" notice (not built); matcher refresh on seed (done) | M |
 | W6 | Copy: README, privacy, architecture, onboarding, Privacy settings | S |
-| W7 | Web Analytics "AI tools" group and digest subtotal | M |
+| W7 | Web Analytics "AI tools" group and digest subtotal (not built) | M |
 | W8 | Terminal detection: snapshot and walk, `host` matchers, service hook, setting, copy, tests | L |
 
 For AI tools, [macos-plan.md](macos-plan.md) must add a `bundleId` matcher (ids in §3) and the
@@ -249,7 +258,7 @@ Titles and URLs would need Accessibility or Screen Recording, so they are not pl
   names, such as `C:\Program Files\WindowsApps\Claude_1.2.3.0_x64__pzs8sxrjxfjjc\app\Claude.exe`,
   and probe the Microsoft Store build, whose publisher id may differ. Cover the four `claude.exe`
   paths (MSIX, legacy `AnthropicClaude`, the Desktop helper, the CLI), `devin.exe` versus `Devin.exe`, `ChatGPT.exe` and `Codex.exe` under
-  `OpenAI.Codex_`, and `msedge.exe` under `Microsoft.Copilot_` (a plain `msedge.exe` stays
+  `OpenAI.Codex_`, and `msedge.exe` under `\Microsoft\Copilot` (a plain `msedge.exe` stays
   unknown). Also cover `Cursor.exe` in a `Cursor_` folder and the `ai` round trip.
 - **Terminal walk, on a fake process table.** It finds descendants, ignores a parent newer than its
   child, caps cycles and depth, and picks the best rank. It does nothing with the setting off, and
@@ -271,7 +280,7 @@ Titles and URLs would need Accessibility or Screen Recording, so they are not pl
 | Milestone | Exit criteria |
 | --- | --- |
 | M1: category and verified desktop apps | W1, W2, W6 merged; tests pass; the probe on the owner's PC matches each M1 app; an upgraded install shows them off under "AI tools" |
-| M2: confirmed batch and web grouping | W3, W4, W5, W7; each M2 entry has a probe record in its pull request |
+| M2: confirmed batch and web grouping | W4, the W5 refresh, W7. Changed on 22 December 2026: M2 ships from researched matchers without probe records; probes follow and corrections reach installs through the refresh |
 | M3: opt-in terminal detection | W8 and its copy in one pull request; the §7 manual matrix done; off by default |
 
 Owner decisions (21 December 2026; "default" marks the plan's recommendation, taken because the
@@ -285,6 +294,10 @@ owner said to proceed):
    opt-in walk credits the AI CLI running inside it. Built with M1, as M3.
 5. **Web tools:** untracked this phase (default).
 6. **Team visibility:** open.
+7. **M2 without probes (22 December 2026).** An app does not need to be installed on a test PC
+   to be offered for selection, so the rest of the in-scope list ships now as built-ins, all off,
+   from matchers two researchers produced and cross-checked. Microsoft 365 Copilot is merged into
+   Microsoft Copilot. Comet stays a custom app.
 
 In scope (the owner's list): Claude, ChatGPT, Grok Bot, Grok Build, Windsurf, Copilot, Gemini and
 Perplexity, plus the terminal CLIs.
@@ -292,8 +305,8 @@ Perplexity, plus the terminal CLIs.
 ## 9. Risks and open questions
 
 - **Names change with updates.** `Codex.exe` became `ChatGPT.exe`, Copilot became `mscopilot.exe`
-  with Edge inside, and Cursor became Grok Build, installed in `Cursor_` folders. Without W5, a
-  fixed matcher never reaches existing installs.
+  with Edge inside, and Cursor became Grok Build, installed in `Cursor_` folders. The refresh on
+  seed (§10) carries a fixed matcher to every install that hasn't edited it.
 - **Store-packaged apps.** There is no AUMID lookup, so versioned `WindowsApps` folders need the
   package-name prefix (`OpenAI.Codex_`, `Microsoft.Copilot_`) or the publisher-id suffix
   (`__pzs8sxrjxfjjc`). The family name `Name_PublisherId` never appears whole in a `WindowsApps`
@@ -304,9 +317,82 @@ Perplexity, plus the terminal CLIs.
 - **Attention versus work.** Agents work while the user is elsewhere, and only foreground time
   counts; the docs should say so. **Privacy perception:** "not employee monitoring" must hold once
   a studio sees AI time, and off-by-default plus per-app toggles are the guard.
-- **Open questions.** Every "to confirm" in §3 needs a probe record. Does a classic console report
-  its shell as the window owner? Does `ollama app.exe` own the chat window? Where does Devin
-  Desktop install?
+- **Open questions.** Every "to confirm" in §3 needs a probe record, and so does each M2 entry
+  (§10). Does a classic console report its shell as the window owner? Does `ollama app.exe` own
+  the chat window? (Where Devin Desktop installs is now answered by the vendor: §10.)
+
+## 10. M2 as shipped (22 December 2026)
+
+The owner decided on 22 December 2026 that an app doesn't need to be installed on a test PC to be
+offered for selection. So the rest of the in-scope list ships now as built-ins in the `ai`
+category, all off (`enabledByDefault: false`), appended after `grok-build-cli` in the order below.
+The matchers come from two researchers, one checking the other, using vendor docs, winget, Scoop
+and Chocolatey manifests, Microsoft Learn and file libraries. None has a probe record yet.
+"Confirmed" means sources name both the exe and the folder; "likely" means the folder is sourced
+but the exe rests on one source or on inference.
+
+| id | Display name | Matchers | Confidence | Must never match |
+| --- | --- | --- | --- | --- |
+| `windsurf` | Windsurf (Devin Desktop) | `Windsurf.exe`; `Devin.exe` + `\Programs\Windsurf\`, `\Program Files\Windsurf\`, `\Programs\Devin\` or `\Program Files\Devin\` (four matchers) | confirmed | the Devin CLI's `devin.exe` in `%LOCALAPPDATA%\devin\bin\` or a WinGet `CognitionAI.DevinCLI_…\bin\` folder |
+| `grok-bot` | Grok Bot | `Grok Bot.exe`, no path (per-user, all-users and Scoop installs) | confirmed | the Grok Build CLI's `grok.exe`. No `Grok.exe` fallback: a `grok.exe` started outside a terminal owns its own console window |
+| `microsoft-copilot` | Microsoft Copilot | `mscopilot.exe`; `msedge.exe` + `\Microsoft\Copilot`; `Copilot.exe` + `Microsoft.Copilot_`; `M365Copilot.exe` | likely (`M365Copilot.exe`: confirmed) | real Edge (`\Microsoft\Edge\Application`, Beta, Dev, SxS, `EdgeCore`), WebView2 (`msedgewebview2.exe`), the GitHub Copilot CLI's `copilot.exe` (npm, or WinGet `GitHub.Copilot_Microsoft.Winget.Source_8wekyb3d8bbwe`), the Office hub's `WebViewHost.exe` in `Microsoft.MicrosoftOfficeHub_…` (any build) |
+| `github-copilot-app` | GitHub Copilot | `github.exe` + `\GitHub Copilot` (Insiders too); `github.exe` + `\github-copilot\` (Scoop); `GitHub Copilot.exe` | likely | GitHub Desktop, `gh.exe`, the Copilot CLI, the old GitHub for Windows `GitHub.exe` |
+| `gemini` | Gemini | `Gemini.exe` + `\Google\Gemini\`; `GeminiAppLauncher.exe` + `\Google\Gemini\` | likely | the unofficial wrapper at `%LOCALAPPDATA%\Programs\Gemini\Gemini.exe`, `C:\Program Files\Gemini Desktop\`, Chrome |
+| `perplexity` | Perplexity | `Perplexity*.exe` + `PerplexityAI.PerplexityApp_` (the Store app); `Perplexity.exe` + `\Programs\perplexity\` (the retired app) | likely | Comet (`comet.exe`), any other `Perplexity.exe` |
+
+- **One matcher deviates from the research** (the Office hub's `WebViewHost.exe`, dropped; see
+  below). Display names follow the owner's brief ("Windsurf (Devin Desktop)", "GitHub Copilot"). The research had already replaced a proposed `*.exe` +
+  package matcher for Perplexity with `Perplexity*.exe`, because validation rejects `*.exe`.
+- **Microsoft 365 Copilot is merged into Microsoft Copilot.** Microsoft replaced the Microsoft 365
+  Copilot app in place with the unified Copilot app (same package identity, window now owned by
+  `mscopilot.exe`), so a separate entry would show zero time on updated PCs.
+- **The research's `WebViewHost.exe` + `Microsoft.MicrosoftOfficeHub_` matcher was dropped**
+  (review, 22 December 2026). It matches every build of that package, and before the Copilot
+  rename the package was the preinstalled Microsoft 365 (Office) document launcher, so browsing
+  recent files there would have counted as AI time. `M365Copilot.exe` exists only in the
+  Copilot-branded builds. Early Copilot-branded builds that still ran `WebViewHost.exe` go
+  untracked; a user who wants them can add a custom application.
+- **Comet stays a custom app.** It is a full Chromium browser, so as a built-in every page browsed
+  in it would count as AI time.
+- Every matcher passes validation and no two built-ins share one. The Rust registry tests cover
+  each entry on the sample paths from the research and every "must never match" case above.
+  Copilot's private `msedge.exe` (path + exact, rank 3) also outranks a user's bare `msedge.exe`
+  custom app (rank 1).
+- **Terminal detection.** `Copilot.exe` and `Devin.exe` are now window names (path-qualified), so
+  the walk doesn't go below a `copilot.exe` or `devin.exe` started from a terminal. The Copilot
+  CLI itself still counts, and the Microsoft Copilot app in front no longer has even its program
+  file read.
+
+**Refresh on seed (W5, refresh part): built.** At every start, in the seeding transaction, each
+built-in row with `matchers_customised = 0` whose matchers differ from its current default gets
+the default. Name, category (users can change it), enabled state, report inclusion, sort order and
+timestamps are left alone, and so are custom applications, built-ins with edited matchers and rows
+whose id is no longer a default. A second run changes nothing. Startup logs only the counts added
+and refreshed. The tracker's registry is read after seeding, so it uses the refreshed matchers
+straight away. Details: [architecture.md](architecture.md) §5.
+
+- Migration 0003 marks rows whose matchers differ from the frozen version-2 defaults
+  (`migrations/0003_v2_default_matchers.json`) as customised, not from the running build's
+  defaults. So a later release may change the 21 original built-ins' matchers, and the change
+  still reaches untouched installs that skipped the release shipping 0003.
+- **Not built:** the one-time "New built-in apps" notice. Nothing tells the user that a matcher
+  was refreshed.
+- A future refresh that makes a switched-off built-in's matcher more specific can outrank an
+  enabled custom application on the same program that is newer than the built-in, and that time
+  would stop being recorded. Nothing shipped so far does this.
+
+**Open probes** (`npm run probe -- --list --show-path` on a PC with the app installed). A
+correction ships as a change to the defaults file and reaches every untouched install through the
+refresh.
+
+1. Which process owns the Microsoft Copilot window: `mscopilot.exe` or its private `msedge.exe`
+   (both matched). If that `msedge.exe` turns out not to sit under `\Microsoft\Copilot`, its
+   matcher misses.
+2. The exe name inside the Perplexity MSIX. It is matched only if it starts with `Perplexity`.
+3. Whether `GeminiAppLauncher.exe` owns the Alt+Space overlay. The Gemini folder itself rests on
+   one Chocolatey script; a Store build or a move to `%LOCALAPPDATA%\Programs\Gemini` would miss.
+4. The exe names of Devin Next and Windsurf Next. No source names them.
+5. The GitHub Copilot app's exe. Only the Scoop manifest names `github.exe`.
 
 ## Sources
 
@@ -315,6 +401,7 @@ Perplexity, plus the terminal CLIs.
 - xAI: https://grok.com/product/download ; https://docs.grok.com/build/overview.md ; https://computingforgeeks.com/install-grok-build-windows/ ; https://forum.cursor.com/t/cursor-moved-itself-to-underscore-folder-windows/155677
 - Google: https://workspaceupdates.googleblog.com/2026/09/the-gemini-desktop-app-is-now-available-for-Windows.html ; https://raw.githubusercontent.com/google-gemini/gemini-cli/main/docs/get-started/installation.mdx
 - Microsoft and GitHub: https://learn.microsoft.com/en-us/answers/questions/3878618/microsoft-copilot-does-not-open ; https://windowslatest.com/2026/04/05/new-copilot-for-windows-11-includes-a-full-microsoft-edge-package-uses-more-ram ; https://mc.merill.net/message/MC1141945 ; https://docs.github.com/en/copilot/how-tos/set-up/install-copilot-cli ; https://code.visualstudio.com/docs/agents/concepts/agent-host
+- M2 research (22 December 2026): https://docs.devin.ai/desktop/getting-started.md ; https://docs.grok.com/grok-bot/deployment.md ; https://learn.microsoft.com/en-us/windows/client-management/deploy-unified-copilot-app ; https://github.com/LOLBAS-Project/LOLBAS/blob/master/yml/OtherMSBinaries/Mscopilot.yml ; https://www.perplexity.ai/help-center/en/articles/19800002-get-started.md ; winget manifests `CognitionAI.DevinDesktop`, `xAI.GrokBot`, `GitHub.CopilotApp`, `Google.GeminiDesktop` in https://github.com/microsoft/winget-pkgs ; Scoop Extras `grok-bot.json` and `github-copilot.json` in https://github.com/ScoopInstaller/Extras ; https://community.chocolatey.org/packages/gemini-desktop ; https://community.chocolatey.org/packages/windsurf
 - Grok Build installer: https://x.ai/cli/unified/install.ps1 . Antigravity: Google AI developer forum and Chocolatey package reports
 - Others: https://docs.devin.ai/desktop/devin-desktop-faq.md ; https://raw.githubusercontent.com/ollama/ollama/main/docs/windows.mdx ; https://lmstudio.ai/docs/cli ; https://docs.comfy.org/installation/desktop/windows.md
 - macOS bundle ids: the Homebrew casks in https://github.com/Homebrew/homebrew-cask (`claude`, `claude-code`, `chatgpt`, `codex`, `grok-build-app`, `grok-build`, `google-gemini`, `antigravity`, `microsoft-copilot`, `github-copilot-app`, `devin-desktop`, `perplexity`, `comet`, `lm-studio`, `ollama-app`, `comfy`, `kiro`, `trae`, `warp`, `zed`, `topaz-photo`) and its `cask_renames.json`

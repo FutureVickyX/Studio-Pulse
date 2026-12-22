@@ -67,6 +67,18 @@ describe('validateProcessMatcher', () => {
     ]);
   });
 
+  it('accepts host "terminal" (a command-line tool), host null or no host, and nothing else', () => {
+    expect(validateProcessMatcher({ exe: 'claude.exe', host: 'terminal' })).toEqual({
+      ok: true,
+      value: { exe: 'claude.exe', host: 'terminal' },
+    });
+    expect(validateProcessMatcher({ exe: 'agent.exe', pathIncludes: '.grok', host: 'terminal' }).ok).toBe(true);
+    expect(validateProcessMatcher({ exe: 'Claude.exe', host: null })).toEqual({ ok: true, value: { exe: 'Claude.exe', host: null } });
+    expect(issuesOf(validateProcessMatcher({ exe: 'claude.exe', host: 'browser' }))).toEqual(['host: must be one of: terminal']);
+    expect(issuesOf(validateProcessMatcher({ exe: 'claude.exe', host: 'Terminal' }))).toEqual(['host: must be one of: terminal']);
+    expect(validateProcessMatcher({ exe: 'claude.exe', host: true }).ok).toBe(false);
+  });
+
   it('rejects unknown keys and non-objects', () => {
     expect(issuesOf(validateProcessMatcher({ exe: 'Designer.exe', path: 'C:\\x' }))).toEqual(['unknown field "path"']);
     expect(validateProcessMatcher('Photoshop.exe').ok).toBe(false);
@@ -134,7 +146,21 @@ describe('validateApplicationInput', () => {
 
   it('requires a known category', () => {
     expect(issuesOf(validateApplicationInput({ ...valid, category: 'games' }))).toEqual([
-      'category: must be one of: design, motion, video, 3d, photo, audio, publishing, code, other',
+      'category: must be one of: design, motion, video, 3d, photo, audio, publishing, code, ai, other',
+    ]);
+    const ai = validateApplicationInput({ ...valid, category: 'ai' });
+    expect(ai.ok && ai.value.category).toBe('ai');
+  });
+
+  it('keeps terminal matchers in a save_application payload', () => {
+    const result = validateApplicationInput({
+      ...valid,
+      category: 'ai',
+      matchers: [{ exe: 'claude.exe', pathIncludes: null, host: 'terminal' }, { exe: 'claude-beta.exe', host: null }],
+    });
+    expect(result.ok && result.value.matchers).toEqual([
+      { exe: 'claude.exe', pathIncludes: null, host: 'terminal' },
+      { exe: 'claude-beta.exe', host: null },
     ]);
   });
 
