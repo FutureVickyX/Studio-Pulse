@@ -24,6 +24,8 @@
   --side-gap: 14px;
   /* Where the rows' contents start and end, inside their fill. */
   --side-inset: 9px;
+  /* The button of a row's chevron. */
+  --side-toggle: 28px;
   --side-heat-h: clamp(48px, 7.5vh, 62px);
   /* Holds the rail. No z-index: menus inside must stay above the page. */
   position: relative;
@@ -312,15 +314,20 @@ button.web-side-card:is(:hover, [aria-expanded='true'], [data-current]) { backgr
 }
 .web-nav__item[aria-current="page"] .web-nav__dot { background: currentColor; }
 
-/* The chevron lies over the end of its row, so the row's fill runs under it. */
-.web-nav__row--parent > .sp-tooltip-anchor > .web-nav__item { padding-right: 38px; }
+/* The chevron lies over the end of its row, so the row's fill runs under it. Where one row has a
+   chevron, every row leaves its room: the counts share a column, and the chevrons the edge. */
+.web-nav:has(> li > .web-nav__row--parent) > li > .web-nav__row > .sp-tooltip-anchor > .web-nav__item {
+  padding-right: calc(var(--side-toggle) + 4px);
+}
 .web-nav__toggle {
   position: absolute;
-  inset: 0 4px 0 auto;
+  inset: 0 0 0 auto;
   display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
+  place-items: center end;
+  width: var(--side-toggle);
+  height: var(--side-toggle);
+  /* The icon's own margin is part of the inset. */
+  padding-right: calc(var(--side-inset) - 5px);
   margin-block: auto;
   border-radius: var(--web-radius-inset);
   color: var(--sp-text-muted);
@@ -453,8 +460,6 @@ button.web-side-card:is(:hover, [aria-expanded='true'], [data-current]) { backgr
 
 /* Touch-sized rows in the web workspace's drawer. */
 @media (max-width: 760px) {
-  .web-sidebar { --side-pad: 16px; --side-row: 42px; }
-  .web-nav__toggle { width: 38px; height: 38px; }
-  .web-nav__row--parent > .sp-tooltip-anchor > .web-nav__item { padding-right: 46px; }
+  .web-sidebar { --side-pad: 16px; --side-row: 42px; --side-toggle: 38px; }
   .web-find .sp-kbd { display: none; }
 }
