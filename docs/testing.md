@@ -155,6 +155,6 @@ Have the target apps installed. Use `npm run probe` side by side when something 
 | 13 | Lock screen | Focus an app, press Win+L for 2 min, unlock | The interval ends at lock. Nothing is recorded while locked. |
 | 14 | Single instance | Launch Studio Pulse a second time | The existing window comes to the front and no second tray icon appears |
 | 15 | Minimize to tray | Close the main window | The window hides and tracking continues (tray state unchanged) |
-| 16 | Workspace links | In a build with `STUDIO_PULSE_WORKSPACE_URL`, click Tasks, then press Ctrl+3 and Ctrl+4 | The default browser opens the workspace on Tasks, Notes and Projects. In a build without it, the entries say the build doesn't link to a workspace and nothing opens. |
+| 16 | Workspace links | In a build with `STUDIO_PULSE_WORKSPACE_URL`, click Tasks, then press Ctrl+3 and Ctrl+4 | The workspace opens in its own Studio Pulse window on Tasks, Notes and Projects. In a build without it, the entries say the build doesn't link to a workspace and nothing opens. |
 
 Record results (pass/fail, Windows build, app versions) in the release notes for each build.
