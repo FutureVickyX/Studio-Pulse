@@ -59,7 +59,9 @@
   padding: 0 12px;
 }
 
+/* A long text beside it never squeezes it. */
 .sp-btn--icon {
+  flex: none;
   width: var(--sp-btn-h);
   padding: 0;
 }
@@ -92,6 +94,23 @@
 
 .sp-btn--ghost:hover:not(:disabled) {
   background: var(--sp-hover);
+  color: var(--sp-text);
+}
+
+/* In a line of text: the text's own size, underlined, in the orange text colour. */
+.sp-btn.sp-btn--link {
+  height: auto;
+  padding: 0;
+  border: 0;
+  color: var(--sp-accent-text);
+  font-size: inherit;
+  line-height: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.sp-btn--link:hover:not(:disabled) {
   color: var(--sp-text);
 }
 
@@ -327,6 +346,24 @@
 .sp-input:disabled,
 .sp-select:disabled {
   opacity: 0.5;
+}
+
+/* Two classes, here and on the link button: workspace.css sizes .sp-input and .sp-btn after this file. */
+.sp-input.sp-textarea {
+  height: auto;
+  min-height: 64px;
+  padding-block: 8px;
+  resize: vertical;
+  line-height: 1.45;
+  font-family: inherit;
+}
+
+/* The placeholder keeps the size and case of the text people will write. */
+.sp-input.sp-textarea::placeholder {
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: normal;
+  text-transform: none;
 }
 
 .sp-input--sm,
@@ -1087,6 +1124,26 @@
 
 .sp-tooltip-anchor {
   display: contents;
+}
+
+.sp-info {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  /* Its hover area is taller than a label: don't let it move the label's line. */
+  margin-block: -3px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--sp-radius-sm);
+  background: none;
+  color: var(--sp-text-faint);
+}
+
+.sp-info:hover {
+  color: var(--sp-text);
+  background: var(--sp-hover);
 }
 
 .sp-tooltip {

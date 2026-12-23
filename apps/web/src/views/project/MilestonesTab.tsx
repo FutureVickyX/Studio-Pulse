@@ -22,6 +22,7 @@ import {
   Menu,
   Select,
   Switch,
+  TextArea,
   TextInput,
 } from '@studio-pulse/ui';
 
@@ -463,9 +464,8 @@ export function MilestoneDialog({
           </Field>
         </div>
         <Field label="Description" htmlFor="milestone-description" error={descriptionError} hint="Can be shown in a client report when you include descriptions.">
-          <textarea
+          <TextArea
             id="milestone-description"
-            className="sp-input web-textarea"
             rows={3}
             readOnly={readOnly}
             value={shown.description}
@@ -473,9 +473,8 @@ export function MilestoneDialog({
           />
         </Field>
         <Field label="Internal notes" htmlFor="milestone-notes" error={notesError} hint="Only for the team: never included in a client report.">
-          <textarea
+          <TextArea
             id="milestone-notes"
-            className="sp-input web-textarea"
             rows={3}
             readOnly={readOnly}
             value={shown.internal_notes}

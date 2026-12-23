@@ -1,6 +1,8 @@
 /** Display formatting for the workspace (dates in the viewer's time zone). */
 
-import { currentTimeZone, formatDuration, localDayKey } from '@studio-pulse/time-engine';
+import { currentTimeZone, formatClockTime, formatDuration, localDayKey } from '@studio-pulse/time-engine';
+
+import { UI_LOCALE } from './locale';
 
 export const TIME_ZONE = currentTimeZone();
 
@@ -14,7 +16,7 @@ export function formatDay(day: string, now = Date.now()): string {
   if (!year || !month || !date) return day;
   const value = new Date(Date.UTC(year, month - 1, date, 12));
   const sameYear = todayKey(now).slice(0, 4) === day.slice(0, 4);
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(UI_LOCALE, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -27,7 +29,7 @@ export function formatDay(day: string, now = Date.now()): string {
 export function formatLongDay(day: string): string {
   const [year, month, date] = day.split('-').map(Number);
   if (!year || !month || !date) return day;
-  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
+  return new Intl.DateTimeFormat(UI_LOCALE, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
     new Date(Date.UTC(year, month - 1, date, 12)),
   );
 }
@@ -36,7 +38,7 @@ export function formatLongDay(day: string): string {
 export function formatLongDate(iso: string): string {
   const ms = Date.parse(iso);
   if (Number.isNaN(ms)) return '';
-  return new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'long', year: 'numeric', timeZone: TIME_ZONE }).format(ms);
+  return new Intl.DateTimeFormat(UI_LOCALE, { day: 'numeric', month: 'long', year: 'numeric', timeZone: TIME_ZONE }).format(ms);
 }
 
 /** An instant → "14:05" today, "Mon 14:05" this week, "3 Nov" otherwise. */
@@ -45,10 +47,10 @@ export function formatWhen(iso: string, now = Date.now()): string {
   if (Number.isNaN(ms)) return '';
   const day = localDayKey(ms, TIME_ZONE);
   const today = todayKey(now);
-  const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', timeZone: TIME_ZONE }).format(ms);
+  const time = formatClockTime(ms, TIME_ZONE, UI_LOCALE);
   if (day === today) return time;
   if (now - ms < 6 * 86_400_000 && ms <= now) {
-    const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: TIME_ZONE }).format(ms);
+    const weekday = new Intl.DateTimeFormat(UI_LOCALE, { weekday: 'short', timeZone: TIME_ZONE }).format(ms);
     return `${weekday} ${time}`;
   }
   return formatDay(day, now);
@@ -66,12 +68,9 @@ export function formatRelative(iso: string, now = Date.now()): string {
   return formatWhen(iso, now);
 }
 
-// Long lists format thousands of times; making a formatter is the slow part.
-const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', timeZone: TIME_ZONE });
-
 export function formatClock(iso: string): string {
   const ms = Date.parse(iso);
-  return Number.isNaN(ms) ? '' : clock.format(ms);
+  return Number.isNaN(ms) ? '' : formatClockTime(ms, TIME_ZONE, UI_LOCALE);
 }
 
 export { formatDuration };

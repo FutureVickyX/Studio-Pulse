@@ -7,6 +7,7 @@
 
 export {
   assignApplicationColors,
+  BAR_COLOR,
   colorFor,
   OTHER_COLOR,
   SERIES_COLORS,

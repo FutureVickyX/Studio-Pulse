@@ -1,9 +1,10 @@
 /**
  * The Analytics cards built from the task list (the current state, not from recorded time): task
- * progress, upcoming deadlines and assigned projects. Counts only, no scores.
+ * progress, the viewer's own tasks and assigned projects. Counts only, no scores.
  */
 
-import { Badge, Card, IconCalendar, IconProjects, IconTasks } from '@studio-pulse/ui';
+import type { ReactNode } from 'react';
+import { Badge, Card, IconProjects, IconTasks } from '@studio-pulse/ui';
 
 import { MEASUREMENTS, PROGRESS_STATUSES } from '../../lib/analytics';
 import type { AssignedProject, TaskProgressSummary } from '../../lib/analytics';
@@ -22,10 +23,12 @@ import { CardBody } from './shared';
 export interface TaskProgressProps {
   /** `summarizeTaskProgress(...)`, or null while the tasks load. */
   summary: TaskProgressSummary | null;
+  /** Shown between the counts and the definition line. */
+  children?: ReactNode;
 }
 
 /** The status breakdown with Overdue and Due in the next 7 days, and the definition line. */
-export function TaskProgress({ summary }: TaskProgressProps) {
+export function TaskProgress({ summary, children }: TaskProgressProps) {
   if (!summary) return null;
   return (
     <>
@@ -47,6 +50,7 @@ export function TaskProgress({ summary }: TaskProgressProps) {
           <dd>{summary.dueSoon}</dd>
         </div>
       </dl>
+      {children}
       <p className="web-footnote">{MEASUREMENTS.taskProgress}</p>
     </>
   );
@@ -80,7 +84,7 @@ export function TaskProgressCard({ title, summary, loading, problem, onRetry, he
 }
 
 // ---------------------------------------------------------------------------------------------
-// Task lists: upcoming deadlines (and, in Project Insights, awaiting review and overdue)
+// Task lists: my tasks (and, in Project Insights, awaiting review and overdue)
 // ---------------------------------------------------------------------------------------------
 
 export interface TaskListProps {
@@ -110,28 +114,32 @@ export function TaskList({ items, today, 'aria-label': ariaLabel }: TaskListProp
   );
 }
 
-export interface UpcomingDeadlinesCardProps extends SourceState {
+export interface MyTasksCardProps extends SourceState {
+  /** `summarizeTaskProgress(...)`, or null while the tasks load. */
+  summary: TaskProgressSummary | null;
   /** `taskListItems(upcomingDeadlines(...))`: open tasks overdue or due within 7 days, by due date. */
-  items: ReadonlyArray<TaskListItem>;
+  deadlines: ReadonlyArray<TaskListItem>;
   today: string;
-  title?: string;
 }
 
-export function UpcomingDeadlinesCard({ items, today, loading, problem, onRetry, title = 'Upcoming deadlines' }: UpcomingDeadlinesCardProps) {
+/** The viewer's tasks: how many in each status, then the ones with a date coming up. */
+export function MyTasksCard({ summary, deadlines, today, loading, problem, onRetry }: MyTasksCardProps) {
   return (
-    <Card title={title} description="Your open tasks that are overdue or due in the next 7 days." headingLevel={2}>
+    <Card title="My tasks" headingLevel={2}>
       <CardBody
         loading={loading}
-        loadingLabel="Loading deadlines"
+        loadingLabel="Loading your tasks"
         problem={problem}
         onRetry={onRetry}
         problemTitle="Couldn’t load the tasks"
-        empty={items.length === 0}
-        emptyTitle="Nothing due in the next 7 days"
-        emptyText="Open tasks assigned to you show here when they have a due date coming up."
-        emptyIcon={<IconCalendar size={20} />}
+        empty={summary === null || summary.total === 0}
+        emptyTitle="No tasks for this selection"
+        emptyText="Tasks assigned to you show here, whatever the range."
+        emptyIcon={<IconTasks size={20} />}
       >
-        <TaskList items={items} today={today} aria-label={title} />
+        <TaskProgress summary={summary}>
+          {deadlines.length > 0 ? <TaskList items={deadlines} today={today} aria-label="Overdue or due in the next 7 days" /> : null}
+        </TaskProgress>
       </CardBody>
     </Card>
   );

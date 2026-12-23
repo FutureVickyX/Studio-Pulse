@@ -199,14 +199,7 @@ button.web-side-card:is(:hover, [aria-expanded='true'], [data-current]) { backgr
   color: var(--sp-text-muted);
   font-size: var(--sp-text-md);
 }
-.web-find kbd {
-  margin-left: auto;
-  padding: 1px 5px;
-  border: var(--web-panel-border);
-  border-radius: var(--sp-radius-sm);
-  font: var(--sp-text-xs)/1.45 var(--sp-font-mono);
-  white-space: nowrap;
-}
+.web-find .sp-kbd { margin-left: auto; white-space: nowrap; }
 .web-side-tools .web-side-square { width: var(--web-control-height); height: var(--web-control-height); }
 
 /* Active time --------------------------------------------------------------------------------- */
@@ -463,5 +456,5 @@ button.web-side-card:is(:hover, [aria-expanded='true'], [data-current]) { backgr
   .web-sidebar { --side-pad: 16px; --side-row: 42px; }
   .web-nav__toggle { width: 38px; height: 38px; }
   .web-nav__row--parent > .sp-tooltip-anchor > .web-nav__item { padding-right: 46px; }
-  .web-find kbd { display: none; }
+  .web-find .sp-kbd { display: none; }
 }

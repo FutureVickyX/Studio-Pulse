@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Banner, Button, Dialog, Field, Select, TextInput } from '@studio-pulse/ui';
+import { Banner, Button, Dialog, Field, Select, TextArea, TextInput } from '@studio-pulse/ui';
 
 import * as api from '../lib/api';
 import { PROJECT_STATUSES, PROJECT_STATUS_LABEL, canManageProjects, validateDates, validateName } from '../lib/model';
@@ -142,9 +142,8 @@ export function ProjectDialog({
           <TextInput id="project-name" value={name} autoFocus invalid={Boolean(nameError)} onChange={(e) => setName(e.currentTarget.value)} />
         </Field>
         <Field label="Description" htmlFor="project-description" error={descriptionError} hint="Optional.">
-          <textarea
+          <TextArea
             id="project-description"
-            className="sp-input web-textarea"
             rows={3}
             value={description}
             onChange={(e) => setDescription(e.currentTarget.value)}

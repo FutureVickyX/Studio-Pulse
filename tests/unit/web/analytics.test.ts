@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   ALL,
@@ -35,6 +35,7 @@ import {
   formatLocalIso,
   isDay,
   isReportTimeZone,
+  majorTools,
   memberItems,
   mySessionsKey,
   parsePreferences,
@@ -42,6 +43,7 @@ import {
   predictTeammatesVisible,
   preferencesKey,
   previousPeriodParams,
+  previousReferenceShort,
   previousReferenceText,
   privacyNote,
   projectFilterOptions,
@@ -71,6 +73,9 @@ import {
   teammatesVisibleNow,
   timeOfOptions,
   toCsv,
+  toolReportIds,
+  toolReportsKey,
+  toolsOverTime,
   unattributedTime,
   upcomingDeadlines,
   validatePreferences,
@@ -93,6 +98,9 @@ import type {
 } from '../../../apps/web/src/lib/analytics';
 import type { MySession } from '../../../apps/web/src/lib/api';
 import type { Project, Task } from '../../../apps/web/src/lib/model';
+
+// Dates follow the browser's language: British here (US English is in analytics-locale.test.ts).
+vi.hoisted(() => vi.stubGlobal('navigator', { language: 'en-GB' }));
 
 const WS = '00000000-0000-4000-8000-000000000001';
 const ME = 'u-me';
@@ -439,6 +447,11 @@ describe('previous-period reference', () => {
     const past = previousReferenceText(mustResolve({ preset: 'custom', customFrom: '2026-11-03', customTo: '2026-11-09' }), active);
     expect(past).toBe('Previous 7 days (27 Oct – 2 Nov): 31h 10m');
     expect(past).not.toMatch(/[+%↑↓▲▼]|more|less|better|worse/i);
+  });
+
+  it('has a short form without the dates and the note', () => {
+    expect(previousReferenceShort(mustResolve({ preset: 'last7' }), 31 * HOUR)).toBe('Previous 7 days: 31h 00m');
+    expect(previousReferenceShort(mustResolve({ preset: 'yesterday' }), 0)).toBe('Previous day: 0m');
   });
 });
 
@@ -962,30 +975,26 @@ describe('application items and colours', () => {
     ]);
   });
 
-  it('lists applications by active time, with their colours', () => {
-    const items = applicationItems(NINE, applicationColors(NINE));
-    expect(items.map((item) => [item.applicationId, item.color])).toEqual([
-      ['figma', 'var(--sp-series-1)'],
-      ['adobe-photoshop', 'var(--sp-series-2)'],
-      ['affinity-designer', 'var(--sp-series-3)'],
-      ['coreldraw', 'var(--sp-series-4)'],
-      ['adobe-after-effects', 'var(--sp-series-5)'],
-      ['adobe-premiere-pro', 'var(--sp-series-6)'],
-      ['davinci-resolve', 'var(--sp-series-7)'],
-      ['adobe-illustrator', 'var(--sp-series-other)'],
-      ['inkscape', 'var(--sp-series-other)'],
+  it('lists applications by active time', () => {
+    expect(applicationItems(NINE).map((item) => item.applicationId)).toEqual([
+      'figma',
+      'adobe-photoshop',
+      'affinity-designer',
+      'coreldraw',
+      'adobe-after-effects',
+      'adobe-premiere-pro',
+      'davinci-resolve',
+      'adobe-illustrator',
+      'inkscape',
     ]);
   });
 
-  it('keeps an application’s colour when the report is filtered to it', () => {
-    const colors = applicationColors(NINE);
-    const filtered = [app('davinci-resolve', 300, { idleMs: 15 * MINUTE, entryCount: 3 })];
-    expect(applicationItems(filtered, colors)).toEqual([
+  it('gives each application its figures', () => {
+    expect(applicationItems([app('davinci-resolve', 300, { idleMs: 15 * MINUTE, entryCount: 3 })])).toEqual([
       {
         key: 'davinci-resolve',
         applicationId: 'davinci-resolve',
         label: 'DAVINCI-RESOLVE',
-        color: 'var(--sp-series-7)',
         activeMs: 300 * MINUTE,
         idleMs: 15 * MINUTE,
         foregroundMs: 315 * MINUTE,
@@ -994,15 +1003,94 @@ describe('application items and colours', () => {
     ]);
   });
 
-  it('breaks ties by foreground time, then name; falls back to the id and the neutral colour', () => {
+  it('breaks ties by foreground time, then name; falls back to the id', () => {
     const rows = [
       app('b-app', 60, { applicationName: 'Beta' }),
       app('a-app', 60, { applicationName: 'Alpha' }),
       app('c-app', 60, { applicationName: null, idleMs: MINUTE }),
     ];
-    const items = applicationItems(rows, new Map());
-    expect(items.map((item) => item.label)).toEqual(['c-app', 'Alpha', 'Beta']);
-    expect(items.map((item) => item.color)).toEqual(['var(--sp-series-other)', 'var(--sp-series-other)', 'var(--sp-series-other)']);
+    expect(applicationItems(rows).map((item) => item.label)).toEqual(['c-app', 'Alpha', 'Beta']);
+  });
+
+  describe('Tools over time', () => {
+    const period = (bucketStart: string, activeMinutes: number) => row({ dimension: 'period', bucketStart, activeMs: activeMinutes * MINUTE });
+    const total = [period('2026-11-08', 100), period('2026-11-09', 60)];
+    const range = { fromDay: '2026-11-08', toDay: '2026-11-09', bucket: 'day' as const };
+    const chart = (rows: ReportRow[], periods: Record<string, ReportRow[]>) =>
+      toolsOverTime({ tools: majorTools(rows), reports: { total, byApplication: new Map(Object.entries(periods)) }, range, today: TODAY });
+
+    it('names every application while six fit, and else the five most active with "Other apps"', () => {
+      const six = majorTools(NINE.slice(0, 6));
+      expect(six.others).toBe(false);
+      expect(six.named).toHaveLength(6);
+      const nine = majorTools(NINE);
+      expect(nine.others).toBe(true);
+      expect(nine.named.map((item) => item.applicationId)).toEqual(['figma', 'adobe-photoshop', 'affinity-designer', 'coreldraw', 'adobe-after-effects']);
+    });
+
+    it('leaves out applications that were only idle', () => {
+      const tools = majorTools([...NINE.slice(0, 6), app('idle-app', 0, { idleMs: HOUR })]);
+      expect(tools.others).toBe(false);
+      expect(tools.named.map((item) => item.applicationId)).not.toContain('idle-app');
+    });
+
+    it('splits each bucket by application, with none for a bucket an application lacks', () => {
+      // Given in another order than the ranking: each is found by its application.
+      const { series, data } = chart([app('figma', 100), app('blender', 60)], {
+        blender: [period('2026-11-08', 30)],
+        figma: [period('2026-11-08', 70), period('2026-11-09', 30)],
+      });
+      expect(series.map(({ id, label }) => [id, label])).toEqual([['figma', 'FIGMA'], ['blender', 'BLENDER']]);
+      expect(new Set(series.map(({ color }) => color)).size).toBe(2);
+      expect(data).toEqual([
+        { key: '2026-11-08', label: '8 Nov', title: 'Sun 8 Nov', values: [70 * MINUTE, 30 * MINUTE] },
+        { key: '2026-11-09', label: '9 Nov', title: 'Mon 9 Nov', values: [30 * MINUTE, 0] },
+      ]);
+    });
+
+    it('gives "Other apps" what the named ones leave of the total, so each bucket adds up, and never less than nothing', () => {
+      const { series, data } = chart(NINE, {
+        figma: [period('2026-11-08', 40), period('2026-11-09', 50)],
+        'adobe-photoshop': [period('2026-11-08', 20), period('2026-11-09', 40)],
+      });
+      expect(series).toHaveLength(6);
+      expect(series.at(-1)).toMatchObject({ id: 'other-apps', label: 'Other apps' });
+      expect(data[0]?.values).toEqual([40 * MINUTE, 20 * MINUTE, 0, 0, 0, 40 * MINUTE]);
+      expect(data[0]?.values.reduce((sum, ms) => sum + ms, 0)).toBe(total[0]?.activeMs);
+      expect(data[1]?.values.at(-1)).toBe(0);
+    });
+
+    it('draws a single application from the page’s own report', () => {
+      expect(chart([app('figma', 160)], {}).data.map(({ values }) => values)).toEqual([[100 * MINUTE], [60 * MINUTE]]);
+    });
+
+    it('says when a week is cut off by the range', () => {
+      const { data } = toolsOverTime({
+        tools: majorTools([app('figma', 60)]),
+        reports: { total: [period('2026-11-02', 60)], byApplication: new Map() },
+        range: { fromDay: '2026-11-04', toDay: '2026-11-15', bucket: 'week' },
+        today: TODAY,
+      });
+      expect(data.map(({ title }) => title)).toEqual(['Week of 2 Nov (partial)', 'Week of 9 Nov']);
+    });
+
+    it('asks for one report per named application, whatever their ranking, and for none when there is one', () => {
+      const ids = (...rows: ReportRow[]) => toolReportIds(majorTools(rows));
+      expect(ids()).toEqual([]);
+      expect(ids(app('figma', 10))).toEqual([]);
+      expect(ids(app('figma', 10), app('blender', 5))).toEqual(['blender', 'figma']);
+      expect(ids(app('figma', 5), app('blender', 10))).toEqual(['blender', 'figma']);
+      expect(ids(...NINE)).toHaveLength(5);
+    });
+
+    it('is cached per report and per set of applications', () => {
+      const scope = resolveScope({ view: 'mine', me: ME, teammatesVisible: false });
+      const params = summaryParams({ workspaceId: WS, range: mustResolve({ preset: 'last7' }), bucket: 'day', scope, projectFilter: ALL_PROJECTS, applicationId: null });
+      expect(toolReportsKey(params, ['figma', 'blender'])).not.toBe(toolReportsKey(params, ['figma']));
+      expect(toolReportsKey(params, ['figma'])).not.toBe(analyticsSummaryKey(params));
+      // Reading the page's report again (invalidate by its key) reads these again too.
+      expect(toolReportsKey(params, ['figma']).startsWith(analyticsSummaryKey(params))).toBe(true);
+    });
   });
 });
 

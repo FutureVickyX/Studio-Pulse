@@ -42,18 +42,19 @@ export type {
   ProjectsCardProps,
   SummaryTilesProps,
   TimeByTaskCardProps,
+  ToolsOverTimeState,
 } from './TimeCards';
 export { RecentSessionsCard, sessionsDescription } from './SessionsCard';
 export type { RecentSessionsCardProps } from './SessionsCard';
 
 // Tasks (current state)
-export { AssignedProjectsCard, TaskList, TaskProgress, TaskProgressCard, UpcomingDeadlinesCard } from './TaskCards';
+export { AssignedProjectsCard, MyTasksCard, TaskList, TaskProgress, TaskProgressCard } from './TaskCards';
 export type {
   AssignedProjectsCardProps,
+  MyTasksCardProps,
   TaskListProps,
   TaskProgressCardProps,
   TaskProgressProps,
-  UpcomingDeadlinesCardProps,
 } from './TaskCards';
 
 // Workspace view without visibility of teammates' time

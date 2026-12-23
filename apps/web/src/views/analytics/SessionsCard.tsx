@@ -28,7 +28,7 @@ const COLUMNS: ReadonlyArray<TableColumn<SessionRow>> = [
     id: 'time',
     header: 'Start–end',
     align: 'end',
-    cell: (row) => `${row.startText}–${row.endText}${row.endDayLabel ? ` (${row.endDayLabel})` : ''}`,
+    cell: (row) => `${row.timeText}${row.endDayLabel ? ` (${row.endDayLabel})` : ''}`,
   },
   { id: 'duration', header: 'Duration', align: 'end', cell: (row) => formatDuration(row.durationMs) },
   {

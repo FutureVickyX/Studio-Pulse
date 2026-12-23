@@ -19,7 +19,8 @@ export function Spinner({ size = 12, label }: { size?: number; label?: string })
   );
 }
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+/** `link`: an action inside a line of text, at the size of that text. */
+export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'link';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 type NativeButton = Omit<ComponentPropsWithRef<'button'>,

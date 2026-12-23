@@ -24,6 +24,9 @@ export const OTHER_COLOR = 'var(--sp-series-other)';
  */
 export const STACK_SHADES: readonly string[] = Array.from({ length: 6 }, (_, index) => `var(--sp-stack-${index + 1})`);
 
+/** Bars in a list: one colour, because each has its name beside it. */
+export const BAR_COLOR = 'var(--sp-accent)';
+
 /** Neutral aggregate colours (all applications together). */
 export const TOTAL_COLOR = 'var(--sp-viz-total)';
 

@@ -5,7 +5,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { IconAlertCircle, IconCheckCircle, IconClose } from '@studio-pulse/ui';
+import { IconAlertCircle, IconButton, IconCheckCircle, IconClose } from '@studio-pulse/ui';
 
 import type { Problem } from '../lib/errors';
 
@@ -111,9 +111,7 @@ function NoticeList({ list }: { list: readonly Notice[] }) {
             {notice.tone === 'success' ? <IconCheckCircle size={16} /> : <IconAlertCircle size={16} />}
           </span>
           <span className="web-notice__text">{notice.message}</span>
-          <button type="button" className="web-notice__close" aria-label="Dismiss" onClick={() => dismissNotice(notice.id)}>
-            <IconClose size={12} />
-          </button>
+          <IconButton size="sm" label="Dismiss" icon={<IconClose size={12} />} onClick={() => dismissNotice(notice.id)} />
         </div>
       ))}
     </div>

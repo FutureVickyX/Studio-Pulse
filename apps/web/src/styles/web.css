@@ -49,16 +49,6 @@
   }
 }
 
-.web-textarea {
-  height: auto;
-  min-height: 64px;
-  padding-top: 8px;
-  padding-bottom: 8px;
-  resize: vertical;
-  line-height: 1.45;
-  font-family: inherit;
-}
-
 /* ---- Shell ------------------------------------------------------------------------------ */
 
 .web-shell {
@@ -219,34 +209,10 @@
   flex-wrap: wrap;
 }
 
+/* A quiet button in line with the text below it. */
 .web-back {
   align-self: flex-start;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: var(--web-control-compact);
-  padding: 0 8px 0 4px;
-  margin: 0 0 -4px -4px;
-  border: 0;
-  border-radius: var(--sp-radius-md);
-  background: none;
-  color: var(--sp-text-muted);
-  font-size: var(--sp-text-sm);
-  font-weight: 500;
-  letter-spacing: var(--sp-caps-tracking);
-  font-variation-settings: 'wdth' 100;
-  transition:
-    background-color var(--sp-duration) var(--sp-ease),
-    color var(--sp-duration) var(--sp-ease);
-}
-
-.web-back:hover {
-  color: var(--sp-text);
-  background: var(--sp-hover);
-}
-
-.web-back--inline {
-  margin: 0 0 0 -4px;
+  margin-left: -9px;
 }
 
 .web-description {
@@ -326,7 +292,7 @@
   color: var(--sp-text-faint);
 }
 
-/* A text button (Edit, Delete, Retry now): a small label in the orange text colour. */
+/* A link in a line of text, like the shared link button. */
 .web-link {
   padding: 0;
   border: 0;
@@ -370,42 +336,16 @@
   gap: 12px;
 }
 
-@media (max-width: 760px) {
+/* Two rows of two before a time such as "128h 45m" no longer fits a quarter of the page. */
+@media (max-width: 1020px) {
   .web-summary {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
   }
 }
 
-.web-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  padding: 14px 16px;
-  color: var(--sp-text);
-  text-align: left;
-}
-
-.web-tile__label { color: var(--sp-text-muted); }
-.web-tile__label svg { flex: none; }
-.web-tile__value { max-width: 100%; overflow-wrap: anywhere; }
-
 @media (max-width: 760px) {
-  .web-tile { padding: 12px; }
-}
-
-.web-tile--link {
-  cursor: pointer;
-  transition: background-color var(--sp-duration) var(--sp-ease);
-}
-
-.web-tile--link:hover {
-  background: var(--sp-surface-2);
-}
-
-.web-tile__value--danger {
-  color: var(--sp-danger-text);
+  .web-summary { gap: 8px; }
+  .web-summary .sp-stat { padding: 12px; }
 }
 
 /* ---- Lists ------------------------------------------------------------------------------ */
@@ -851,27 +791,6 @@ button.web-row:hover .web-row__title {
   text-decoration: line-through;
 }
 
-.web-icon-button {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: var(--web-control-compact);
-  height: var(--web-control-compact);
-  padding: 0;
-  border: 0;
-  border-radius: var(--sp-radius-md);
-  background: none;
-  color: var(--sp-text-faint);
-  transition:
-    background-color var(--sp-duration) var(--sp-ease),
-    color var(--sp-duration) var(--sp-ease);
-}
-
-.web-icon-button:hover {
-  color: var(--sp-danger-text);
-  background: var(--sp-hover);
-}
-
 .web-inline-form {
   display: flex;
   gap: 8px;
@@ -939,7 +858,7 @@ button.web-row:hover .web-row__title {
   gap: 8px;
 }
 
-.web-comment-form .web-textarea {
+.web-comment-form .sp-textarea {
   width: 100%;
 }
 
@@ -1175,9 +1094,7 @@ button.web-row:hover .web-row__title {
 }
 
 /* Content prompts keep the size and case of the text users will write. */
-.web-editor__title.sp-input::placeholder,
-.web-editor__body.sp-input::placeholder,
-.web-textarea::placeholder {
+.web-editor__title.sp-input::placeholder {
   font-size: inherit;
   font-weight: inherit;
   letter-spacing: normal;
@@ -1382,25 +1299,9 @@ button.web-row:hover .web-row__title {
   overflow-wrap: anywhere;
 }
 
-.web-notice__close {
-  display: inline-grid;
-  place-items: center;
-  flex: none;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--sp-radius-md);
-  background: none;
-  color: var(--sp-text-faint);
-  transition:
-    background-color var(--sp-duration) var(--sp-ease),
-    color var(--sp-duration) var(--sp-ease);
-}
-
-.web-notice__close:hover {
-  color: var(--sp-text);
-  background: var(--sp-hover);
+/* A full-size target that takes one line's height, so a short message stays centred. */
+.web-notice > .sp-btn--icon {
+  margin-block: calc((20px - var(--sp-btn-h)) / 2);
 }
 
 /* ---- Analytics -------------------------------------------------------------------------- */
@@ -1461,36 +1362,10 @@ button.web-row:hover .web-row__title {
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
-.web-analytics-tiles .sp-stat__meta {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
 /* The previous period's total: a reference, in the same quiet text as the note above it. */
 .web-analytics-ref {
   color: var(--sp-text-muted);
   font-variant-numeric: tabular-nums;
-}
-
-.web-analytics-info {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  margin-left: 4px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--sp-radius-sm);
-  background: none;
-  color: var(--sp-text-faint);
-  vertical-align: middle;
-}
-
-.web-analytics-info:hover {
-  color: var(--sp-text);
-  background: var(--sp-hover);
 }
 
 .web-analytics-note {
@@ -1582,6 +1457,18 @@ button.web-row:hover .web-row__title {
   font-weight: 600;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
+}
+
+/* The tasks behind "Overdue" and "Due in the next 7 days", set apart like the counts above them. */
+.web-analytics-status + .web-rows {
+  margin-bottom: 12px;
+  border-top: var(--web-panel-border);
+}
+
+/* `~`: a bar's readout is drawn between the two while it is pointed at. */
+.web-analytics-bars ~ .sp-legend,
+.sp-card__body > .sp-disclosure:not(:first-child) {
+  margin-top: 12px;
 }
 
 /* Report settings dialog */
@@ -1769,7 +1656,8 @@ button.web-row:hover .web-row__title {
   /* Bars: the name gets the row's width (above its bar) instead of a third of it, so names such
      as "No project (task time)" read whole. Desktop layout and the shared BarList are unchanged. */
   .web-analytics-bars .sp-barlist__row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) fit-content(50%);
+    column-gap: 12px;
     grid-template-areas:
       'name value'
       'track track';
@@ -1874,7 +1762,7 @@ button.web-row:hover .web-row__title {
   font-size: var(--sp-text-sm);
   font-weight: 500;
   letter-spacing: var(--sp-caps-tracking);
-  text-transform: uppercase;
+  text-transform: var(--sp-label-case, uppercase);
   font-variation-settings: 'wdth' 100;
   text-decoration: none;
   white-space: nowrap;
@@ -1909,25 +1797,19 @@ button.web-row:hover .web-row__title {
   }
 }
 
-.web-summary--project .web-tile {
+.web-summary--project .sp-stat {
   min-height: 112px;
 }
 
-.web-tile__value--text {
-  font-size: var(--sp-text-lg);
-  line-height: 1.25;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+/* On its own line, under what it is about. */
 .web-tile__alert {
+  display: block;
   color: var(--sp-danger-text);
   font-size: var(--sp-text-sm);
   font-weight: 600;
 }
 
-.web-tile .web-progress {
+.web-summary--project .web-progress {
   flex: none;
 }
 
@@ -2077,6 +1959,11 @@ button.web-row:hover .web-row__title {
   .web-deliverable {
     grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   }
+}
+
+/* A new one has no checklist or history yet: the form takes the whole dialog. */
+.web-deliverable > .web-form:only-child {
+  grid-column: 1 / -1;
 }
 
 .web-deliverable__side {

@@ -6,25 +6,26 @@
 
 import { memo, useMemo } from 'react';
 import {
-  AreaChart,
+  BAR_COLOR,
   BarList,
+  Button,
   Card,
   Disclosure,
   IconApps,
   IconChart,
   IconClock,
-  IconInfo,
+  InfoTip,
   Legend,
   Select,
+  StackedAreaChart,
   StatGrid,
   StatTile,
   TOTAL_COLOR,
   TimelineStrip,
-  Tooltip,
 } from '@studio-pulse/ui';
 import type { BarListRow, LegendItem } from '@studio-pulse/ui';
 
-import { MEASUREMENTS, activityChartData, periodTitle, scopedLabel } from '../../lib/analytics';
+import { MEASUREMENTS, periodTitle, scopedLabel } from '../../lib/analytics';
 import type {
   ApplicationItem,
   BucketChoice,
@@ -35,8 +36,10 @@ import type {
   ReportBucket,
   TaskItem,
   TimeFigures,
+  ToolsOverTime,
 } from '../../lib/analytics';
 import { formatDuration } from '../../lib/format';
+import { UI_LOCALE } from '../../lib/locale';
 
 import type { DayTimeline, SourceState } from './models';
 import { CardBody, DataTable } from './shared';
@@ -46,8 +49,8 @@ const DASH = '—';
 const SESSIONS_NOTE = 'A session spanning two days counts in each';
 
 const ACTIVE_IDLE_LEGEND: ReadonlyArray<LegendItem> = [
-  { id: 'active', label: 'Active', color: TOTAL_COLOR, variant: 'solid' },
-  { id: 'idle', label: 'Idle', color: TOTAL_COLOR, variant: 'hatched' },
+  { id: 'active', label: 'Active', color: BAR_COLOR, variant: 'solid' },
+  { id: 'idle', label: 'Idle', color: BAR_COLOR, variant: 'hatched' },
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -58,7 +61,7 @@ const ACTIVE_IDLE_LEGEND: ReadonlyArray<LegendItem> = [
 export type PreviousReference =
   | { readonly status: 'hidden' }
   | { readonly status: 'loading' }
-  | { readonly status: 'ready'; /** `previousReferenceText(range, activeMs)` */ readonly text: string }
+  | { readonly status: 'ready'; /** `previousReferenceShort(...)` */ readonly text: string; /** `previousReferenceText(...)`, with its dates */ readonly detail: string }
   | { readonly status: 'error'; readonly onRetry?: (() => void) | undefined };
 
 export interface SummaryTilesProps {
@@ -88,13 +91,29 @@ function PreviousLine({ previous }: { previous: PreviousReference }) {
         <span className="web-analytics-ref">
           Previous period unavailable.{' '}
           {previous.onRetry ? (
-            <button type="button" className="web-link" onClick={previous.onRetry}>
+            <Button variant="link" onClick={previous.onRetry}>
               Retry
-            </button>
+            </Button>
           ) : null}
         </span>
       );
   }
+}
+
+/**
+ * A tile's label, with its definition behind an "i" so the four tiles stay short and alike. Whose
+ * time it is stands in the filter and the note above the tiles: here it is only read out.
+ */
+function TileLabel({ who, label, text }: { who: string | null; label: string; text?: string }) {
+  return (
+    <>
+      <span>
+        {who ? <span className="sp-visually-hidden">{`${who} · `}</span> : null}
+        {label}
+      </span>
+      {text ? <InfoTip text={text} /> : null}
+    </>
+  );
 }
 
 export const SummaryTiles = memo(function SummaryTiles({
@@ -110,57 +129,49 @@ export const SummaryTiles = memo(function SummaryTiles({
   return (
     <StatGrid className="web-analytics-tiles">
       <StatTile
-        label={scopedLabel(who, 'Active')}
+        label={<TileLabel who={who} label="Active" text={previous.status === 'ready' ? `${MEASUREMENTS.activeTime} ${previous.detail}.` : MEASUREMENTS.activeTime} />}
         value={time(totals?.activeMs)}
         loading={loading}
         stale={stale}
-        meta={
-          <>
-            <span>{MEASUREMENTS.activeTime}</span>
-            <PreviousLine previous={previous} />
-          </>
-        }
+        meta={previous.status === 'hidden' ? 'With keyboard or mouse input' : <PreviousLine previous={previous} />}
       />
       <StatTile
-        label={scopedLabel(who, 'In foreground')}
+        label={<TileLabel who={who} label="In foreground" text={MEASUREMENTS.inForeground} />}
         value={time(totals?.foregroundMs)}
         loading={loading}
         stale={stale}
-        meta={totals ? `Active + idle · ${formatDuration(totals.idleMs)} idle` : 'Active + idle'}
+        meta={totals ? `${formatDuration(totals.idleMs)} idle` : 'Active + idle'}
       />
       {projectFiltered ? (
-        <StatTile label={scopedLabel(who, 'Idle')} value={time(totals?.idleMs)} loading={loading} stale={stale} meta={MEASUREMENTS.idleTime} />
+        <StatTile
+          label={<TileLabel who={who} label="Idle" text={MEASUREMENTS.idleTime} />}
+          value={time(totals?.idleMs)}
+          loading={loading}
+          stale={stale}
+          meta="No keyboard or mouse input"
+        />
       ) : (
         <StatTile
-          label={scopedLabel(who, 'Unattributed')}
+          label={<TileLabel who={who} label="Unattributed" />}
           value={time(unattributed?.activeMs)}
           loading={loading}
           stale={stale}
-          meta="Active time with no project or task"
+          meta="Active, no project or task"
         />
       )}
       <StatTile
-        label={
-          <>
-            {scopedLabel(who, 'Sessions')}
-            <Tooltip content={SESSIONS_NOTE}>
-              <button type="button" className="web-analytics-info" aria-label={SESSIONS_NOTE}>
-                <IconInfo size={12} />
-              </button>
-            </Tooltip>
-          </>
-        }
-        value={totals ? totals.sessions.toLocaleString('en-GB') : DASH}
+        label={<TileLabel who={who} label="Sessions" text={SESSIONS_NOTE} />}
+        value={totals ? totals.sessions.toLocaleString(UI_LOCALE) : DASH}
         loading={loading}
         stale={stale}
-        meta="Synced sessions with time in this range"
+        meta="Synced in this range"
       />
     </StatGrid>
   );
 });
 
 // ---------------------------------------------------------------------------------------------
-// Activity over time
+// Tools over time
 // ---------------------------------------------------------------------------------------------
 
 const BUCKET_NOUN: Readonly<Record<ReportBucket, string>> = { day: 'day', week: 'week', month: 'month' };
@@ -174,12 +185,23 @@ export interface ActivityTimelineState extends SourceState {
   truncated?: boolean;
 }
 
+/** The chart's own source: the report of each application it names. */
+export interface ToolsOverTimeState extends SourceState {
+  chart: ToolsOverTime | null;
+  /** What `chart` was read for: an earlier choice while the new one loads (`stale`). */
+  bucket?: ReportBucket | undefined;
+  rangeLabel?: string | undefined;
+  stale?: boolean;
+}
+
 export interface ActivityCardProps {
   who: string | null;
   loading: boolean;
   stale?: boolean;
   /** `periodSeries(...)`: one point per bucket. */
   points: ReadonlyArray<PeriodPoint>;
+  /** `toolsOverTime(...)`: the same buckets split by application. It loads after `points`. */
+  tools: ToolsOverTimeState;
   /** The bucket the points use (`resolveBucket`). */
   bucket: ReportBucket;
   bucketChoice: BucketChoice;
@@ -212,6 +234,7 @@ export const ActivityCard = memo(function ActivityCard({
   loading,
   stale = false,
   points,
+  tools,
   bucket,
   bucketChoice,
   bucketOptions,
@@ -220,19 +243,18 @@ export const ActivityCard = memo(function ActivityCard({
   rangeLabel,
   timeline = null,
 }: ActivityCardProps) {
-  const data = useMemo(() => activityChartData(points, bucket, { today, who }), [points, bucket, today, who]);
   const columns = useMemo(() => ACTIVITY_COLUMNS(bucket, today), [bucket, today]);
   const hasTime = points.some((point) => point.foregroundMs > 0);
+  const chartNoun = BUCKET_NOUN[tools.bucket ?? bucket];
   const options = [
     { value: 'auto' as BucketChoice, label: bucketChoice === 'auto' ? `Auto (${BUCKET_NOUN[bucket]})` : 'Auto' },
     ...bucketOptions.map((option) => ({ value: option as BucketChoice, label: BUCKET_LABEL[option] })),
   ];
-  const title = scopedLabel(who, 'Activity over time');
 
   return (
     <Card
-      title={title}
-      description={timeline ? 'Your sessions through the day. Idle is hatched.' : `Active time per ${BUCKET_NOUN[bucket]}.`}
+      title={timeline ? 'Activity through the day' : scopedLabel(who, 'Tools over time')}
+      description={timeline ? 'Your sessions in order. Idle is hatched.' : `Active time per ${chartNoun} in the most used apps.`}
       headingLevel={2}
       actions={
         timeline ? null : <Select aria-label="Bucket" selectSize="sm" value={bucketChoice} onChange={onBucketChange} options={options} />
@@ -279,15 +301,26 @@ export const ActivityCard = memo(function ActivityCard({
         </CardBody>
       ) : (
         <CardBody
-          loading={loading}
-          loadingLabel="Loading activity"
-          skeletonLines={5}
+          loading={loading || (hasTime && tools.loading)}
+          loadingLabel="Loading tools over time"
+          skeletonLines={9}
+          problem={tools.problem}
+          onRetry={tools.onRetry}
+          problemTitle="Couldn’t load the time per app"
           empty={!hasTime}
           emptyTitle="No recorded time in this range"
           emptyText="Try a longer range or other filters. Sessions appear after they end and sync."
           emptyIcon={<IconChart size={20} />}
         >
-          <AreaChart data={data} stale={stale} aria-label={`${scopedLabel(who, 'Active time')} per ${BUCKET_NOUN[bucket]}, ${rangeLabel}`} />
+          {tools.chart ? (
+            <StackedAreaChart
+              series={tools.chart.series}
+              data={tools.chart.data}
+              formatValue={formatDuration}
+              stale={stale || (tools.stale ?? false)}
+              aria-label={`${scopedLabel(who, 'Active time')} per ${chartNoun} by app, ${tools.rangeLabel ?? rangeLabel}`}
+            />
+          ) : null}
         </CardBody>
       )}
       {!loading && points.length > 0 && hasTime ? (
@@ -324,7 +357,7 @@ export const ApplicationsCard = memo(function ApplicationsCard({ who, loading, s
       items.map((item) => ({
         id: item.key,
         label: item.label,
-        color: item.color,
+        color: BAR_COLOR,
         segments: [
           { value: item.activeMs, variant: 'solid' },
           { value: item.idleMs, variant: 'hatched' },
@@ -335,8 +368,8 @@ export const ApplicationsCard = memo(function ApplicationsCard({ who, loading, s
           title: item.label,
           ...(who ? { subtitle: who } : {}),
           rows: [
-            { id: 'active', label: 'Active', value: formatDuration(item.activeMs), color: item.color, variant: 'solid' },
-            { id: 'idle', label: 'Idle', value: formatDuration(item.idleMs), color: item.color, variant: 'hatched' },
+            { id: 'active', label: 'Active', value: formatDuration(item.activeMs), color: BAR_COLOR, variant: 'solid' },
+            { id: 'idle', label: 'Idle', value: formatDuration(item.idleMs), color: BAR_COLOR, variant: 'hatched' },
             { id: 'foreground', label: 'In foreground', value: formatDuration(item.foregroundMs) },
             { id: 'sessions', label: 'Sessions', value: item.sessions },
           ],
@@ -434,7 +467,7 @@ export const ProjectsCard = memo(function ProjectsCard({
       items.map((item) => ({
         id: item.key,
         label: item.label,
-        color: TOTAL_COLOR,
+        color: BAR_COLOR,
         segments: [{ value: item.activeMs, variant: 'solid' }],
         primary: formatDuration(item.activeMs),
         tooltip: {
@@ -539,7 +572,7 @@ export const TimeByTaskCard = memo(function TimeByTaskCard({
       tasks.slice(0, TOP_TASKS).map((item) => ({
         id: item.key,
         label: item.label,
-        color: TOTAL_COLOR,
+        color: BAR_COLOR,
         segments: [{ value: item.activeMs, variant: 'solid' }],
         primary: formatDuration(item.activeMs),
         secondary: hideProject ? null : item.projectLabel,
