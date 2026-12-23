@@ -1716,6 +1716,7 @@ button.web-row:hover .web-row__title {
 }
 
 /* Built-in automation settings. */
+.web-automation-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
 .web-automation-page { gap: 16px; }
 .web-automation-hint { color: var(--sp-text-muted); font-size: var(--sp-text-sm); }
 .web-automation-setting { font-size: var(--web-text-row); letter-spacing: -0.01em; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 10px; }

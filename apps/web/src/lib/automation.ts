@@ -42,11 +42,16 @@ export function unreadIn(feed: NoticeFeed | undefined, tab: NoticeTab): number {
   return kinds.reduce((sum, kind) => sum + (feed.unreadByKind[kind] ?? 0), 0);
 }
 
+/** Whether a tab lists this notice. */
+export function noticeIn(item: Pick<Notification, 'kind'>, tab: NoticeTab): boolean {
+  const kinds: readonly NoticeKind[] | null = NOTICE_TABS[tab].kinds;
+  return !kinds || kinds.includes(item.kind);
+}
+
 /** What a tab can show before its own page arrives; undefined when the feed can't tell. */
 export function noticePreview(feed: NoticePage | undefined, tab: NoticeTab): NoticePage | undefined {
-  const kinds: readonly NoticeKind[] | null = NOTICE_TABS[tab].kinds;
-  if (!feed || !kinds) return feed;
-  const items = feed.items.filter((item) => kinds.includes(item.kind));
+  if (!feed || !NOTICE_TABS[tab].kinds) return feed;
+  const items = feed.items.filter((item) => noticeIn(item, tab));
   return items.length > 0 || !feed.hasMore ? { items, hasMore: false } : undefined;
 }
 
@@ -96,8 +101,9 @@ export async function notificationPage(client: StudioPulseClient, workspace: str
 export async function notificationFeed(client: StudioPulseClient, workspace: string, user: string): Promise<NoticeFeed> {
   const [page,unread]=await Promise.all([
     notificationPage(client,workspace,user),
-    // The total is exact; the kinds come from the rows, of which the server sends at most 1,000.
-    client.from('notifications').select('kind',{count:'exact'}).eq('workspace_id',workspace).eq('recipient_id',user).is('read_at',null).limit(1000),
+    // The total is exact; the kinds come from the rows, of which the server sends at most the newest 1,000.
+    client.from('notifications').select('kind',{count:'exact'}).eq('workspace_id',workspace).eq('recipient_id',user).is('read_at',null)
+      .order('created_at',{ascending:false}).limit(1000),
   ]);
   if(unread.error)fail(unread.error);
   const unreadByKind:NoticeFeed['unreadByKind']={};

@@ -19,6 +19,13 @@
   margin: 0 12px 8px;
 }
 
+/* A taller target than its one line of text. */
+.web-inbox > .sp-dialog__inner > .sp-dialog__header .sp-btn--link::after {
+  content: '';
+  position: absolute;
+  inset: -11px -6px;
+}
+
 /* They share the spare width; the padding is what is left when large counts use it up. */
 .web-inbox .sp-seg__item {
   flex: 1 0 auto;
@@ -42,6 +49,8 @@
   padding: 4px 12px 40px;
   overflow-y: auto;
   overscroll-behavior: contain;
+  /* A notice reached with the keyboard stops clear of the tabs and of the fade. */
+  scroll-padding-block: 4px 40px;
 }
 
 .web-inbox .sp-tabs + .web-inbox__panel:focus-visible {
@@ -118,7 +127,7 @@ button.web-inbox__notice:active {
   color: var(--sp-text-muted);
 }
 
-.web-inbox__icon[data-tone='info'] { background: var(--sp-info-soft); color: var(--sp-status-away); }
+.web-inbox__icon[data-tone='info'] { background: var(--sp-info-soft); color: var(--sp-info-text); }
 .web-inbox__icon[data-tone='success'] { background: var(--sp-success-soft); color: var(--sp-success-text); }
 .web-inbox__icon[data-tone='warning'] { background: var(--sp-warning-soft); color: var(--sp-warning-text); }
 .web-inbox__icon[data-tone='danger'] { background: var(--sp-danger-soft); color: var(--sp-danger-text); }
@@ -187,6 +196,15 @@ button.web-inbox__notice:active {
   background: var(--sp-accent);
 }
 
+/* These colours drop the fill, which is what sets it apart from a ring. */
+@media (forced-colors: active) {
+  .web-inbox__item[data-unread] .web-inbox__dot {
+    border-color: Highlight;
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}
+
 @media (hover: hover) {
   .web-inbox__item:not([data-unread]) .web-inbox__dot {
     opacity: 0;
@@ -214,9 +232,10 @@ button.web-inbox__notice:active {
   }
 }
 
-/* A phone has no page left to set the panel apart from. */
+/* A phone has no room left for the page beside it. */
 @media (max-width: 480px) {
   .web-inbox.sp-dialog--side {
+    width: 100vw;
     border-width: 0;
   }
 }

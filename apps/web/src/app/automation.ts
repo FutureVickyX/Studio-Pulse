@@ -5,14 +5,16 @@ import type { NoticeTab } from '../lib/automation';
 import { useWorkspace } from './workspace';
 
 export const automationKey=(workspace:string,user:string)=>`ws:${workspace}:automation:${user}:`;
+/** The feed's key; the tabs' own pages start with it. */
+export const noticesKey=(workspace:string,user:string)=>`${automationKey(workspace,user)}feed`;
 export function useNotificationFeed(){
   const {client,workspace,user}=useWorkspace();
-  return useQuery(`${automationKey(workspace.id,user.id)}feed`,()=>notificationFeed(client,workspace.id,user.id));
+  return useQuery(noticesKey(workspace.id,user.id),()=>notificationFeed(client,workspace.id,user.id));
 }
 /** A tab's own first page. All has none: it shows the feed. */
 export function useNoticeTab(tab: NoticeTab) {
   const { client, workspace, user } = useWorkspace();
-  return useQuery(NOTICE_TABS[tab].kinds ? `${automationKey(workspace.id, user.id)}feed:${tab}` : null,
+  return useQuery(NOTICE_TABS[tab].kinds ? `${noticesKey(workspace.id, user.id)}:${tab}` : null,
     () => notificationPage(client, workspace.id, user.id, undefined, tab));
 }
 /** This only refreshes already-delivered notices; scheduled jobs never run in the browser. */

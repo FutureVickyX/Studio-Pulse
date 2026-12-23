@@ -89,6 +89,8 @@ export interface DialogProps {
   size?: 'sm' | 'md' | 'lg';
   /** `side` slides in from the right edge, as tall as the window; `size` doesn't apply. */
   placement?: 'center' | 'side';
+  /** A `side` dialog has slid out and dropped its content. */
+  onClosed?: () => void;
   /** Controls beside the close button. */
   actions?: ReactNode;
   /** False while an action runs: Escape and backdrop clicks are ignored. */
@@ -106,6 +108,7 @@ export function Dialog({
   footerStart,
   size = 'sm',
   placement = 'center',
+  onClosed,
   actions,
   dismissible = true,
   className,
@@ -127,10 +130,12 @@ export function Dialog({
       if (side) element.focus();
     }
     if (!open && element.open) element.close();
-    if (open || !side) return;
+    if (open || !kept) return;
     let current = true;
     void Promise.allSettled(element.getAnimations().map((slide) => slide.finished)).then(() => {
-      if (current) setKept(false);
+      if (!current) return;
+      setKept(false);
+      onClosed?.();
     });
     return () => {
       current = false;

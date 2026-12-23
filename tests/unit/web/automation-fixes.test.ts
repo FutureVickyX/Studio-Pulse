@@ -79,9 +79,11 @@ describe('notification tabs', () => {
     expect(some.calls.map(kindsAsked)).toEqual([['kind', ['daily', 'weekly']], ['kind', ['daily', 'weekly']]]);
   });
   it('count unread notices by kind, and in all from the exact total', async () => {
-    const { client } = fakeClient([{ data: [], error: null }, { data: ['overdue', 'due_soon', 'daily', 'overdue'].map((kind) => ({ kind })), count: 1200, error: null }]);
+    const { client, calls } = fakeClient([{ data: [], error: null }, { data: ['overdue', 'due_soon', 'daily', 'overdue'].map((kind) => ({ kind })), count: 1200, error: null }]);
     const feed = await notificationFeed(client, 'ws', 'me');
     expect((['all', 'deadlines', 'updates', 'summaries'] as const).map((tab) => unreadIn(feed, tab))).toEqual([1200, 3, 0, 1]);
+    // The server sends at most 1,000 rows: the newest are the ones on screen.
+    expect(calls[1]?.find((c) => c.method === 'order')?.args).toEqual(['created_at', { ascending: false }]);
     expect(unreadIn(undefined, 'deadlines')).toBe(0);
   });
   it('show what All already has until their own page arrives, and never a false empty state', () => {

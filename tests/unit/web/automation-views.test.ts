@@ -15,7 +15,7 @@ vi.mock('../../../apps/web/src/app/workspace',async original=>({...await origina
   client:{},workspace:{id:'workspace',role:state.role},user:{id:'user'},nav:{navigate:vi.fn(),openTask:vi.fn(),showNotifications:vi.fn()},
 })}));
 vi.mock('../../../apps/web/src/app/automation',()=>({
-  automationKey:()=> 'automation:',
+  automationKey:()=> 'automation:',noticesKey:()=> 'automation:feed',
   useNotificationFeed:()=>({data:state.loading?undefined:feedOf(state.items),problem:state.problem,reload:vi.fn()}),
   useNoticeTab:()=>({data:undefined,problem:null,reload:vi.fn()}),
 }));

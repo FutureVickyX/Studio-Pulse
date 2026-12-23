@@ -1,6 +1,6 @@
 /** The notifications panel: over any page, from the profile menu, the phone's bell or the search. */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import {
   Badge, Banner, Button, Dialog, EmptyState, IconAlertCircle, IconButton, IconCalendar, IconChart, IconCheckCircle, IconClock,
@@ -8,15 +8,16 @@ import {
 } from '@studio-pulse/ui';
 import type { BadgeTone } from '@studio-pulse/ui';
 import { formatDuration as duration } from '@studio-pulse/time-engine';
-import { useNoticeTab, useNotificationFeed } from '../app/automation';
+import { noticesKey, useNoticeTab, useNotificationFeed } from '../app/automation';
 import { useWorkspace } from '../app/workspace';
 import {
-  digestDays, markAllNotificationsRead, markNotificationRead, noticeDetail, noticeDigest, noticePreview, notificationPage,
+  digestDays, markAllNotificationsRead, markNotificationRead, noticeDetail, noticeDigest, noticeIn, noticePreview, notificationPage,
   NOTICE_LABELS, NOTICE_TABS, unreadIn,
 } from '../lib/automation';
-import type { NoticeTab, Notification } from '../lib/automation';
+import type { NoticePage, NoticeTab, Notification } from '../lib/automation';
 import { asProblem } from '../lib/errors';
 import { formatDay, formatRelative, formatWhen } from '../lib/format';
+import { invalidate, updateQueries } from '../lib/store';
 import { ProblemBanner, useAction } from '../components/common';
 import { notifyProblem } from '../components/notices';
 
@@ -64,17 +65,12 @@ export function NotificationsPanel({ open, onClose }: { open: boolean; onClose: 
     setTab(next);
     setOlder(({ list }) => ({ list: list + 1, rows: [], more: true }));
   };
-  // It always opens on everything, from the newest.
-  const [wasOpen, setWasOpen] = useState(open);
-  if (open !== wasOpen) {
-    setWasOpen(open);
-    if (open) show('all');
-  }
+  // Back closes the panel under an open summary: it goes too.
+  if (!open && summary) setSummary(null);
 
-  const own = useNoticeTab(open ? tab : 'all');
+  const own = useNoticeTab(tab);
   const page = useMemo(() => own.data ?? noticePreview(feed.data, tab), [own.data, feed.data, tab]);
   const problem = own.problem ?? feed.problem;
-  const unread = unreadIn(feed.data, tab);
   const reload = async () => { await Promise.all([feed.reload(), own.reload()]); };
 
   // New notices push rows off the first page. Once older pages are on screen, those rows move into
@@ -99,6 +95,32 @@ export function NotificationsPanel({ open, onClose }: { open: boolean; onClose: 
   const pageIds = new Set(page?.items.map((item) => item.id));
   const items = [...(page?.items ?? []), ...older.rows.filter((item) => !pageIds.has(item.id))];
   const hasMore = older.rows.length === 0 ? page?.hasMore : older.more;
+  // The count leaves out what is beyond its newest 1,000, so a listed one is enough.
+  const canMark = unreadIn(feed.data, tab) > 0 || items.some((item) => !item.read_at);
+
+  const panel = useRef<HTMLElement>(null);
+  useLayoutEffect(() => { panel.current?.scrollTo({ top: 0 }); }, [older.list]);
+
+  // 'Mark all read' and 'Load older' go away with their last use, and would drop the focus out of
+  // the panel: it moves to the first notice that was loaded, or to the list.
+  const focusNext = useRef(-1);
+  useEffect(() => {
+    const focused = document.activeElement;
+    if (!open || (focused !== document.body && !focused?.matches(':disabled'))) return;
+    const rows = panel.current?.querySelectorAll<HTMLElement>('.web-inbox__item > :first-child');
+    const next = rows?.[focusNext.current];
+    (next instanceof HTMLButtonElement ? next : panel.current)?.focus();
+  }, [open, canMark, hasMore]);
+
+  /** The server has it: change these notices wherever they are listed, then get the new counts. */
+  async function saved(changed: (item: Notification) => boolean, read_at: string | null) {
+    const mark = (rows: readonly Notification[]) => rows.map((row) => (changed(row) ? { ...row, read_at } : row));
+    setOlder((now) => ({ ...now, rows: mark(now.rows) }));
+    const key = noticesKey(workspace.id, user.id);
+    updateQueries<NoticePage>(key, (current) => ({ ...current, items: mark(current.items) }));
+    invalidate(key, (one) => one !== key);
+    await feed.reload();
+  }
 
   async function read(item: Notification, value: boolean) {
     if (savingRef.current.has(item.id)) return;
@@ -106,9 +128,7 @@ export function NotificationsPanel({ open, onClose }: { open: boolean; onClose: 
     setSaving(new Set(savingRef.current));
     try {
       await markNotificationRead(client, workspace.id, user.id, item.id, value);
-      const read_at = value ? new Date().toISOString() : null;
-      setOlder((now) => ({ ...now, rows: now.rows.map((row) => (row.id === item.id ? { ...row, read_at } : row)) }));
-      await reload();
+      await saved((row) => row.id === item.id, value ? new Date().toISOString() : null);
     } catch (error) {
       notifyProblem(asProblem(error));
     } finally {
@@ -125,39 +145,47 @@ export function NotificationsPanel({ open, onClose }: { open: boolean; onClose: 
   }
 
   async function markAll() {
-    const saved = await marking.run(() => markAllNotificationsRead(client, workspace.id, user.id, tab), 'Notifications marked as read.');
-    if (!saved) return;
-    const read_at = new Date().toISOString();
-    setOlder((now) => ({ ...now, rows: now.rows.map((row) => ({ ...row, read_at: row.read_at ?? read_at })) }));
-    await reload();
+    focusNext.current = -1;
+    await marking.run(async () => {
+      await markAllNotificationsRead(client, workspace.id, user.id, tab);
+      await saved((row) => !row.read_at && noticeIn(row, tab), new Date().toISOString());
+    }, 'Notifications marked as read.');
   }
 
   async function loadMore() {
     const last = items.at(-1);
     if (!last) return;
     const { list } = older;
+    focusNext.current = items.length;
     const next = await loading.run(() => notificationPage(client, workspace.id, user.id, last, tab));
     if (!next) return;
     setOlder((now) => {
       if (now.list !== list) return now;
-      const known = new Set(now.rows.map((row) => row.id));
-      return { list, rows: [...now.rows, ...next.items.filter((row) => !known.has(row.id))], more: next.hasMore };
+      // The first time, with the page it follows: a new notice may have pushed a row off that page meanwhile.
+      const before = now.rows.length > 0 ? now.rows : items;
+      const known = new Set(before.map((row) => row.id));
+      return { list, rows: [...before, ...next.items.filter((row) => !known.has(row.id))], more: next.hasMore };
     });
   }
 
   return (
     <>
+      {/* Kept mounted, so closing it gives the focus back to the notice; and before the panel, so
+          closing both gives it back to the page. */}
+      <Dialog open={summary !== null} onClose={() => setSummary(null)} title={summary ? NOTICE_LABELS[summary.kind] : 'Summary'} size="lg">
+        {summary ? <DigestBody item={summary} onOpenTask={(id) => { setSummary(null); nav.openTask(id); }} /> : null}
+      </Dialog>
       <Dialog
-        placement="side" open={open} onClose={onClose} title="Notifications" className="web-inbox"
+        placement="side" open={open} onClose={onClose} onClosed={() => show('all')} title="Notifications" className="web-inbox"
         actions={
           <>
-            <Button variant="link" pending={marking.pending} disabled={unread === 0} onClick={() => void markAll()}>Mark all read</Button>
+            <Button variant="link" pending={marking.pending} disabled={!canMark} onClick={() => void markAll()}>Mark all read</Button>
             <IconButton size="sm" label="Notification settings" icon={<IconSettings size={16} />} onClick={() => nav.navigate({ name: 'automation' })} />
           </>
         }
       >
         <Tabs
-          label="Kind of notification" value={tab} onValueChange={show} panelClassName="web-inbox__panel"
+          label="Kind of notification" value={tab} onValueChange={show} panelClassName="web-inbox__panel" panelRef={panel}
           items={(Object.keys(NOTICE_TABS) as NoticeTab[]).map((value) => ({
             value, label: <TabLabel text={NOTICE_TABS[value].label} unread={unreadIn(feed.data, value)} />,
           }))}
@@ -175,10 +203,6 @@ export function NotificationsPanel({ open, onClose }: { open: boolean; onClose: 
           ) : null}
           {hasMore ? <Button className="web-inbox__more" pending={loading.pending} onClick={() => void loadMore()}>Load older</Button> : null}
         </Tabs>
-      </Dialog>
-      {/* Kept mounted, so closing it gives the focus back to the notice. */}
-      <Dialog open={summary !== null} onClose={() => setSummary(null)} title={summary ? NOTICE_LABELS[summary.kind] : 'Summary'} size="lg">
-        {summary ? <DigestBody item={summary} onOpenTask={(id) => { setSummary(null); nav.openTask(id); }} /> : null}
       </Dialog>
     </>
   );

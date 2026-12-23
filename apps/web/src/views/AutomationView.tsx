@@ -84,7 +84,7 @@ export function AutomationView(){
         </div>
         <p className="web-automation-hint">Equal quiet-hour start and end disable quiet hours. Daily summaries cover the previous complete local day; weekly summaries cover seven complete local days. Inactivity reminders repeat at most weekly. Times are approximate to the server’s planning interval.</p>
         {error?<Banner tone="danger">{error}</Banner>:null}
-        <div className="web-notification__actions"><Button pending={action.pending} disabled={!dirty} onClick={()=>void save()}>Save preferences</Button><span role="status">{action.pending?'Saving…':dirty?'Unsaved changes':'Preferences loaded'}</span></div>
+        <div className="web-automation-actions"><Button pending={action.pending} disabled={!dirty} onClick={()=>void save()}>Save preferences</Button><span role="status">{action.pending?'Saving…':dirty?'Unsaved changes':'Preferences loaded'}</span></div>
       </Card>
     </>:null}
     {rules.problem?<ProblemBanner problem={rules.problem} onRetry={()=>void rules.reload()}/>:null}
