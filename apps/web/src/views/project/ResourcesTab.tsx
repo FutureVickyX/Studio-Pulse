@@ -7,7 +7,7 @@
 
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Badge, Button, Card, Dialog, EmptyState, Field, IconButton, IconPencil, IconPlus, IconTrash, Select, TextInput } from '@studio-pulse/ui';
+import { Badge, Button, Card, Dialog, EmptyState, Field, IconButton, IconPencil, IconPlus, IconTrash, Select, TextArea, TextInput } from '@studio-pulse/ui';
 
 import { validateName } from '../../lib/model';
 import type { Project } from '../../lib/model';
@@ -232,7 +232,7 @@ function ResourceDialog({ project, resource, onClose }: { project: Project; reso
           </Field>
         </div>
         <Field label="Description" htmlFor="resource-description" error={descriptionError} hint="Optional.">
-          <textarea id="resource-description" className="sp-input web-textarea" rows={2} value={description} onChange={(e) => setDescription(e.currentTarget.value)} />
+          <TextArea id="resource-description" rows={2} value={description} onChange={(e) => setDescription(e.currentTarget.value)} />
         </Field>
         <button type="submit" hidden />
       </form>

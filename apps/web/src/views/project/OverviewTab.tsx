@@ -4,7 +4,7 @@
  * counted from the rows the other tabs show; nothing here is stored.
  */
 
-import { Badge, Button, Card, EmptyState, IconNotes, IconPlus } from '@studio-pulse/ui';
+import { Badge, Button, Card, EmptyState, IconNotes, IconPlus, StatTile } from '@studio-pulse/ui';
 
 import * as api from '../../lib/api';
 import { PROJECT_STATUS_LABEL, filterNotes, noteTitle, taskProgress } from '../../lib/model';
@@ -64,50 +64,48 @@ export function OverviewTab({ project }: { project: Project }) {
         />
       ) : null}
       <section className="web-summary web-summary--project" aria-label="Where the project stands">
-        <div className="web-tile">
-          <span className="web-tile__label">Status</span>
-          <span className="web-tile__value web-tile__value--text">{PROJECT_STATUS_LABEL[project.status]}</span>
-          <span className="web-muted">{project.due_date ? `Due ${formatDay(project.due_date)}` : 'No due date'}</span>
-        </div>
-        <div className="web-tile">
-          <span className="web-tile__label">Tasks</span>
-          <span className="web-tile__value">{tasks.data === undefined ? '…' : `${progress.done}/${progress.total}`}</span>
-          <ProgressBar progress={progress} label="Tasks done" />
-          {progress.total === 0 && tasks.data !== undefined ? <span className="web-muted">No tasks yet</span> : null}
-        </div>
-        <div className="web-tile">
-          <span className="web-tile__label">Current milestone</span>
-          {!planLoaded ? (
-            <span className="web-tile__value">…</span>
-          ) : current ? (
-            <>
-              <span className="web-tile__value web-tile__value--text" title={current.title}>
-                {current.title}
-              </span>
-              <span className="web-muted">
-                {[current.target_date ? `Target ${formatDay(current.target_date)}` : null, currentProgress && currentProgress.total > 0 ? `${currentProgress.done}/${currentProgress.total} done` : null]
-                  .filter(Boolean)
-                  .join(' · ') || 'Nothing linked yet'}
-              </span>
-            </>
-          ) : (
-            <span className="web-muted">{milestoneRows.some((m) => m.archived_at === null) ? 'All milestones completed' : 'No milestones planned'}</span>
-          )}
-        </div>
-        <div className="web-tile">
-          <span className="web-tile__label">Next deadline</span>
-          {!planLoaded ? (
-            <span className="web-tile__value">…</span>
-          ) : next ? (
-            <>
-              <span className="web-tile__value web-tile__value--text">{formatDay(next.date)}</span>
-              <span className="web-muted" title={next.title}>{`${DEADLINE_KIND[next.kind]}: ${next.title}`}</span>
-            </>
-          ) : (
-            <span className="web-muted">Nothing scheduled</span>
-          )}
-          {planLoaded && overdue > 0 ? <span className="web-tile__alert">{`${overdue} past due`}</span> : null}
-        </div>
+        <StatTile
+          label="Status"
+          valueKind="text"
+          value={PROJECT_STATUS_LABEL[project.status]}
+          meta={project.due_date ? `Due ${formatDay(project.due_date)}` : 'No due date'}
+        />
+        <StatTile
+          label="Tasks"
+          value={tasks.data === undefined ? '…' : `${progress.done}/${progress.total}`}
+          meta={progress.total === 0 ? (tasks.data === undefined ? '' : 'No tasks yet') : <ProgressBar progress={progress} label="Tasks done" />}
+        />
+        <StatTile
+          label="Current milestone"
+          valueKind="text"
+          value={!planLoaded ? '…' : (current?.title ?? 'None')}
+          meta={
+            !planLoaded
+              ? ''
+              : current
+                ? [current.target_date ? `Target ${formatDay(current.target_date)}` : null, currentProgress && currentProgress.total > 0 ? `${currentProgress.done}/${currentProgress.total} done` : null]
+                    .filter(Boolean)
+                    .join(' · ') || 'Nothing linked yet'
+                : milestoneRows.some((m) => m.archived_at === null)
+                  ? 'All milestones completed'
+                  : 'No milestones planned'
+          }
+        />
+        <StatTile
+          label="Next deadline"
+          valueKind="text"
+          value={!planLoaded ? '…' : next ? formatDay(next.date) : 'None'}
+          meta={
+            !planLoaded ? (
+              ''
+            ) : (
+              <>
+                {next ? <span title={next.title}>{`${DEADLINE_KIND[next.kind]}: ${next.title}`}</span> : 'Nothing scheduled'}
+                {overdue > 0 ? <span className="web-tile__alert">{`${overdue} past due`}</span> : null}
+              </>
+            )
+          }
+        />
       </section>
 
       <div className="web-grid-2 web-grid-2--split">

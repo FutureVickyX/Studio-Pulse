@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { Banner, Button, Card, EmptyState, IconChevronLeft, IconTrash, SegmentedControl, Spinner, Switch, TextInput } from '@studio-pulse/ui';
+import { Banner, Button, Card, EmptyState, IconChevronLeft, IconTrash, SegmentedControl, Spinner, Switch, TextArea, TextInput } from '@studio-pulse/ui';
 
 import * as api from '../lib/api';
 import { AutosaveController, draftStore } from '../lib/autosave';
@@ -56,7 +56,7 @@ function MissingNote({ noteId, onClose }: { noteId: string; onClose: () => void 
       {draft ? (
         <Banner tone="warning" title="Unsaved text from this device">
           <p>Copy it before you discard it:</p>
-          <textarea className="sp-input web-textarea" rows={6} readOnly value={`${draft.title}\n\n${draft.body}`} aria-label="Unsaved text" />
+          <TextArea rows={6} readOnly value={`${draft.title}\n\n${draft.body}`} aria-label="Unsaved text" />
           <Button
             size="sm"
             onClick={() => {
@@ -179,9 +179,9 @@ function Editor({ note, onClose }: { note: Note; onClose: () => void }) {
   return (
     <Card className="web-editor">
       <div className="web-editor__bar">
-        <button type="button" className="web-back web-back--inline" onClick={onClose}>
-          <IconChevronLeft size={14} /> Notes
-        </button>
+        <Button variant="ghost" size="sm" className="web-back" icon={<IconChevronLeft size={14} />} onClick={onClose}>
+          Notes
+        </Button>
         <SaveStatus snapshot={snapshot} onRetry={() => void controller.flush()} />
       </div>
 
@@ -251,8 +251,8 @@ function Editor({ note, onClose }: { note: Note; onClose: () => void }) {
         onChange={(e) => controller.edit({ title: e.currentTarget.value, body: draft.body })}
         onBlur={() => void controller.flush()}
       />
-      <textarea
-        className="sp-input web-editor__body"
+      <TextArea
+        className="web-editor__body"
         aria-label="Note"
         placeholder={editable ? 'Write in plain text or Markdown…' : ''}
         value={draft.body}
@@ -345,9 +345,9 @@ function SaveStatus({ snapshot, onRetry }: { snapshot: AutosaveSnapshot; onRetry
       return (
         <span className="web-save web-save--error" role="status">
           Not saved — {snapshot.problem?.kind === 'network' ? 'offline. Retrying; your text is kept on this device.' : (snapshot.problem?.message ?? 'retrying.')}
-          <button type="button" className="web-link" onClick={onRetry}>
+          <Button variant="link" onClick={onRetry}>
             Retry now
-          </button>
+          </Button>
         </span>
       );
     case 'conflict':

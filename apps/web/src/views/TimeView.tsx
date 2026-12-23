@@ -6,7 +6,7 @@
 import { memo, useCallback, useMemo, useState } from 'react';
 import { resolveRange } from '@studio-pulse/time-engine';
 import type { RangePreset } from '@studio-pulse/time-engine';
-import { Button, Card, Checkbox, EmptyState, IconClock, IconMonitor, IconPause, IconPulse, SegmentedControl, Select } from '@studio-pulse/ui';
+import { Button, Card, Checkbox, EmptyState, IconClock, IconMonitor, IconPause, IconPulse, SegmentedControl, Select, StatTile } from '@studio-pulse/ui';
 
 import { useMyLiveTime } from '../app/live';
 import { useToday } from '../app/useToday';
@@ -16,7 +16,7 @@ import type { TimeEntry, TimeFilter } from '../lib/time';
 import { LiveNow } from './LiveNow';
 import { TIME_ZONE, formatClock, formatDay, formatDuration } from '../lib/format';
 import { localDayKey } from '@studio-pulse/time-engine';
-import { LoadingRows, PageHeader, ProblemBanner, ProjectSelect, SummaryTile, useAction } from '../components/common';
+import { LoadingRows, PageHeader, ProblemBanner, ProjectSelect, useAction } from '../components/common';
 import { useMyTime, useProjects, useRefresh, useTasks, useWorkspace } from '../app/workspace';
 
 type Preset = Exclude<RangePreset, 'custom'>;
@@ -256,10 +256,10 @@ function Totals({ shown, filter }: { shown: readonly TimeEntry[]; filter: TimeFi
   const sum = totals([...shown, ...live]);
   return (
     <section className="web-summary" aria-label="Totals for the shown sessions">
-      <SummaryTile icon={IconPulse} label="Active" value={format(sum.activeMs)} />
-      <SummaryTile icon={IconPause} label="Idle" value={format(sum.idleMs)} />
-      <SummaryTile icon={IconMonitor} label="In foreground" value={format(sum.foregroundMs)} />
-      <SummaryTile icon={IconClock} label="Sessions" value={sum.entries} />
+      <StatTile icon={<IconPulse size={16} />} label="Active" value={format(sum.activeMs)} />
+      <StatTile icon={<IconPause size={16} />} label="Idle" value={format(sum.idleMs)} />
+      <StatTile icon={<IconMonitor size={16} />} label="In foreground" value={format(sum.foregroundMs)} />
+      <StatTile icon={<IconClock size={16} />} label="Sessions" value={sum.entries} />
     </section>
   );
 }
@@ -281,7 +281,7 @@ const SessionRow = memo(function SessionRow({ entry, selected, work, onToggle }:
       />
       <span className="web-session__app">{entry.application_name}</span>
       <span className="web-session__time">
-        {formatClock(entry.started_at)}–{formatClock(entry.ended_at)}
+        {formatClock(entry.started_at)} – {formatClock(entry.ended_at)}
       </span>
       <span className={`web-session__kind web-session__kind--${entry.kind}`}>{entry.kind === 'active' ? 'Active' : 'Idle'}</span>
       <span className="web-session__duration">{formatDuration(entry.active_ms + entry.idle_ms)}</span>

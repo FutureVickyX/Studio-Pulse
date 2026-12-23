@@ -104,6 +104,15 @@ export function TextInput({ inputSize = 'md', mono = false, invalid = false, cla
   );
 }
 
+export interface TextAreaProps extends ComponentPropsWithRef<'textarea'> {
+  invalid?: boolean;
+}
+
+/** Several lines of text: a `TextInput` that grows downwards. */
+export function TextArea({ invalid = false, className, rows = 3, ...rest }: TextAreaProps) {
+  return <textarea className={cx('sp-input sp-textarea', className)} rows={rows} aria-invalid={invalid || undefined} {...rest} />;
+}
+
 export interface SelectOption<T extends string> {
   value: T;
   label: string;

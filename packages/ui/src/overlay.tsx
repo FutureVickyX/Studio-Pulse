@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useSt
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
 import { cx } from './cx';
 import { IconButton } from './Button';
-import { IconCheck, IconClose } from './icons';
+import { IconCheck, IconClose, IconInfo } from './icons';
 import { Separator } from './Separator';
 
 // ---------------------------------------------------------------------------------------------
@@ -452,5 +452,16 @@ export function Tooltip({ content, children, placement = 'top', delay = 350 }: T
           )
         : null}
     </span>
+  );
+}
+
+/** A small "i" after a label. Its text shows on hover and focus, and names the button. */
+export function InfoTip({ text }: { text: string }) {
+  return (
+    <Tooltip content={text}>
+      <button type="button" className="sp-info" aria-label={text}>
+        <IconInfo size={12} />
+      </button>
+    </Tooltip>
   );
 }

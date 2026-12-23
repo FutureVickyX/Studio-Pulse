@@ -14,6 +14,7 @@ import {
   reportArgs,
   reportReadAt,
   toReportRow,
+  toolReports,
 } from '../../../apps/web/src/lib/api';
 import type { AnalyticsSummaryParams, MySession, MySessionsQuery } from '../../../apps/web/src/lib/api';
 import { ProblemError, REPORT_NEEDS_MIGRATION, REPORT_TOO_SLOW } from '../../../apps/web/src/lib/errors';
@@ -146,6 +147,56 @@ describe('toReportRow', () => {
       teammates_visible: true,
     });
     expect(row).toMatchObject({ activeMs: 7_200_000, idleMs: 0, entryCount: 12, overlapMs: 1_500, teammatesVisible: true });
+  });
+});
+
+describe('toolReports: the total and each application, read together', () => {
+  const params: AnalyticsSummaryParams = { workspaceId: WS, toDay: '2026-11-12', fromDay: '2026-11-06', timeZone: 'UTC', userIds: [ME], projectId: PROJECT };
+
+  /** A server whose total row says which application it was asked for; `failFor` makes that one fail. */
+  function server(failFor?: string) {
+    const asked: Record<string, unknown>[] = [];
+    const ms: Record<string, number> = { all: 100, figma: 70, blender: 30 };
+    const rpc = (_name: string, args: Record<string, unknown>) => ({
+      range: async () => {
+        asked.push(args);
+        const id = (args.p_application_id as string | undefined) ?? 'all';
+        if (id === failFor) return { data: null, error: { message: 'no', code: 'XX000' } };
+        return { data: [{ dimension: 'total', active_ms: ms[id], idle_ms: 0, entry_count: 1, overlap_ms: 0 }], error: null };
+      },
+    });
+    return { client: { rpc } as unknown as StudioPulseClient, asked };
+  }
+
+  it('asks for the same report each time, adding only the application, and keeps each under its id', async () => {
+    const { client, asked } = server();
+    const reports = await toolReports(client, params, ['blender', 'figma']);
+    const base = { p_workspace_id: WS, p_from: '2026-11-06', p_to: '2026-11-12', p_time_zone: 'UTC', p_user_ids: [ME], p_project_id: PROJECT };
+    expect(asked).toEqual([base, { ...base, p_application_id: 'blender' }, { ...base, p_application_id: 'figma' }]);
+    expect(reports.total[0]?.activeMs).toBe(100);
+    expect(reports.byApplication.get('figma')?.[0]?.activeMs).toBe(70);
+    expect(reports.byApplication.get('blender')?.[0]?.activeMs).toBe(30);
+  });
+
+  it('asks a few at a time, so a slow database is not asked for everything at once', async () => {
+    let now = 0;
+    let most = 0;
+    const rpc = () => ({
+      range: async () => {
+        most = Math.max(most, ++now);
+        await new Promise((done) => setTimeout(done, 1));
+        now -= 1;
+        return { data: [], error: null };
+      },
+    });
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f'];
+    const reports = await toolReports({ rpc } as unknown as StudioPulseClient, params, ids);
+    expect(most).toBe(3);
+    expect([...reports.byApplication.keys()].sort()).toEqual(ids);
+  });
+
+  it('fails as a whole when one of them does: no chart with a tool missing', async () => {
+    await expect(toolReports(server('figma').client, params, ['blender', 'figma'])).rejects.toBeInstanceOf(ProblemError);
   });
 });
 

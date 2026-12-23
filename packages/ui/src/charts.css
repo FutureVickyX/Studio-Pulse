@@ -87,6 +87,25 @@
   opacity: 0.55;
 }
 
+.sp-stat--text .sp-stat__value {
+  font-size: var(--sp-text-lg);
+  line-height: 1.25;
+}
+
+.sp-stat--danger .sp-stat__value {
+  color: var(--sp-danger-text);
+}
+
+button.sp-stat {
+  color: var(--sp-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+button.sp-stat:hover {
+  background: var(--sp-surface-2);
+}
+
 /* ------------------------------------------------------------------------------------------ */
 /* Legend & swatches                                                                          */
 /* ------------------------------------------------------------------------------------------ */
@@ -217,16 +236,18 @@
 /* Bar list (horizontal bars, one row per entity)                                             */
 /* ------------------------------------------------------------------------------------------ */
 
+/* One set of columns for every row: bars compare only when their tracks are equally long. */
 .sp-barlist {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(96px, 34%) minmax(60px, 1fr) fit-content(40%);
+  column-gap: 12px;
 }
 
 .sp-barlist__row {
   display: grid;
-  grid-template-columns: minmax(96px, 34%) minmax(60px, 1fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  column-gap: 12px;
   min-height: 36px;
   padding: 4px 6px;
   margin: 0 -6px;
@@ -296,6 +317,9 @@
 }
 
 .sp-barlist__secondary {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-size: var(--sp-text-xs);
   color: var(--sp-text-faint);
   white-space: nowrap;

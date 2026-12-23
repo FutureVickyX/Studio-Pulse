@@ -3,7 +3,7 @@
  * no time request). Only the privacy note, task progress and the tasks-only project table.
  */
 
-import { Card, IconProjects } from '@studio-pulse/ui';
+import { Button, Card, IconProjects } from '@studio-pulse/ui';
 
 import { MEASUREMENTS } from '../../lib/analytics';
 import type { ProjectProgressRow, TaskProgressSummary } from '../../lib/analytics';
@@ -31,9 +31,9 @@ export function WorkspacePrivatePanel({ note, tasks, progress, projectRows, onSh
     <div className="web-stack">
       <PrivacyNote text={note} />
       <p className="web-analytics-card-link">
-        <button type="button" className="web-link" onClick={onShowMyWork}>
+        <Button variant="link" onClick={onShowMyWork}>
           See your own time in My work
-        </button>
+        </Button>
       </p>
       <div className="web-grid-2">
         <TaskProgressCard title="Task progress" summary={progress} loading={tasks.loading} problem={tasks.problem} onRetry={tasks.onRetry} />

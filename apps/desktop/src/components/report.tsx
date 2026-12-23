@@ -18,7 +18,7 @@ import {
 import type { BarListRow, ColumnDatum, LegendItem, TimelineItem } from '@studio-pulse/ui';
 import { useNow } from '../hooks/useLive';
 import { durationTicks, formatAxisDuration, timelineTicks, timelineWindow } from '../lib/chartScales';
-import { colorFor, TOTAL_COLOR } from '../lib/colors';
+import { BAR_COLOR, colorFor, TOTAL_COLOR } from '../lib/colors';
 import { addDaysToKey, dayAxisLabel } from '../lib/days';
 import { clockTime, timeRange, UI_LOCALE } from '../lib/format';
 import { pageApplicationColors } from '../lib/toolHistory';
@@ -103,9 +103,6 @@ export function UsageStats({
 // ---------------------------------------------------------------------------------------------
 // Time by application (bar list)
 // ---------------------------------------------------------------------------------------------
-
-/** One colour for every bar: each has its application's name beside it. */
-const BAR_COLOR = 'var(--sp-accent)';
 
 function applicationTooltip(usage: ApplicationUsage) {
   const color = BAR_COLOR;

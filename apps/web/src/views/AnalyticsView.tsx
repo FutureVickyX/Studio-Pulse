@@ -40,10 +40,12 @@ import {
   exportReady,
   formatDayRange,
   isReportTimeZone,
+  majorTools,
   memberItems,
   mySessionsKey,
   periodSeries,
   previousPeriodParams,
+  previousReferenceShort,
   previousReferenceText,
   privacyNote,
   projectFilterOptions,
@@ -66,6 +68,9 @@ import {
   teammatesVisibleNow,
   timeOfOptions,
   timeZoneOptions,
+  toolReportIds,
+  toolReportsKey,
+  toolsOverTime,
   unattributedTime,
   upcomingDeadlines,
   whoseTime,
@@ -94,7 +99,7 @@ import type { Problem } from '../lib/errors';
 import { TIME_ZONE } from '../lib/format';
 import { formatRoute } from '../lib/router';
 import type { Route } from '../lib/router';
-import { useQuery } from '../lib/store';
+import { invalidate, useQuery } from '../lib/store';
 import { PageHeader, ProblemBanner } from '../components/common';
 import { useFormerNames, useProjects, useRefresh, useTasks, useWorkspace } from '../app/workspace';
 
@@ -107,6 +112,7 @@ import {
   AssignedProjectsCard,
   LiveRegion,
   MembersCard,
+  MyTasksCard,
   PrivacyNote,
   ProjectsCard,
   RecentSessionsCard,
@@ -115,13 +121,12 @@ import {
   TaskProgressCard,
   TimeByTaskCard,
   TimeZoneNotice,
-  UpcomingDeadlinesCard,
   WorkspacePrivatePanel,
   dayTimeline,
   sessionRows,
   taskListItems,
 } from './analytics';
-import type { ActivityTimelineState, ExportKind, PreviousReference, SourceState, TimeOfFilter } from './analytics';
+import type { ActivityTimelineState, ExportKind, PreviousReference, SourceState, TimeOfFilter, ToolsOverTimeState } from './analytics';
 
 /** Sessions per page of the Recent sessions list. */
 const SESSIONS_PAGE = 20;
@@ -133,6 +138,7 @@ const TIME_HREF = formatRoute({ name: 'time' });
 /** This browser's zone, or UTC where the database would not take its name. */
 const BROWSER_ZONE = isReportTimeZone(TIME_ZONE) ? TIME_ZONE : 'UTC';
 
+const NO_IDS: readonly string[] = [];
 const NO_ROWS: readonly ReportRow[] = [];
 const NO_POINTS: readonly PeriodPoint[] = [];
 const NO_SESSIONS: readonly MySession[] = [];
@@ -371,6 +377,20 @@ function AnalyticsPage({ shortcut, onConsumed, onReports }: AnalyticsProps) {
     previousParams ? api.analyticsSummary(client, previousParams) : Promise.resolve([]),
   );
 
+  // --- "Tools over time": the report again for each application the chart names, and for all of
+  // them, so the chart never mixes two readings. With one application (or a filter on one) the
+  // page's report already is that application's. A day of one's own is a timeline of its sessions.
+  const showsTimeline = view === 'mine' && range.days === 1;
+  const summaryData = summary.data;
+  const tools = useMemo(
+    () => (summaryData && !showsTimeline ? majorTools(splitReport(summaryData).applications) : null),
+    [summaryData, showsTimeline],
+  );
+  const toolIds = useMemo(() => (tools ? toolReportIds(tools) : NO_IDS), [tools]);
+  const toolReports = useQuery(params && toolIds.length > 0 ? toolReportsKey(params, toolIds) : null, () =>
+    params ? api.toolReports(client, params, toolIds) : Promise.resolve({ total: NO_ROWS, byApplication: new Map() }),
+  );
+
   const reloadSummary = summary.reload;
   const reloadPrevious = previous.reload;
   const retrySummary = useCallback(() => void reloadSummary(), [reloadSummary]);
@@ -385,18 +405,19 @@ function AnalyticsPage({ shortcut, onConsumed, onReports }: AnalyticsProps) {
   }, [zoneRefused, timeZone, update]);
 
   // The report's own word on visibility wins over the prediction. A report read before this visit
-  // or before the workspace's current state is read again first: the setting may have moved since.
+  // or before the workspace's current state is read again first (with the chart's reports, kept
+  // under its key): the setting may have moved since.
   const summaryRows = summary.data;
   const reportedVisible = useMemo(() => (summaryRows ? splitReport(summaryRows).total.teammatesVisible : null), [summaryRows]);
   useEffect(() => {
     if (summaryRows === undefined || reportedVisible === null || reportedVisible === teammatesVisible) return;
-    if ((api.reportReadAt(summaryRows) ?? 0) < verdictsSince.current) {
-      void reloadSummary();
+    if (summaryKey !== null && (api.reportReadAt(summaryRows) ?? 0) < verdictsSince.current) {
+      invalidate(summaryKey);
       return;
     }
     setServerSaid({ role: workspace.role, visibility: workspace.timeEntryVisibility, value: reportedVisible });
     void reloadWorkspaces();
-  }, [summaryRows, reportedVisible, teammatesVisible, workspace.role, workspace.timeEntryVisibility, reloadSummary, reloadWorkspaces]);
+  }, [summaryRows, reportedVisible, teammatesVisible, workspace.role, workspace.timeEntryVisibility, summaryKey, reloadWorkspaces]);
 
   // --- What is on screen: this request's report, or the last one of the same view and person
   // (dimmed) while it loads.
@@ -460,8 +481,29 @@ function AnalyticsPage({ shortcut, onConsumed, onReports }: AnalyticsProps) {
     () => (parts && shown ? periodSeries(parts.periods, shown.context) : NO_POINTS),
     [parts, shown],
   );
+  const toolData = toolReports.data;
+  const toolChart = useMemo(() => {
+    if (!summaryData || !tools) return undefined;
+    const reports = toolIds.length > 0 ? toolData : { total: summaryData, byApplication: new Map() };
+    return reports && toolsOverTime({ tools, reports, range: context, today });
+  }, [summaryData, tools, toolIds, toolData, context, today]);
+  const toolsProblem = toolReports.problem;
+  const shownTools = useShown(group, toolChart, context, toolsProblem === null);
+  const reloadTools = toolReports.reload;
+  const toolsState = useMemo<ToolsOverTimeState>(
+    () => ({
+      loading: shownTools === null && toolsProblem === null,
+      problem: toolsProblem,
+      onRetry: () => void reloadTools(),
+      chart: shownTools?.data ?? null,
+      bucket: shownTools?.context.bucket,
+      rangeLabel: shownTools?.context.rangeLabel,
+      stale: shownTools?.stale ?? false,
+    }),
+    [shownTools, toolsProblem, reloadTools],
+  );
   const colors = useMemo(() => applicationColors(optionParts?.applications ?? parts?.applications ?? NO_ROWS), [optionParts, parts]);
-  const applications = useMemo(() => (parts ? applicationItems(parts.applications, colors) : []), [parts, colors]);
+  const applications = useMemo(() => (parts ? applicationItems(parts.applications) : []), [parts]);
   const projectBars = useMemo(() => (parts ? projectItems(parts.projects, labels) : []), [parts, labels]);
   const taskBars = useMemo(() => (parts ? taskItems(parts.tasks, labels) : []), [parts, labels]);
   const memberRows = useMemo(() => (parts ? memberItems(parts.members, labels) : []), [parts, labels]);
@@ -472,7 +514,10 @@ function AnalyticsPage({ shortcut, onConsumed, onReports }: AnalyticsProps) {
   const previousProblem = previous.problem;
   const previousReference = useMemo<PreviousReference>(() => {
     if (!wantsPrevious) return { status: 'hidden' };
-    if (previousRows) return { status: 'ready', text: previousReferenceText(range, splitReport(previousRows).total.activeMs) };
+    if (previousRows) {
+      const { activeMs } = splitReport(previousRows).total;
+      return { status: 'ready', text: previousReferenceShort(range, activeMs), detail: previousReferenceText(range, activeMs) };
+    }
     if (previousProblem) return { status: 'error', onRetry: retryPrevious };
     return { status: 'loading' };
   }, [wantsPrevious, previousRows, previousProblem, range, retryPrevious]);
@@ -586,8 +631,8 @@ function AnalyticsPage({ shortcut, onConsumed, onReports }: AnalyticsProps) {
   // page's filters, like the figures around it (not the card's "Only unattributed").
   const dayFilters = useMemo(() => sessionQueryFilters(projectFilter, applicationId, false), [projectFilter, applicationId]);
   const dayQuery = useMemo<MySessionsQuery | null>(
-    () => (view === 'mine' && range.days === 1 ? { workspaceId, userId: me, startIso, endIso, ...dayFilters } : null),
-    [view, range.days, workspaceId, me, startIso, endIso, dayFilters],
+    () => (showsTimeline ? { workspaceId, userId: me, startIso, endIso, ...dayFilters } : null),
+    [showsTimeline, workspaceId, me, startIso, endIso, dayFilters],
   );
   const day = useQuery(dayQuery ? `${mySessionsKey({ ...dayQuery, limit: TIMELINE_MAX })}:day` : null, () =>
     dayQuery ? api.listAllMySessions(client, dayQuery, TIMELINE_MAX) : Promise.resolve({ sessions: [], truncated: false }),
@@ -804,6 +849,8 @@ function AnalyticsPage({ shortcut, onConsumed, onReports }: AnalyticsProps) {
         : null;
   const shownBucket = shown?.context.bucket ?? bucket;
   const shownRangeLabel = shown?.context.rangeLabel ?? range.label;
+  // With no time in the range the chart card says so once: the time cards would only repeat it.
+  const noTime = !timeLoading && totals !== null && totals.foregroundMs === 0;
   const showSummaryProblem = scope.showsTime && summary.problem !== null && !zoneRefused;
 
   return (
@@ -878,6 +925,7 @@ function AnalyticsPage({ shortcut, onConsumed, onReports }: AnalyticsProps) {
                 loading={timeLoading}
                 stale={stale}
                 points={points}
+                tools={toolsState}
                 bucket={shownBucket}
                 bucketChoice={prefs.bucket}
                 bucketOptions={bucketOptions}
@@ -886,8 +934,34 @@ function AnalyticsPage({ shortcut, onConsumed, onReports }: AnalyticsProps) {
                 rangeLabel={shownRangeLabel}
                 timeline={timeline}
               />
-              <div className="web-grid-2">
-                <ApplicationsCard who={who} loading={timeLoading} stale={stale} items={applications} />
+            </>
+          )}
+
+          {/* Two columns that fill independently: a short card never leaves a hole beside a tall one. */}
+          <div className="web-grid-2">
+            <div className="web-stack">
+              {timeFailed || noTime ? null : <ApplicationsCard who={who} loading={timeLoading} stale={stale} items={applications} />}
+              {view === 'mine' ? (
+                <>
+                  {timeFailed || noTime ? null : <TimeByTaskCard who={who} loading={timeLoading} stale={stale} items={taskBars} />}
+                  <MyTasksCard summary={progress} deadlines={deadlines} today={today} {...listsSource} />
+                </>
+              ) : (
+                <TaskProgressCard
+                  title={
+                    scope.personId === null
+                      ? 'Task progress'
+                      : scope.personId === me
+                        ? 'My task progress'
+                        : `${labels.member(scope.personId).name} · Task progress`
+                  }
+                  summary={progress}
+                  {...listsSource}
+                />
+              )}
+            </div>
+            <div className="web-stack">
+              {timeFailed || (noTime && view === 'mine') ? null : (
                 <ProjectsCard
                   who={who}
                   loading={timeLoading}
@@ -897,79 +971,41 @@ function AnalyticsPage({ shortcut, onConsumed, onReports }: AnalyticsProps) {
                   tasks={listsSource}
                   attributeHref={view === 'mine' ? TIME_HREF : null}
                 />
-              </div>
-            </>
-          )}
-
-          {view === 'mine' ? (
-            <>
-              <div className="web-grid-2">
-                {timeFailed ? null : <TimeByTaskCard who={who} loading={timeLoading} stale={stale} items={taskBars} />}
-                <TaskProgressCard
-                  title="My task progress"
-                  summary={progress}
-                  loading={listsSource.loading}
-                  problem={listsSource.problem}
-                  onRetry={listsSource.onRetry}
-                />
-              </div>
-              <div className="web-grid-2">
-                <UpcomingDeadlinesCard
-                  items={deadlines}
-                  today={today}
-                  loading={listsSource.loading}
-                  problem={listsSource.problem}
-                  onRetry={listsSource.onRetry}
-                />
+              )}
+              {view === 'mine' ? (
                 <AssignedProjectsCard
                   items={myProjects}
                   applicationName={applicationId === null ? null : (selectedApplication?.name ?? applicationId)}
                   projectFiltered={projectFilter.kind === 'project'}
                   timeLoading={timeLoading}
-                  loading={listsSource.loading}
-                  problem={listsSource.problem}
-                  onRetry={listsSource.onRetry}
+                  {...listsSource}
                 />
-              </div>
-              <RecentSessionsCard
-                rows={sessionTable}
-                timeZone={timeZone}
-                loading={shownSessions === null && firstPage.problem === null}
-                problem={firstPage.problem}
-                onRetry={retrySessions}
-                onlyUnattributed={sessionFilters.unattributedOnly === true}
-                onOnlyUnattributedChange={setOnlyUnattributed}
-                showUnattributedToggle={projectFilter.kind === 'all'}
-                projectName={projectFilter.kind === 'project' ? labels.project(projectFilter.id, false).label : null}
-                applicationName={applicationId === null ? null : (selectedApplication?.name ?? applicationId)}
-                hasMore={hasMoreSessions}
-                allShown={allSessionsShown}
-                loadingMore={loadingMore}
-                onShowMore={onShowMore}
-                moreProblem={moreProblem}
-                stale={sessionsStale}
-              />
-            </>
-          ) : (
-            <>
-              <TaskProgressCard
-                title={
-                  scope.personId === null
-                    ? 'Task progress'
-                    : scope.personId === me
-                      ? 'My task progress'
-                      : `${labels.member(scope.personId).name} · Task progress`
-                }
-                summary={progress}
-                loading={listsSource.loading}
-                problem={listsSource.problem}
-                onRetry={listsSource.onRetry}
-              />
-              {scope.userIds === null && !timeFailed ? (
-                <MembersCard loading={timeLoading} stale={stale} items={memberRows} rangeLabel={shownRangeLabel} />
               ) : null}
-            </>
-          )}
+            </div>
+          </div>
+
+          {view === 'mine' ? (
+            <RecentSessionsCard
+              rows={sessionTable}
+              timeZone={timeZone}
+              loading={shownSessions === null && firstPage.problem === null}
+              problem={firstPage.problem}
+              onRetry={retrySessions}
+              onlyUnattributed={sessionFilters.unattributedOnly === true}
+              onOnlyUnattributedChange={setOnlyUnattributed}
+              showUnattributedToggle={projectFilter.kind === 'all'}
+              projectName={projectFilter.kind === 'project' ? labels.project(projectFilter.id, false).label : null}
+              applicationName={applicationId === null ? null : (selectedApplication?.name ?? applicationId)}
+              hasMore={hasMoreSessions}
+              allShown={allSessionsShown}
+              loadingMore={loadingMore}
+              onShowMore={onShowMore}
+              moreProblem={moreProblem}
+              stale={sessionsStale}
+            />
+          ) : scope.userIds === null && !timeFailed ? (
+            <MembersCard loading={timeLoading} stale={stale} items={memberRows} rangeLabel={shownRangeLabel} />
+          ) : null}
 
           <AnalyticsFootnote overlapMs={totals?.overlapMs ?? 0} />
         </>

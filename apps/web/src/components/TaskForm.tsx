@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Button, Dialog, Field, TextInput } from '@studio-pulse/ui';
+import { Button, Dialog, Field, TextArea, TextInput } from '@studio-pulse/ui';
 
 import * as api from '../lib/api';
 import { validateDates, validateName } from '../lib/model';
@@ -107,7 +107,7 @@ export function NewTaskDialog({
           <TextInput id="task-title" value={title} autoFocus invalid={Boolean(titleError)} onChange={(e) => setTitle(e.currentTarget.value)} />
         </Field>
         <Field label="Description" htmlFor="task-description" error={descriptionError} hint="Optional. Plain text or Markdown.">
-          <textarea id="task-description" className="sp-input web-textarea" rows={3} value={description} onChange={(e) => setDescription(e.currentTarget.value)} />
+          <TextArea id="task-description" rows={3} value={description} onChange={(e) => setDescription(e.currentTarget.value)} />
         </Field>
         <div className="web-form__grid">
           <Field label="Project" htmlFor="task-project">

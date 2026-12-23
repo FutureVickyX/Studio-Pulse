@@ -30,6 +30,7 @@ import {
   IconFile,
   IconPlus,
   Select,
+  TextArea,
   TextInput,
 } from '@studio-pulse/ui';
 
@@ -335,9 +336,8 @@ function ReportComposer({ project, onCancel, onPublished }: { project: Project; 
           }} />
         </Field>
         <Field label="Message to the client" htmlFor="report-message" hint="Optional. Shown at the top of the report, as written.">
-          <textarea
+          <TextArea
             id="report-message"
-            className="sp-input web-textarea"
             rows={4}
             maxLength={REPORT_LIMITS.message}
             value={draft.message}

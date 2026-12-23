@@ -77,14 +77,35 @@ export interface StatTileProps {
   value: ReactNode;
   meta?: ReactNode;
   icon?: ReactNode;
+  /** `text`: a word or a date instead of a figure, a size smaller. */
+  valueKind?: 'figure' | 'text';
+  tone?: 'neutral' | 'danger';
+  /** Makes the whole tile a button. */
+  onClick?: () => void;
   /** Data is being refreshed: keep the frame, dim the value. */
   stale?: boolean;
   loading?: boolean;
 }
 
-export function StatTile({ label, value, meta, icon, stale = false, loading = false }: StatTileProps) {
+export function StatTile({
+  label,
+  value,
+  meta,
+  icon,
+  valueKind = 'figure',
+  tone = 'neutral',
+  onClick,
+  stale = false,
+  loading = false,
+}: StatTileProps) {
+  const Tile = onClick ? 'button' : 'div';
   return (
-    <div className="sp-stat" data-stale={stale || undefined} aria-busy={loading || undefined}>
+    <Tile
+      className={cx('sp-stat', valueKind === 'text' && 'sp-stat--text', tone === 'danger' && 'sp-stat--danger')}
+      data-stale={stale || undefined}
+      aria-busy={loading || undefined}
+      {...(onClick ? { type: 'button' as const, onClick } : {})}
+    >
       <span className="sp-stat__label">
         {icon}
         {label}
@@ -92,10 +113,12 @@ export function StatTile({ label, value, meta, icon, stale = false, loading = fa
       {loading ? (
         <span className="sp-skeleton sp-stat__skeleton" aria-hidden="true" />
       ) : (
-        <span className="sp-stat__value">{value}</span>
+        <span className="sp-stat__value" title={valueKind === 'text' && typeof value === 'string' ? value : undefined}>
+          {value}
+        </span>
       )}
-      <span className="sp-stat__meta">{meta}</span>
-    </div>
+      {meta === undefined ? null : <span className="sp-stat__meta">{meta}</span>}
+    </Tile>
   );
 }
 

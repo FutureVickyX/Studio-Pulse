@@ -42,15 +42,14 @@ import { APPLICATION_ID_PATTERN, validateCustomRange } from '@studio-pulse/valid
 
 // The colour module alone, not the package entry (which also loads the React components): this
 // file stays free of JSX, so the unit tests and the root type check can import it.
-import { OTHER_COLOR, assignApplicationColors } from '@studio-pulse/ui/seriesColors';
+import { STACK_SHADES, assignApplicationColors } from '@studio-pulse/ui/seriesColors';
 
-import type { AnalyticsSummaryParams, MySession, MySessionsQuery } from './api';
+import type { AnalyticsSummaryParams, MySession, MySessionsQuery, ToolReports } from './api';
+import { UI_LOCALE } from './locale';
 import { daysUntil, isOpenTask } from './model';
 import type { Member, Project, Task, TaskStatus, WorkspaceInfo } from './model';
 
 export type { ReportBucket, ReportRow } from '@studio-pulse/time-engine';
-
-const LOCALE = 'en-GB';
 
 /** Code-point order (uuids, ids): like the database's `collate "C"`, never locale-dependent. */
 function byCodePoint(a: string, b: string): number {
@@ -313,19 +312,14 @@ export function resolveAnalyticsRange(choice: RangeChoice, options: { readonly n
   };
 }
 
-interface DayText {
-  readonly day: string;
-  readonly month: string;
-  readonly year: string;
-}
-
 const dayFormats = new Map<string, Intl.DateTimeFormat>();
 
 function dayFormat(options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
   const key = JSON.stringify(options);
   let format = dayFormats.get(key);
   if (!format) {
-    format = new Intl.DateTimeFormat(LOCALE, { ...options, timeZone: 'UTC' });
+    // The report's weeks and months are Gregorian, also where the viewer's own calendar is not.
+    format = new Intl.DateTimeFormat(UI_LOCALE, { ...options, calendar: 'gregory', timeZone: 'UTC' });
     dayFormats.set(key, format);
   }
   return format;
@@ -336,27 +330,21 @@ function dayNoon(day: string): number {
   return Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)), 12);
 }
 
-function dayText(day: string): DayText {
-  const parts = dayFormat({ day: 'numeric', month: 'short' }).formatToParts(dayNoon(day));
-  return {
-    day: parts.find((part) => part.type === 'day')?.value ?? day.slice(8, 10),
-    month: parts.find((part) => part.type === 'month')?.value ?? day.slice(5, 7),
-    year: day.slice(0, 4),
-  };
+/** Day and month, with the year when it isn't `today`'s: "3 Nov" or "Nov 3", as the viewer writes it. */
+function dayStyle(today: string, ...days: readonly string[]): Intl.DateTimeFormatOptions {
+  const withYear = days.some((day) => day.slice(0, 4) !== today.slice(0, 4));
+  return { day: 'numeric', month: 'short', ...(withYear ? { year: 'numeric' } : {}) };
 }
 
 /**
  * "12 Nov", "3–9 Nov", "28 Oct – 3 Nov"; years are added when a day is outside `today`'s year
- * ("28 Dec 2025 – 3 Jan 2026").
+ * ("28 Dec 2025 – 3 Jan 2026"). In US English "Nov 3–9".
  */
 export function formatDayRange(fromDay: string, toDay: string, today: string): string {
-  const from = dayText(fromDay);
-  const to = dayText(toDay);
-  const withYear = from.year !== today.slice(0, 4) || to.year !== today.slice(0, 4);
-  const full = (text: DayText) => `${text.day} ${text.month}${withYear ? ` ${text.year}` : ''}`;
-  if (fromDay === toDay) return full(from);
-  if (from.year === to.year && from.month === to.month) return `${from.day}–${full(to)}`;
-  return `${full(from)} – ${full(to)}`;
+  const text = dayFormat(dayStyle(today, fromDay, toDay)).formatRange(dayNoon(fromDay), dayNoon(toDay));
+  // Browsers put thin or plain spaces around the dash, depending on their version. Two days of one
+  // month close up; two whole dates keep a plain space on each side.
+  return text.replace(/\s*–\s*/, fromDay.slice(0, 7) === toDay.slice(0, 7) ? '–' : ' – ');
 }
 
 /**
@@ -380,6 +368,11 @@ export function showsPreviousReference(
 export function previousReferenceText(range: Pick<ReportRange, 'previous' | 'includesToday'>, previousActiveMs: number): string {
   const text = `${range.previous.label}: ${formatDuration(previousActiveMs)}`;
   return range.includesToday ? `${text} (today still in progress)` : text;
+}
+
+/** The same without the dates: "Previous 7 days: 31h 10m". The dates and the note stay a hover away. */
+export function previousReferenceShort(range: Pick<ReportRange, 'previous'>, previousActiveMs: number): string {
+  return `${range.previous.label.replace(/ \(.*$/, '')}: ${formatDuration(previousActiveMs)}`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -495,6 +488,15 @@ export function sessionQueryFilters(
     ...(applicationId !== null ? { applicationId } : {}),
     ...(projectFilter.kind === 'unattributed' || (projectFilter.kind === 'all' && onlyUnattributed) ? { unattributedOnly: true } : {}),
   };
+}
+
+/**
+ * The cache key of the reports behind "Tools over time" (`api.toolReports`). `applicationIds`:
+ * from `toolReportIds`. It starts with the page's own report's key: what is wrong with that one is
+ * wrong with these, and invalidating it covers them.
+ */
+export function toolReportsKey(params: AnalyticsSummaryParams, applicationIds: readonly string[]): string {
+  return `${analyticsSummaryKey(params)}:tools:${stableJson(applicationIds)}`;
 }
 
 /** The cache key of the first page of the session list (later pages are component state). */
@@ -635,20 +637,18 @@ export interface ActivityDatum {
 
 /** Axis label of a bucket: "3 Nov" (day, week), "Nov" or "Nov 2025" (month, outside `today`'s year). */
 export function periodLabel(bucketStart: string, bucket: ReportBucket, today: string): string {
-  const text = dayText(bucketStart);
-  if (bucket === 'month') return text.year === today.slice(0, 4) ? text.month : `${text.month} ${text.year}`;
-  return `${text.day} ${text.month}`;
+  if (bucket !== 'month') return dayFormat({ day: 'numeric', month: 'short' }).format(dayNoon(bucketStart));
+  const { day: _, ...month } = dayStyle(today, bucketStart);
+  return dayFormat(month).format(dayNoon(bucketStart));
 }
 
 /** Readout title of a bucket: "Tue 3 Nov", "Week of 3 Nov", "November 2026" (years outside `today`'s year). */
 export function periodTitle(bucketStart: string, bucket: ReportBucket, today: string): string {
-  const text = dayText(bucketStart);
-  const year = text.year === today.slice(0, 4) ? '' : ` ${text.year}`;
   switch (bucket) {
     case 'day':
-      return `${dayFormat({ weekday: 'short' }).format(dayNoon(bucketStart))} ${text.day} ${text.month}${year}`;
+      return dayFormat({ weekday: 'short', ...dayStyle(today, bucketStart) }).format(dayNoon(bucketStart));
     case 'week':
-      return `Week of ${text.day} ${text.month}${year}`;
+      return `Week of ${dayFormat(dayStyle(today, bucketStart)).format(dayNoon(bucketStart))}`;
     case 'month':
       return dayFormat({ month: 'long', year: 'numeric' }).format(dayNoon(bucketStart));
   }
@@ -763,7 +763,6 @@ export interface ApplicationItem extends TimeFigures {
   readonly key: string;
   readonly applicationId: string;
   readonly label: string;
-  readonly color: string;
 }
 
 /** Built-in applications first, in the registry's order: the colour slots follow it. */
@@ -786,7 +785,7 @@ export function applicationColors(applicationRows: readonly ReportRow[]): Map<st
 }
 
 /** Applications by active time (the largest first). */
-export function applicationItems(applicationRows: readonly ReportRow[], colors: ReadonlyMap<string, string>): ApplicationItem[] {
+export function applicationItems(applicationRows: readonly ReportRow[]): ApplicationItem[] {
   return applicationRows
     .filter((row) => row.applicationId !== null)
     .map((row) => {
@@ -795,11 +794,73 @@ export function applicationItems(applicationRows: readonly ReportRow[], colors: 
         key: applicationId,
         applicationId,
         label: row.applicationName ?? applicationId,
-        color: colors.get(applicationId) ?? OTHER_COLOR,
         ...figures(row),
       };
     })
     .sort(byTime);
+}
+
+/** The applications "Tools over time" draws by name, most active first, and whether others are left. */
+export interface MajorTools {
+  readonly named: readonly ApplicationItem[];
+  readonly others: boolean;
+}
+
+/** One part per `STACK_SHADES`: every application while they fit, else all but one, and "Other apps". */
+export function majorTools(applicationRows: readonly ReportRow[]): MajorTools {
+  const used = applicationItems(applicationRows).filter((item) => item.activeMs > 0);
+  const others = used.length > STACK_SHADES.length;
+  return { named: others ? used.slice(0, STACK_SHADES.length - 1) : used, others };
+}
+
+/**
+ * The applications whose own reports the chart needs; none for a single one, whose time is the
+ * page's report itself. In a fixed order: two applications changing places ask for nothing new.
+ */
+export function toolReportIds(tools: MajorTools): string[] {
+  return tools.named.length > 1 ? tools.named.map((item) => item.applicationId).sort() : [];
+}
+
+/** Plain data for a `StackedAreaChart`. */
+export interface ToolsOverTime {
+  /** Bottom of the stack first: the most active application. */
+  readonly series: ReadonlyArray<{ readonly id: string; readonly label: string; readonly color: string }>;
+  readonly data: ReadonlyArray<{ readonly key: string; readonly label: string; readonly title: string; readonly values: readonly number[] }>;
+}
+
+/**
+ * Active time per bucket in the major applications. The report gives every moment to one
+ * application, so what the named ones leave of the total is the others'.
+ */
+export function toolsOverTime(input: {
+  readonly tools: MajorTools;
+  readonly reports: ToolReports;
+  readonly range: { readonly fromDay: string; readonly toDay: string; readonly bucket: ReportBucket };
+  readonly today: string;
+}): ToolsOverTime {
+  const { tools, reports, range, today } = input;
+  const { bucket } = range;
+  const points = periodSeries(splitReport(reports.total).periods, range);
+  const active = tools.named.map(({ applicationId }) => {
+    // A single application has no report of its own: the total is its time.
+    const { periods } = splitReport(reports.byApplication.get(applicationId) ?? (tools.named.length === 1 ? reports.total : []));
+    return new Map(periods.map((row) => [row.bucketStart, row.activeMs]));
+  });
+  const parts = [...tools.named.map(({ applicationId: id, label }) => ({ id, label })), ...(tools.others ? [{ id: 'other-apps', label: 'Other apps' }] : [])];
+  return {
+    series: parts.map((part, index) => ({ ...part, color: STACK_SHADES[index]! })),
+    data: points.map((point) => {
+      const values = active.map((byBucket) => byBucket.get(point.bucketStart) ?? 0);
+      // Never negative: a session may arrive while the reports are read.
+      if (tools.others) values.push(Math.max(0, point.activeMs - values.reduce((sum, ms) => sum + ms, 0)));
+      return {
+        key: point.bucketStart,
+        label: periodLabel(point.bucketStart, bucket, today),
+        title: `${periodTitle(point.bucketStart, bucket, today)}${point.partial ? ' (partial)' : ''}`,
+        values,
+      };
+    }),
+  };
 }
 
 /** `project`: a project; `noProject`: time on tasks without a project; `unattributed`: no project, no task. */

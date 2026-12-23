@@ -11,7 +11,7 @@
 import { createElement } from 'react';
 import type { FunctionComponent } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   ALL,
@@ -26,6 +26,8 @@ import {
   encodeProjectFilter,
   memberItems,
   periodSeries,
+  majorTools,
+  previousReferenceShort,
   previousReferenceText,
   privacyNote,
   projectFilterOptions,
@@ -37,6 +39,7 @@ import {
   summarizeTaskProgress,
   taskItems,
   timeOfOptions,
+  toolsOverTime,
   unattributedTime,
   upcomingDeadlines,
 } from '../../../apps/web/src/lib/analytics';
@@ -54,6 +57,7 @@ import {
   CardBody,
   LiveRegion,
   MembersCard,
+  MyTasksCard,
   PrivacyNote,
   ProjectInsights,
   ProjectsCard,
@@ -62,7 +66,6 @@ import {
   TaskProgressCard,
   TimeByTaskCard,
   TimeZoneNotice,
-  UpcomingDeadlinesCard,
   WorkspacePrivatePanel,
   dayTimeline,
   focusAfterDelete,
@@ -79,6 +82,9 @@ import type {
   SummaryTilesProps,
   WorkspacePrivatePanelProps,
 } from '../../../apps/web/src/views/analytics';
+
+// Dates and times follow the browser's language: British here, so days come before months.
+vi.hoisted(() => vi.stubGlobal('navigator', { language: 'en-GB' }));
 
 // ---------------------------------------------------------------------------------------------
 // Rendering and markup helpers
@@ -256,7 +262,7 @@ function rangeOf(preset: 'today' | 'yesterday' | 'last7'): ReportRange {
 const WEEK = rangeOf('last7');
 const POINTS = periodSeries(MINE.periods, { fromDay: WEEK.fromDay, toDay: WEEK.toDay, bucket: 'day' });
 const COLORS = applicationColors(MINE.applications);
-const APPLICATIONS = applicationItems(MINE.applications, COLORS);
+const APPLICATIONS = applicationItems(MINE.applications);
 const PROJECT_ITEMS = projectItems(MINE.projects, LABELS);
 const TASK_ITEMS = taskItems(MINE.tasks, LABELS);
 const MY_SELECTION = { projectFilter: { kind: 'all' as const }, assigneeId: ME };
@@ -342,15 +348,29 @@ describe('SummaryTiles', () => {
     projectFiltered: false,
     previous: { status: 'hidden' },
   };
-  const tileLabels = (html: string) => inner(html, 'span', 'sp-stat__label');
+  /** Each tile's label as it is read out: whose time, the name, without the "i" button after it. */
+  const tileLabels = (html: string) =>
+    [...html.matchAll(/<span class="sp-stat__label">(.*?)<\/span>(?=<button|<\/span><span)/gs)].map((match) => text(match[1] ?? ''));
+  const reference = (html: string) => [...html.matchAll(/<span class="web-analytics-ref">(.*?)<\/span>/gs)].map((match) => text(match[1] ?? ''));
+  const ready = (range: ReportRange, ms: number) => ({
+    status: 'ready' as const,
+    text: previousReferenceShort(range, ms),
+    detail: previousReferenceText(range, ms),
+  });
   const tileValues = (html: string) => inner(html, 'span', 'sp-stat__value');
 
   it('shows Active, In foreground, Unattributed and Sessions', () => {
     const html = render(SummaryTiles, base);
     expect(tileLabels(html)).toEqual(['Active', 'In foreground', 'Unattributed', 'Sessions']);
     expect(tileValues(html)).toEqual(['5h 00m', '6h 00m', '30m', '9']);
-    expect(text(html)).toContain('Active + idle · 1h 00m idle');
-    expect(text(html)).toContain('Active time with no project or task');
+    expect(inner(html, 'span', 'sp-stat__meta')).toEqual(['With keyboard or mouse input', '1h 00m idle', 'Active, no project or task', 'Synced in this range']);
+  });
+
+  it('keeps the definitions behind an "i" that names itself', () => {
+    const tips = ariaLabels(render(SummaryTiles, base), 'button', 'sp-info');
+    expect(tips).toHaveLength(3);
+    expect(tips[0]).toBe('An enabled application was in the foreground with input within the idle threshold.');
+    for (const tip of tips) expect((tip ?? '').length).toBeGreaterThan(20);
   });
 
   it('shows no previous-period line when told not to', () => {
@@ -359,30 +379,29 @@ describe('SummaryTiles', () => {
     expect(text(html)).not.toMatch(/previous/i);
   });
 
-  it('adds "(today still in progress)" when the range includes today, and not otherwise', () => {
+  it('keeps the previous period’s dates, and "(today still in progress)" when the range includes today, in the "i"', () => {
     expect(WEEK.includesToday).toBe(true);
-    const withToday = render(SummaryTiles, { ...base, previous: { status: 'ready', text: previousReferenceText(WEEK, 31 * H + 10 * M) } });
-    const line = inner(withToday, 'span', 'web-analytics-ref');
-    expect(line).toHaveLength(1);
-    expect(line[0]).toMatch(/^Previous 7 days \(.+\): 31h 10m \(today still in progress\)$/);
+    const withToday = render(SummaryTiles, { ...base, previous: ready(WEEK, 31 * H + 10 * M) });
+    expect(reference(withToday)).toEqual(['Previous 7 days: 31h 10m']);
+    expect(ariaLabels(withToday, 'button', 'sp-info')[0]).toMatch(/ Previous 7 days \(.+\): 31h 10m \(today still in progress\)\.$/);
 
     const yesterday = rangeOf('yesterday');
     expect(yesterday.includesToday).toBe(false);
-    const closed = render(SummaryTiles, { ...base, previous: { status: 'ready', text: previousReferenceText(yesterday, 4 * H) } });
-    expect(inner(closed, 'span', 'web-analytics-ref')[0]).toMatch(/: 4h 00m$/);
-    expect(text(closed)).not.toContain('still in progress');
+    const closed = render(SummaryTiles, { ...base, previous: ready(yesterday, 4 * H) });
+    expect(reference(closed)).toEqual(['Previous day: 4h 00m']);
+    expect(closed).not.toContain('still in progress');
   });
 
   it('states the previous total as a plain figure: no change, no arrow, no percentage', () => {
-    const html = render(SummaryTiles, { ...base, previous: { status: 'ready', text: previousReferenceText(WEEK, 2 * H) } });
+    const html = render(SummaryTiles, { ...base, previous: ready(WEEK, 2 * H) });
     expect(text(html)).not.toMatch(/[↑↓▲▼▴▾%]|[+−]\s?\d|-\d/);
     expect(text(html)).not.toMatch(/\b(up|down|more|less|increase|decrease)\b/i);
   });
 
   it('has its own loading and failed states for the previous period', () => {
-    expect(inner(render(SummaryTiles, { ...base, previous: { status: 'loading' } }), 'span', 'web-analytics-ref')).toEqual(['Previous period: loading…']);
+    expect(reference(render(SummaryTiles, { ...base, previous: { status: 'loading' } }))).toEqual(['Previous period: loading…']);
     const failed = render(SummaryTiles, { ...base, previous: { status: 'error', onRetry: noop } });
-    expect(inner(failed, 'span', 'web-analytics-ref')).toEqual(['Previous period unavailable. Retry']);
+    expect(reference(failed)).toEqual(['Previous period unavailable. Retry']);
   });
 
   it('marks every tile busy and shows no figures while loading', () => {
@@ -400,7 +419,7 @@ describe('SummaryTiles', () => {
     expect(tileValues(html)).toEqual(['5h 00m', '6h 00m', '1h 00m', '9']);
   });
 
-  it('names whose time it is when it is not the viewer’s own', () => {
+  it('reads out whose time it is when it is not the viewer’s own, without repeating it on screen', () => {
     const html = render(SummaryTiles, { ...base, who: 'Everyone you can see', totals: reportTotals(TEAM.total) });
     expect(tileLabels(html)).toEqual([
       'Everyone you can see · Active',
@@ -408,18 +427,32 @@ describe('SummaryTiles', () => {
       'Everyone you can see · Unattributed',
       'Everyone you can see · Sessions',
     ]);
+    expect(html.match(/<span class="sp-visually-hidden">Everyone you can see · <\/span>/g)).toHaveLength(4);
   });
 });
 
 // ---------------------------------------------------------------------------------------------
-// Activity over time
+// Tools over time
 // ---------------------------------------------------------------------------------------------
 
 describe('ActivityCard', () => {
+  /** Each application's own report has the same buckets as the total: here the week's last three days. */
+  const periodsOf = (active: readonly number[]) =>
+    ['2026-11-10', '2026-11-11', '2026-11-12'].map((bucketStart, index) => row('period', { bucketStart, activeMs: active[index] ?? 0 }));
+  const chart = toolsOverTime({
+    tools: majorTools(MINE.applications),
+    reports: {
+      total: MINE.periods,
+      byApplication: new Map([['figma', periodsOf([1 * H, 1 * H, 1 * H])], ['adobe-photoshop', periodsOf([1 * H, 30 * M, 30 * M])]]),
+    },
+    range: { fromDay: WEEK.fromDay, toDay: WEEK.toDay, bucket: 'day' },
+    today: TODAY,
+  });
   const base: ActivityCardProps = {
     who: null,
     loading: false,
     points: POINTS,
+    tools: { ...READY, chart },
     bucket: 'day',
     bucketChoice: 'auto',
     bucketOptions: allowedBuckets(WEEK.days),
@@ -428,9 +461,11 @@ describe('ActivityCard', () => {
     rangeLabel: WEEK.label,
   };
 
-  it('draws the area chart with an accessible name, and offers the same figures as a table', () => {
+  it('stacks the applications with an accessible name and a legend, and offers the totals as a table', () => {
     const html = render(ActivityCard, base);
-    expect(ariaLabels(html, 'div', 'sp-area')).toEqual([`Active time per day, ${WEEK.label}. Use the arrow keys to step through the points.`]);
+    expect(inner(html, 'h2')).toEqual(['Tools over time']);
+    expect(ariaLabels(html, 'div', 'sp-area')).toEqual([`Active time per day by app, ${WEEK.label}. Use the arrow keys to step through the points.`]);
+    expect(inner(html, 'li', 'sp-legend__item')).toEqual(['Figma', 'Adobe Photoshop']);
     expect(inner(html, 'summary')).toEqual(['Show as a table']);
     expect(captions(html)).toEqual([`Recorded time per day, ${WEEK.label}`]);
     expect(columnHeaders(html)).toEqual(['Day', 'Active', 'Idle', 'In foreground', 'Sessions']);
@@ -441,10 +476,29 @@ describe('ActivityCard', () => {
   });
 
   it('shows a skeleton while loading: no chart, no table', () => {
-    const html = render(ActivityCard, { ...base, loading: true, points: [] });
-    expect(loadingLabels(html)).toEqual(['Loading activity']);
+    const html = render(ActivityCard, { ...base, loading: true, points: [], tools: { ...LOADING, chart: null } });
+    expect(loadingLabels(html)).toEqual(['Loading tools over time']);
     expect(html).not.toContain('sp-area');
     expect(html).not.toContain('<table');
+  });
+
+  it('describes the chart it shows, also while that is still the one of the last choice', () => {
+    const html = render(ActivityCard, { ...base, bucket: 'week', rangeLabel: 'Last 90 days', tools: { ...READY, chart, bucket: 'day', rangeLabel: WEEK.label, stale: true } });
+    expect(ariaLabels(html, 'div', 'sp-area')[0]).toContain(`Active time per day by app, ${WEEK.label}`);
+    expect(text(html)).toContain('Active time per day in the most used apps.');
+    expect(captions(html)).toEqual(['Recorded time per week, Last 90 days']);
+  });
+
+  it('keeps the totals readable while the time per application loads or fails', () => {
+    const loading = render(ActivityCard, { ...base, tools: { ...LOADING, chart: null } });
+    expect(loadingLabels(loading)).toEqual(['Loading tools over time']);
+    expect(rowHeaders(loading)).toHaveLength(7);
+
+    const failed = render(ActivityCard, { ...base, tools: { ...FAILED, chart: null } });
+    expect(text(failed)).toContain('Couldn’t load the time per app');
+    expect(inner(failed, 'button')).toEqual(['Retry']);
+    expect(failed).not.toContain('sp-area');
+    expect(rowHeaders(failed)).toHaveLength(7);
   });
 
   it('says so when the range has no recorded time', () => {
@@ -456,8 +510,8 @@ describe('ActivityCard', () => {
 
   it('names the group in the title, the chart and the table when the time is not the viewer’s', () => {
     const html = render(ActivityCard, { ...base, who: 'Everyone you can see' });
-    expect(inner(html, 'h2')).toEqual(['Everyone you can see · Activity over time']);
-    expect(ariaLabels(html, 'div', 'sp-area')[0]).toContain('Everyone you can see · Active time per day');
+    expect(inner(html, 'h2')).toEqual(['Everyone you can see · Tools over time']);
+    expect(ariaLabels(html, 'div', 'sp-area')[0]).toContain('Everyone you can see · Active time per day by app');
     expect(captions(html)[0]).toContain('Everyone you can see · Recorded time per day');
   });
 
@@ -645,8 +699,8 @@ describe('RecentSessionsCard', () => {
     expect(captions(html)).toEqual(['Your sessions, newest first']);
     expect(columnHeaders(html)).toEqual(['Application', 'Kind', 'Day', 'Start–end', 'Duration', 'Project / task']);
     expect(rowHeaders(html)).toEqual(['Figma', 'Adobe Photoshop']);
-    expect(text(html)).toContain('09:05–10:35');
-    expect(text(html)).toContain('23:50–00:20 (12 Nov)');
+    expect(text(html)).toContain('09:05 – 10:35');
+    expect(text(html)).toContain('23:50 – 00:20 (12 Nov)');
     expect(text(html)).toContain('Brand refresh › Logo set');
     expect(text(html)).toContain('Unattributed');
     expect(inner(html, 'button')).toEqual(['Show more']);
@@ -727,21 +781,31 @@ describe('TaskProgressCard', () => {
   });
 });
 
-describe('UpcomingDeadlinesCard', () => {
-  const items = taskListItems(upcomingDeadlines(TASKS, { ...MY_SELECTION, today: TODAY }), PROJECTS, { name: 'analytics' });
+describe('MyTasksCard', () => {
+  const summary = summarizeTaskProgress(TASKS, { ...MY_SELECTION, today: TODAY });
+  const deadlines = taskListItems(upcomingDeadlines(TASKS, { ...MY_SELECTION, today: TODAY }), PROJECTS, { name: 'analytics' });
 
-  it('lists the open tasks that are overdue or due soon, by due date, as links to the task', () => {
-    const html = render(UpcomingDeadlinesCard, { ...READY, items, today: TODAY });
+  it('counts the viewer’s tasks by status, then lists the open ones overdue or due soon as links', () => {
+    const html = render(MyTasksCard, { ...READY, summary, deadlines, today: TODAY });
+    expect(inner(html, 'h2')).toEqual(['My tasks']);
+    expect(inner(html, 'dt')).toEqual(['Inbox', 'To do', 'In progress', 'In review', 'Done', 'Overdue', 'Due in the next 7 days']);
     expect(inner(html, 'a')).toEqual(['Logo set', 'Colour tokens']);
     expect(tags(html, 'a').map((tag) => attribute(tag, 'href'))).toEqual(['#/analytics?task=t1', '#/analytics?task=t2']);
-    expect(ariaLabels(html, 'ul', 'web-rows')).toEqual(['Upcoming deadlines']);
+    expect(ariaLabels(html, 'ul', 'web-rows')).toEqual(['Overdue or due in the next 7 days']);
     expect(text(html)).toContain('Brand refresh');
   });
 
+  it('leaves the list out when nothing is due', () => {
+    const html = render(MyTasksCard, { ...READY, summary, deadlines: [], today: TODAY });
+    expect(html).not.toContain('web-rows');
+    expect(emptyTitles(html)).toEqual([]);
+  });
+
   it('has loading, failed and empty states', () => {
-    expect(loadingLabels(render(UpcomingDeadlinesCard, { ...LOADING, items: [], today: TODAY }))).toEqual(['Loading deadlines']);
-    expect(text(render(UpcomingDeadlinesCard, { ...FAILED, items: [], today: TODAY }))).toContain('Couldn’t load the tasks');
-    expect(emptyTitles(render(UpcomingDeadlinesCard, { ...READY, items: [], today: TODAY }))).toEqual(['Nothing due in the next 7 days']);
+    expect(loadingLabels(render(MyTasksCard, { ...LOADING, summary: null, deadlines: [], today: TODAY }))).toEqual(['Loading your tasks']);
+    expect(text(render(MyTasksCard, { ...FAILED, summary: null, deadlines: [], today: TODAY }))).toContain('Couldn’t load the tasks');
+    const none = summarizeTaskProgress([], { ...MY_SELECTION, today: TODAY });
+    expect(emptyTitles(render(MyTasksCard, { ...READY, summary: none, deadlines: [], today: TODAY }))).toEqual(['No tasks for this selection']);
   });
 });
 
@@ -893,7 +957,7 @@ describe('ProjectInsights', () => {
     points: periodSeries(report.periods, { fromDay: null, toDay: TODAY, bucket: 'month' }),
     bucket: 'month',
     today: TODAY,
-    applications: applicationItems(report.applications, applicationColors(report.applications)),
+    applications: applicationItems(report.applications),
     taskTime: taskItems(report.tasks, LABELS),
     tasks: READY,
     tasksDone: projectTasks.filter((candidate) => candidate.status === 'done').length,
@@ -946,7 +1010,7 @@ describe('ProjectInsights', () => {
     // A failed first read: the banner with Retry, no charts, the task lists still there.
     const failed = render(ProjectInsights, { ...base, problem: NETWORK, onRetry: noop, totals: null, points: [], applications: [], taskTime: [] });
     expect(text(failed)).toContain('Couldn’t load the recorded time');
-    expect(inner(failed, 'button')).toEqual(['Retry']);
+    expect(inner(failed, 'button')).toContain('Retry');
     expect(failed).not.toContain('sp-area');
     expect(inner(failed, 'h3')).toEqual(['Awaiting review', 'Overdue']);
     expect(tiles(failed)).toEqual(['Active: —', 'In foreground: —', 'Sessions: —', 'Tasks done: 0 of 2']);

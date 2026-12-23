@@ -16,10 +16,12 @@ import {
   Dialog,
   EmptyState,
   Field,
+  IconButton,
   IconPlus,
   IconTrash,
   Select,
   Switch,
+  TextArea,
   TextInput,
 } from '@studio-pulse/ui';
 
@@ -529,9 +531,8 @@ export function DeliverableDialog({
             )}
           </Field>
           <Field label="Description" htmlFor="deliverable-description" error={descriptionError} hint="Can be shown in a client report when you include descriptions.">
-            <textarea
+            <TextArea
               id="deliverable-description"
-              className="sp-input web-textarea"
               rows={3}
               readOnly={readOnly}
               value={shown.description}
@@ -624,18 +625,16 @@ function Checklist({ deliverable, items, editable }: { deliverable: Deliverable;
               }
             />
             {editable ? (
-              <button
-                type="button"
-                className="web-icon-button"
-                aria-label={`Remove “${item.title}”`}
+              <IconButton
+                size="sm"
+                label={`Remove “${item.title}”`}
+                icon={<IconTrash size={12} />}
                 onClick={() =>
                   void action
                     .run(() => ops.deleteDeliverableItem(client, item.id), undefined, 'Couldn’t remove the item:')
                     .then(() => refresh('project_deliverable_items'))
                 }
-              >
-                <IconTrash size={12} />
-              </button>
+              />
             ) : null}
           </li>
         ))}

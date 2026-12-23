@@ -5,7 +5,7 @@
  * import, so unit tests can import this file.
  */
 
-import { formatDuration, localDayKey } from '@studio-pulse/time-engine';
+import { formatClockTime, formatDuration, localDayKey } from '@studio-pulse/time-engine';
 import { timelineTicks, timelineWindow } from '@studio-pulse/ui/scales';
 import { OTHER_COLOR } from '@studio-pulse/ui/seriesColors';
 
@@ -13,6 +13,7 @@ import { UNATTRIBUTED_LABEL, formatDayRange } from '../../lib/analytics';
 import type { ReportLabels } from '../../lib/analytics';
 import type { MySession } from '../../lib/api';
 import type { Problem } from '../../lib/errors';
+import { UI_LOCALE } from '../../lib/locale';
 import type { Project, Task, TaskStatus } from '../../lib/model';
 import { formatLocation } from '../../lib/router';
 import type { Route } from '../../lib/router';
@@ -34,21 +35,14 @@ export interface SourceState {
 // Clock text in the reporting zone
 // ---------------------------------------------------------------------------------------------
 
-const LOCALE = 'en-GB';
-const clockFormats = new Map<string, Intl.DateTimeFormat>();
-
-function clockFormat(timeZone: string): Intl.DateTimeFormat {
-  let format = clockFormats.get(timeZone);
-  if (!format) {
-    format = new Intl.DateTimeFormat(LOCALE, { timeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-    clockFormats.set(timeZone, format);
-  }
-  return format;
+/** "14:05" or "2:05 PM" in the zone, as the viewer's language writes it. */
+export function clockText(ms: number, timeZone: string): string {
+  return formatClockTime(ms, timeZone, UI_LOCALE);
 }
 
-/** "09:05" in the zone (24-hour). */
-export function clockText(ms: number, timeZone: string): string {
-  return clockFormat(timeZone).format(ms);
+/** "14:05 – 14:47", the way the desktop app writes it. */
+export function timeRange(startMs: number, endMs: number, timeZone: string): string {
+  return `${clockText(startMs, timeZone)} – ${clockText(endMs, timeZone)}`;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -62,9 +56,8 @@ export interface SessionRow {
   /** The local day the session started (`YYYY-MM-DD`) and its label ("12 Nov"). */
   readonly day: string;
   readonly dayLabel: string;
-  /** Local start and end ("09:05"), in the reporting zone. */
-  readonly startText: string;
-  readonly endText: string;
+  /** Local start and end ("09:05 – 10:20"), in the reporting zone. */
+  readonly timeText: string;
   /** The end's day label when the session ends on another local day, else null. */
   readonly endDayLabel: string | null;
   /** The whole session (active + idle), not clipped to the range. */
@@ -98,8 +91,7 @@ export function sessionRows(
       kind: session.kind === 'idle' ? 'idle' : 'active',
       day,
       dayLabel: formatDayRange(day, day, today),
-      startText: clockText(startMs, timeZone),
-      endText: clockText(endMs, timeZone),
+      timeText: timeRange(startMs, endMs, timeZone),
       endDayLabel: endDay === day ? null : formatDayRange(endDay, endDay, today),
       durationMs: session.active_ms + session.idle_ms,
       work: unattributed ? UNATTRIBUTED_LABEL : parts.join(' › '),
@@ -173,7 +165,7 @@ export function dayTimeline(
       variant: idle ? 'hatched' : 'solid',
       tooltip: {
         title: session.application_name,
-        subtitle: `${clockText(startMs, timeZone)}–${clockText(endMs, timeZone)}`,
+        subtitle: timeRange(startMs, endMs, timeZone),
         rows: [{ id: 'kind', label: idle ? 'Idle' : 'Active', value: formatDuration(endMs - startMs) }],
       },
     });

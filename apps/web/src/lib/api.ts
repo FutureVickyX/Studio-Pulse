@@ -592,6 +592,30 @@ export async function analyticsSummary(client: StudioPulseClient, params: Analyt
   return report;
 }
 
+/** The time of everything and of each named application, read together: only then do the parts add up. */
+export interface ToolReports {
+  readonly total: readonly ReportRow[];
+  readonly byApplication: ReadonlyMap<string, readonly ReportRow[]>;
+}
+
+/** A year of a large workspace takes the database seconds per report: more at once could time out. */
+const TOOL_REPORTS_AT_ONCE = 3;
+
+/** The same report for everything and for each of `applicationIds`. */
+export async function toolReports(client: StudioPulseClient, params: AnalyticsSummaryParams, applicationIds: readonly string[]): Promise<ToolReports> {
+  let total: readonly ReportRow[] = [];
+  const byApplication = new Map<string, readonly ReportRow[]>();
+  const queue = [null, ...applicationIds].values();
+  const readNext = async () => {
+    for (const id of queue) {
+      if (id === null) total = await analyticsSummary(client, params);
+      else byApplication.set(id, await analyticsSummary(client, { ...params, applicationId: id }));
+    }
+  };
+  await Promise.all(Array.from({ length: TOOL_REPORTS_AT_ONCE }, readNext));
+  return { total, byApplication };
+}
+
 /**
  * When each report was read, kept beside the rows themselves: every page that caches a report
  * (Analytics, Project Insights) shares the cache key, so "Updated HH:MM" is true whichever page

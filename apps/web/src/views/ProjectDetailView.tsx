@@ -14,7 +14,6 @@ import * as api from '../lib/api';
 import type { AnalyticsSummaryParams } from '../lib/api';
 import {
   analyticsSummaryKey,
-  applicationColors,
   applicationItems,
   browserStorage,
   createReportLabels,
@@ -154,9 +153,15 @@ function ProjectDetail({ project, tab }: { project: Project; tab: ProjectTab }) 
 
   return (
     <div className="web-page">
-      <button type="button" className="web-back" onClick={() => nav.navigate({ name: 'projects' })}>
-        <IconChevronLeft size={14} /> Projects
-      </button>
+      <Button
+        variant="ghost"
+        size="sm"
+        className="web-back"
+        icon={<IconChevronLeft size={14} />}
+        onClick={() => nav.navigate({ name: 'projects' })}
+      >
+        Projects
+      </Button>
       <PageHeader
         titleCase="content"
         title={
@@ -348,7 +353,7 @@ function ProjectInsightsSection({ project }: { project: Project }) {
     () => (parts ? periodSeries(parts.periods, { fromDay, toDay: today, bucket }) : []),
     [parts, fromDay, today, bucket],
   );
-  const applications = useMemo(() => (parts ? applicationItems(parts.applications, applicationColors(parts.applications)) : []), [parts]);
+  const applications = useMemo(() => (parts ? applicationItems(parts.applications) : []), [parts]);
   const labels = useMemo(
     () => createReportLabels({ projects: projects.data ?? [], tasks: tasks.data ?? [], members }),
     [projects.data, tasks.data, members],

@@ -211,6 +211,7 @@ exports or a relative path.
 | Export | What it does |
 | --- | --- |
 | `analyticsSummary(client, params)` | Calls the RPC with `AnalyticsSummaryParams` (camelCase) and returns `ReportRow[]`. Reads every row in pages with `.range()` until a short page. Errors go through `toReportProblem`. Records when the rows were read. |
+| `toolReports(client, params, applicationIds)` | The same report for everything and for each of up to six applications, three requests at a time, for the "Tools over time" chart. All or nothing, so the chart never mixes two readings. |
 | `reportReadAt(rows)` | When `analyticsSummary` returned these rows (epoch ms), or null for rows it did not return. Kept beside the rows, so "Updated HH:MM" is right whichever page (Analytics or Project Insights) filled the shared cache key. |
 | `reportArgs(params)`, `toReportRow(record)` | The argument mapping (unset optional arguments are left out, so the database defaults apply) and the row mapping. |
 | `listMySessions(client, query)` | One page of the caller's **own** sessions overlapping `[startIso, endIso)`, newest first (`started_at` desc, `id` desc), keyset paging through `before`. Sessions are whole, not clipped. A lower bound of `start − 744 h` keeps each page an index range scan. `projectId`, `applicationId` and `unattributedOnly` (no project and no task) narrow it as the report's filters do; a project together with `unattributedOnly` matches nothing, as in the report. Page size 1 to 1,000. |
@@ -233,10 +234,10 @@ the reporting zone. Tested in `tests/unit/web/analytics.test.ts`.
 | Area | Exports |
 | --- | --- |
 | Scope | `resolveScope` (My work: `[me]`; Workspace: everyone or one person when teammates are visible, else no time call), `predictTeammatesVisible`, `standingVerdict`, `teammatesVisibleNow` (§4), `privacyNote`, `whoseTime`, `scopedLabel` |
-| Ranges | `resolveAnalyticsRange` (Today, Yesterday, Last 7 days, Last 30 days, Custom up to 366 days, 2020–2099), `formatDayRange`, `showsPreviousReference`, `previousReferenceText` |
+| Ranges | `resolveAnalyticsRange` (Today, Yesterday, Last 7 days, Last 30 days, Custom up to 366 days, 2020–2099), `formatDayRange`, `showsPreviousReference`, `previousReferenceText`, `previousReferenceShort` |
 | Buckets | `autoBucket`, `allowedBuckets`, `resolveBucket` |
-| Requests and cache keys | `summaryParams`, `withoutApplicationFilter`, `previousPeriodParams`, `sessionQueryFilters` (the page's filters as a session query), `analyticsSummaryKey` (`ws:<id>:time:analytics:summary:<json>`), `mySessionsKey` (`ws:<id>:time:analytics:sessions:<json>`), `stableJson` |
-| View models | `splitReport`, `reportTotals`, `periodSeries`, `activityChartData`, `createReportLabels`, `applicationItems`, `projectItems`, `taskItems`, `memberItems` (alphabetical) |
+| Requests and cache keys | `summaryParams`, `withoutApplicationFilter`, `previousPeriodParams`, `sessionQueryFilters` (the page's filters as a session query), `analyticsSummaryKey` (`ws:<id>:time:analytics:summary:<json>`), `toolReportIds`, `toolReportsKey` (the summary's key, then `:tools:<ids>`), `mySessionsKey` (`ws:<id>:time:analytics:sessions:<json>`), `stableJson` |
+| View models | `splitReport`, `reportTotals`, `periodSeries`, `activityChartData`, `majorTools`, `toolsOverTime`, `createReportLabels`, `applicationItems`, `projectItems`, `taskItems`, `memberItems` (alphabetical) |
 | Filters and colours | `timeOfOptions`, `applicationOptions`, `projectFilterOptions`, `encodeProjectFilter`, `decodeProjectFilter`, `applicationColors` |
 | Tasks | `reportingToday`, `selectTasks`, `summarizeTaskProgress`, `upcomingDeadlines`, `projectProgressRows`, `assignedProjects` |
 | Exports | `toCsv`, `csvCell`, `summaryRecords`, `buildSummaryCsv`, `buildSummaryJson`, `sessionRecords`, `buildSessionsCsv`, `buildSessionsJson`, `formatLocalIso`, `workspaceSlug`, `exportFileName`, `exportReady` (no export until the report, or the task progress where no time is shown, is in, the project and task lists have loaded and no former member's name is still pending) |
@@ -380,6 +381,11 @@ runs: the per-island lookup fetched the matching rows a second time, under RLS.
 - **Span caps.** At most 366 days (with a project, 1,100 days by week or 3,660 by month) and 500
   people. The page defaults to Last 7 days, and a timeout (`57014`) asks for a shorter range or a
   filter.
+- **"Tools over time" repeats the report.** The RPC has no row per application and bucket, so with
+  two or more applications the page reads the report again for the total and for each application
+  the chart names: up to seven more calls, on opening and on each live refresh. They go out three
+  at a time, apart from the page's own report, which never waits for them. A day of one's own
+  shows a timeline and needs none. A period-by-application dimension in the RPC would make it one.
 - **Filter-restricted input.** With a project, unattributed or application filter, only rows of
   the same user that overlap a matching row are reconciled. The figures are exactly those of the
   full computation (an entry's share depends only on the entries covering its instants). The

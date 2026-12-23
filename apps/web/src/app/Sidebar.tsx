@@ -2,7 +2,7 @@ import '@studio-pulse/ui/sidebar.css';
 import { useEffect, useState } from 'react';
 import {
   IconApps, IconBell, IconChart, IconClock, IconLock, IconMore, IconNotes, IconPlus, IconProjects, IconRefresh, IconSearch,
-  IconSettings, IconSignOut, IconTasks, IconUser, isSidebarShortcut, isTypingTarget, Menu,
+  IconSettings, IconSignOut, IconTasks, IconUser, isSidebarShortcut, isTypingTarget, Kbd, Menu,
   Separator, shortcutHint, SidebarFrame, SidebarNav, SidebarProfile, SidebarTip,
 } from '@studio-pulse/ui';
 import type { MenuItem, NavItem, NavSubItem, SidebarControls } from '@studio-pulse/ui';
@@ -168,7 +168,7 @@ export function Sidebar({ controls, connection, unread, reports, openReport }: S
               <button className={collapsed ? 'web-side-square' : 'web-find'} type="button" aria-label="Search workspace"
                 aria-keyshortcuts="Control+k Meta+k" onClick={() => setDialog('search')}>
                 <IconSearch size={16} />
-                {collapsed ? null : <>Search<kbd aria-hidden="true">{shortcutHint('K')}</kbd></>}
+                {collapsed ? null : <>Search<Kbd>{shortcutHint('K')}</Kbd></>}
               </button>
             </SidebarTip>
             <Menu aria-label="Create" placement={collapsed ? 'bottom-start' : 'bottom-end'} items={[

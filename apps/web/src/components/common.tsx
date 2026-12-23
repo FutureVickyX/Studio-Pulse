@@ -55,27 +55,6 @@ export function PageHeader({
   );
 }
 
-/** The same label, icon and metric hierarchy as the sidebar activity card. */
-export function SummaryTile({ label, value, icon: Icon, tone = 'neutral', onClick }: {
-  label: string;
-  value: string | number;
-  icon: typeof IconCalendar;
-  tone?: 'neutral' | 'danger';
-  onClick?: () => void;
-}) {
-  const body = (
-    <>
-      <span className="web-tile__label"><Icon size={16} />{label}</span>
-      <span className={cx('web-tile__value', tone === 'danger' && 'web-tile__value--danger')}>{value}</span>
-    </>
-  );
-  return onClick ? (
-    <button type="button" className="web-tile web-tile--link" onClick={onClick}>{body}</button>
-  ) : (
-    <div className="web-tile">{body}</div>
-  );
-}
-
 export function ProblemBanner({ problem, onRetry, title }: { problem: Problem; onRetry?: () => void; title?: string }) {
   return (
     <Banner tone={problem.kind === 'network' ? 'warning' : 'danger'} title={title ?? 'Couldn’t load this'} {...(onRetry ? { onRetry } : {})}>

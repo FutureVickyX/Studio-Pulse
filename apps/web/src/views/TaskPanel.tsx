@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { Banner, Button, Checkbox, Dialog, EmptyState, Field, IconTrash, TextInput } from '@studio-pulse/ui';
+import { Banner, Button, Checkbox, Dialog, EmptyState, Field, IconButton, IconTrash, TextArea, TextInput } from '@studio-pulse/ui';
 
 import * as api from '../lib/api';
 import type { TaskPatch, Versioned } from '../lib/api';
@@ -274,9 +274,8 @@ function TaskDetail({ task, onClose }: { task: Task; onClose: () => void }) {
           />
         </Field>
         <Field label="Description" htmlFor="task-detail-description" hint={editable ? 'Saved when you leave the field.' : undefined}>
-          <textarea
+          <TextArea
             id="task-detail-description"
-            className="sp-input web-textarea"
             rows={5}
             value={description.draft.text}
             disabled={!editable}
@@ -460,16 +459,14 @@ function Checklist({ task, editable }: { task: Task; editable: boolean }) {
                 }
               />
               {editable ? (
-                <button
-                  type="button"
-                  className="web-icon-button"
-                  aria-label={`Remove “${item.title}”`}
+                <IconButton
+                  size="sm"
+                  label={`Remove “${item.title}”`}
+                  icon={<IconTrash size={12} />}
                   onClick={() =>
                     void action.run(() => api.deleteSubtask(client, item.id), undefined, 'Couldn’t remove the item:').then(() => refresh('task_subtasks'))
                   }
-                >
-                  <IconTrash size={12} />
-                </button>
+                />
               ) : null}
             </li>
           ))}
@@ -554,8 +551,7 @@ function Comments({ task }: { task: Task }) {
                   </div>
                   {editing?.id === comment.id ? (
                     <div className="web-comment__edit">
-                      <textarea
-                        className="sp-input web-textarea"
+                      <TextArea
                         rows={3}
                         aria-label="Edit comment"
                         value={editing.body}
@@ -576,14 +572,14 @@ function Comments({ task }: { task: Task }) {
                   {editing?.id !== comment.id && (mine || canDelete) ? (
                     <div className="web-comment__actions">
                       {mine ? (
-                        <button type="button" className="web-link" onClick={() => setEditing({ id: comment.id, body: comment.body })}>
+                        <Button variant="link" onClick={() => setEditing({ id: comment.id, body: comment.body })}>
                           Edit
-                        </button>
+                        </Button>
                       ) : null}
                       {canDelete ? (
-                        <button type="button" className="web-link" onClick={() => setDeleting(comment)}>
+                        <Button variant="link" onClick={() => setDeleting(comment)}>
                           Delete
-                        </button>
+                        </Button>
                       ) : null}
                     </div>
                   ) : null}
@@ -594,8 +590,7 @@ function Comments({ task }: { task: Task }) {
         </ol>
       )}
       <form className="web-comment-form" onSubmit={(e) => void post(e)}>
-        <textarea
-          className="sp-input web-textarea"
+        <TextArea
           rows={2}
           aria-label="Write a comment"
           placeholder="Write a comment…"

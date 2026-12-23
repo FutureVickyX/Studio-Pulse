@@ -28,7 +28,6 @@
 
 .sp-card,
 .sp-stat,
-.web-tile,
 .web-entry__card {
   min-width: 0;
   border: var(--web-panel-border);
@@ -130,7 +129,6 @@
 .sp-seg__item { font-size: var(--sp-text-md); font-weight: 550; }
 
 .sp-stat__value,
-.web-tile__value,
 .web-heat__total {
   font-family: var(--sp-font-ui);
   font-size: var(--web-text-metric);
@@ -140,7 +138,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.web-tile__label,
 .sp-stat__label {
   display: flex;
   align-items: center;

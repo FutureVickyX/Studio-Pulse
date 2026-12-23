@@ -5,12 +5,13 @@
  */
 
 import { memo, useId, useMemo } from 'react';
-import { AreaChart, Card, IconCheckCircle, IconClock, Select, StatGrid, StatTile } from '@studio-pulse/ui';
+import { AreaChart, BAR_COLOR, Card, IconCheckCircle, IconClock, InfoTip, Select, StatGrid, StatTile } from '@studio-pulse/ui';
 
 import { MEASUREMENTS, activityChartData } from '../../lib/analytics';
 import type { ApplicationItem, PeriodPoint, ProjectInsightsRange, ReportBucket, TaskItem, TimeFigures } from '../../lib/analytics';
 import type { Problem } from '../../lib/errors';
 import { formatDuration } from '../../lib/format';
+import { UI_LOCALE } from '../../lib/locale';
 import { ProblemBanner } from '../../components/common';
 
 import type { SourceState, TaskListItem } from './models';
@@ -50,7 +51,7 @@ const InsightsActivity = memo(function InsightsActivity({ loading, stale, points
         emptyText="Attribute tracked sessions to this project on the Time page."
         emptyIcon={<IconClock size={20} />}
       >
-        <AreaChart data={data} stale={stale} aria-label={`Active time on this project per ${BUCKET_NOUN[bucket]}, ${rangeLabel.toLowerCase()}`} />
+        <AreaChart data={data} color={BAR_COLOR} stale={stale} aria-label={`Active time on this project per ${BUCKET_NOUN[bucket]}, ${rangeLabel.toLowerCase()}`} />
       </CardBody>
     </Card>
   );
@@ -113,6 +114,40 @@ export function ProjectInsights({
   const time = (ms: number | undefined) => (ms === undefined ? DASH : formatDuration(ms));
   // After a failed first load there is nothing to show under the banner but the task lists.
   const timeMissing = problem !== null && totals === null;
+  const taskCards = (
+    <>
+      <Card title="Awaiting review" description="Tasks in review, current status." headingLevel={3}>
+        <CardBody
+          loading={tasks.loading}
+          loadingLabel="Loading tasks"
+          skeletonLines={3}
+          problem={tasks.problem}
+          onRetry={tasks.onRetry}
+          problemTitle="Couldn’t load the tasks"
+          empty={awaitingReview.length === 0}
+          emptyTitle="No tasks awaiting review"
+          emptyIcon={<IconCheckCircle size={20} />}
+        >
+          <TaskList items={awaitingReview} today={today} aria-label="Tasks awaiting review" />
+        </CardBody>
+      </Card>
+      <Card title="Overdue" description="Open tasks with a due date before today." headingLevel={3}>
+        <CardBody
+          loading={tasks.loading}
+          loadingLabel="Loading tasks"
+          skeletonLines={3}
+          problem={tasks.problem}
+          onRetry={tasks.onRetry}
+          problemTitle="Couldn’t load the tasks"
+          empty={overdue.length === 0}
+          emptyTitle="No overdue tasks"
+          emptyIcon={<IconCheckCircle size={20} />}
+        >
+          <TaskList items={overdue} today={today} aria-label="Overdue tasks" />
+        </CardBody>
+      </Card>
+    </>
+  );
 
   return (
     <section className="web-insights" aria-labelledby={headingId}>
@@ -129,20 +164,26 @@ export function ProjectInsights({
       {problem ? <ProblemBanner problem={problem} {...(onRetry ? { onRetry } : {})} title="Couldn’t load the recorded time" /> : null}
 
       <StatGrid className="web-analytics-tiles">
-        <StatTile label="Active" value={time(totals?.activeMs)} loading={loading} stale={stale} meta={MEASUREMENTS.activeTime} />
         <StatTile
-          label="In foreground"
+          label={<>Active<InfoTip text={MEASUREMENTS.activeTime} /></>}
+          value={time(totals?.activeMs)}
+          loading={loading}
+          stale={stale}
+          meta="With keyboard or mouse input"
+        />
+        <StatTile
+          label={<>In foreground<InfoTip text={MEASUREMENTS.inForeground} /></>}
           value={time(totals?.foregroundMs)}
           loading={loading}
           stale={stale}
-          meta={totals ? `Active + idle · ${formatDuration(totals.idleMs)} idle` : 'Active + idle'}
+          meta={totals ? `${formatDuration(totals.idleMs)} idle` : 'Active + idle'}
         />
         <StatTile
           label="Sessions"
-          value={totals ? totals.sessions.toLocaleString('en-GB') : DASH}
+          value={totals ? totals.sessions.toLocaleString(UI_LOCALE) : DASH}
           loading={loading}
           stale={stale}
-          meta="Synced sessions attributed to this project"
+          meta="Synced to this project"
         />
         <StatTile
           label="Tasks done"
@@ -152,48 +193,20 @@ export function ProjectInsights({
         />
       </StatGrid>
 
-      {timeMissing ? null : (
+      {timeMissing ? (
+        <div className="web-grid-2">{taskCards}</div>
+      ) : (
         <>
           <InsightsActivity loading={loading} stale={stale} points={points} bucket={bucket} today={today} rangeLabel={rangeLabel} />
           <div className="web-grid-2">
             <ApplicationsCard who={null} loading={loading} stale={stale} items={applications} headingLevel={3} />
-            <TimeByTaskCard who={null} loading={loading} stale={stale} items={taskTime} hideProject headingLevel={3} />
+            <div className="web-stack">
+              <TimeByTaskCard who={null} loading={loading} stale={stale} items={taskTime} hideProject headingLevel={3} />
+              {taskCards}
+            </div>
           </div>
         </>
       )}
-
-      <div className="web-grid-2">
-        <Card title="Awaiting review" description="Tasks in review, current status." headingLevel={3}>
-          <CardBody
-            loading={tasks.loading}
-            loadingLabel="Loading tasks"
-            skeletonLines={3}
-            problem={tasks.problem}
-            onRetry={tasks.onRetry}
-            problemTitle="Couldn’t load the tasks"
-            empty={awaitingReview.length === 0}
-            emptyTitle="No tasks awaiting review"
-            emptyIcon={<IconCheckCircle size={20} />}
-          >
-            <TaskList items={awaitingReview} today={today} aria-label="Tasks awaiting review" />
-          </CardBody>
-        </Card>
-        <Card title="Overdue" description="Open tasks with a due date before today." headingLevel={3}>
-          <CardBody
-            loading={tasks.loading}
-            loadingLabel="Loading tasks"
-            skeletonLines={3}
-            problem={tasks.problem}
-            onRetry={tasks.onRetry}
-            problemTitle="Couldn’t load the tasks"
-            empty={overdue.length === 0}
-            emptyTitle="No overdue tasks"
-            emptyIcon={<IconCheckCircle size={20} />}
-          >
-            <TaskList items={overdue} today={today} aria-label="Overdue tasks" />
-          </CardBody>
-        </Card>
-      </div>
 
       <p className="web-footnote">
         {footnote} {MEASUREMENTS.notBillable} {MEASUREMENTS.manualTime}

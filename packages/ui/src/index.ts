@@ -10,7 +10,7 @@ export { cx } from './cx';
 export { BrandMark } from './BrandMark';
 export { Button, IconButton, Spinner } from './Button';
 export type { ButtonProps, ButtonSize, ButtonVariant, IconButtonProps } from './Button';
-export { Checkbox, Field, SegmentedControl, Select, Switch, Tabs, TextInput } from './controls';
+export { Checkbox, Field, SegmentedControl, Select, Switch, Tabs, TextArea, TextInput } from './controls';
 export type {
   CheckboxProps,
   FieldProps,
@@ -19,11 +19,12 @@ export type {
   SelectOption,
   SelectProps,
   SwitchProps,
+  TextAreaProps,
   TextInputProps,
 } from './controls';
 export { Badge, Banner, Card, Disclosure, EmptyState, Kbd, Skeleton, SkeletonLines, StatusDot } from './layout';
 export type { BadgeTone, BannerProps, BannerTone, CardProps, StatusTone } from './layout';
-export { Dialog, Menu, Tooltip, placeFloating } from './overlay';
+export { Dialog, InfoTip, Menu, Tooltip, placeFloating } from './overlay';
 export { Separator, type SeparatorProps } from './Separator';
 export type { AnchorRect, DialogProps, MenuItem, MenuProps, MenuTriggerProps, Placement, TooltipProps } from './overlay';
 export { AreaChart, BarList, ChartTooltip, ColumnChart, Legend, StatGrid, StatTile, Swatch, TimelineStrip } from './charts';
@@ -49,7 +50,7 @@ export type {
 export { StackedAreaChart } from './StackedAreaChart';
 export type { StackedAreaChartProps, StackedAreaDatum, StackedAreaSeries } from './StackedAreaChart';
 export { durationTicks, formatAxisDuration, timelineTicks, timelineWindow } from './scales';
-export { assignApplicationColors, colorFor, OTHER_COLOR, SERIES_COLORS, SERIES_SLOT_COUNT, STACK_SHADES, TOTAL_COLOR } from './seriesColors';
+export { assignApplicationColors, BAR_COLOR, colorFor, OTHER_COLOR, SERIES_COLORS, SERIES_SLOT_COUNT, STACK_SHADES, TOTAL_COLOR } from './seriesColors';
 export type { ColorCandidate } from './seriesColors';
 export * from './icons';
 export { ActivityGrid } from './ActivityGrid';
