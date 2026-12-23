@@ -1,15 +1,18 @@
 /** Phase 3C regressions for the web automation client (integration review findings). */
 import { describe, expect, it, vi } from 'vitest';
-import { readAutomationPreferences } from '@studio-pulse/database';
+import { NOTIFICATION_KINDS, readAutomationPreferences } from '@studio-pulse/database';
 import type { StudioPulseClient } from '@studio-pulse/database';
-import { notificationPage, saveWorkspaceAutomation, workspaceAutomation } from '../../../apps/web/src/lib/automation';
+import {
+  markAllNotificationsRead, NOTICE_TABS, noticePreview, notificationFeed, notificationPage, saveWorkspaceAutomation, unreadIn, workspaceAutomation,
+} from '../../../apps/web/src/lib/automation';
+import type { NoticePage, Notification } from '../../../apps/web/src/lib/automation';
 import { createAutomationWorker } from '../../../server/automation/worker';
 import { buildDigest } from '../../../server/automation/digest';
 
 type Call = { method: string; args: unknown[] };
 
 /** A PostgREST-shaped query builder that records every call and resolves to the queued results in order. */
-function fakeClient(results: Array<{ data: unknown; error: unknown }>) {
+function fakeClient(results: Array<{ data: unknown; error: unknown; count?: number }>) {
   const calls: Call[][] = [];
   const client = {
     from(table: string) {
@@ -54,6 +57,41 @@ describe('workspace rules save only the member-writable switches', () => {
     await saveWorkspaceAutomation(save.client, 'ws', { ...FULL_ROW } as never);
     const insert = save.calls[1]?.find((c) => c.method === 'insert');
     expect(Object.keys(insert?.args[0] as object).sort()).toEqual(['digests_enabled', 'enabled', 'events_enabled', 'reminders_enabled', 'workspace_id']);
+  });
+});
+
+describe('notification tabs', () => {
+  const kindsAsked = (calls: { method: string; args: unknown[] }[] | undefined) => calls?.find((c) => c.method === 'in')?.args;
+  const row = (kind: Notification['kind']) => ({ id: kind, kind }) as Notification;
+
+  it('put every kind in exactly one tab beside All', () => {
+    const listed = Object.values(NOTICE_TABS).flatMap(({ kinds }) => [...(kinds ?? [])]);
+    expect(listed.sort()).toEqual([...NOTIFICATION_KINDS].sort());
+  });
+  it('are filtered by the server, and mark only their own notices read', async () => {
+    const all = fakeClient([{ data: [], error: null }, { data: null, error: null }]);
+    await notificationPage(all.client, 'ws', 'me');
+    await markAllNotificationsRead(all.client, 'ws', 'me');
+    expect(all.calls.map(kindsAsked)).toEqual([undefined, undefined]);
+    const some = fakeClient([{ data: [], error: null }, { data: null, error: null }]);
+    await notificationPage(some.client, 'ws', 'me', undefined, 'summaries');
+    await markAllNotificationsRead(some.client, 'ws', 'me', 'summaries');
+    expect(some.calls.map(kindsAsked)).toEqual([['kind', ['daily', 'weekly']], ['kind', ['daily', 'weekly']]]);
+  });
+  it('count unread notices by kind, and in all from the exact total', async () => {
+    const { client, calls } = fakeClient([{ data: [], error: null }, { data: ['overdue', 'due_soon', 'daily', 'overdue'].map((kind) => ({ kind })), count: 1200, error: null }]);
+    const feed = await notificationFeed(client, 'ws', 'me');
+    expect((['all', 'deadlines', 'updates', 'summaries'] as const).map((tab) => unreadIn(feed, tab))).toEqual([1200, 3, 0, 1]);
+    // The server sends at most 1,000 rows: the newest are the ones on screen.
+    expect(calls[1]?.find((c) => c.method === 'order')?.args).toEqual(['created_at', { ascending: false }]);
+    expect(unreadIn(undefined, 'deadlines')).toBe(0);
+  });
+  it('show what All already has until their own page arrives, and never a false empty state', () => {
+    const page = (hasMore: boolean): NoticePage => ({ items: [row('overdue'), row('review')], hasMore });
+    expect(noticePreview(page(true), 'deadlines')).toEqual({ items: [row('overdue')], hasMore: false });
+    expect(noticePreview(page(true), 'summaries')).toBeUndefined();
+    expect(noticePreview(page(false), 'summaries')).toEqual({ items: [], hasMore: false });
+    expect(noticePreview(undefined, 'deadlines')).toBeUndefined();
   });
 });
 

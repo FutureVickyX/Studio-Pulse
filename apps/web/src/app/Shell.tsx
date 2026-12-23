@@ -11,7 +11,7 @@ import { watchWorkspace, type ConnectionState } from '../lib/realtime';
 import { formatRoute, pageKey } from '../lib/router';
 import type { Route } from '../lib/router';
 import { useAutomationRefresh, useNotificationFeed } from './automation';
-import { NotificationsView } from '../views/NotificationsView';
+import { NotificationsPanel } from '../views/NotificationsPanel';
 import { AutomationView } from '../views/AutomationView';
 import { ProblemBanner } from '../components/common';
 import { AnalyticsView, type ReportShortcut } from '../views/AnalyticsView';
@@ -32,9 +32,9 @@ export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Prob
   // Delivery is in-app only, so the unread count must stay visible when the sidebar is hidden (phone widths).
   const unread = useNotificationFeed().data?.unread;
   const { location } = nav;
-  const { route, taskId } = location;
+  const { route, taskId, notifications } = location;
   const mainRef = useRef<HTMLElement>(null);
-  const shownPage = useRef<{ page: string; route: string; taskId: string | null } | null>(null);
+  const shownPage = useRef<{ page: string; route: string; panels: string } | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const sidebar = useSidebar(SIDEBAR_KEY, { drawer: true });
   const [appearance] = useAppearance(APPEARANCE_KEY);
@@ -71,16 +71,16 @@ export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Prob
   useEffect(() => watchLive(client, workspace.id, user.id), [client, workspace.id, user.id]);
 
   // The mobile menu closes on any navigation. A page (or the current one picked again) starts at
-  // the top, but opening or closing the task panel, which only changes ?task=, keeps the scroll,
+  // the top, but opening or closing a panel, which only changes what follows the ?, keeps the scroll,
   // and so does switching a project's tabs (the same page, see `pageKey`; ProjectDetailView brings
   // its tab bar back into view when the scroll has left it above).
   // Compared as strings: every hashchange parses a new route object.
   useEffect(() => {
     setMenuOpen(false);
-    const page = { page: pageKey(location.route), route: formatRoute(location.route), taskId: location.taskId };
+    const page = { page: pageKey(location.route), route: formatRoute(location.route), panels: `${location.taskId} ${location.notifications}` };
     const previous = shownPage.current;
     shownPage.current = page;
-    if (previous && previous.page === page.page && (previous.route !== page.route || previous.taskId !== page.taskId)) return;
+    if (previous && previous.page === page.page && (previous.route !== page.route || previous.panels !== page.panels)) return;
     mainRef.current?.scrollTo({ top: 0 });
   }, [location]);
 
@@ -90,7 +90,7 @@ export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Prob
         <IconButton label={menuOpen ? 'Close menu' : 'Open menu'} icon={menuOpen ? <IconClose size={16} /> : <IconMore size={16} />} onClick={() => setMenuOpen((v) => !v)} />
         <BrandMark size={18} />
         <span className="web-topbar__title">{workspace.name}</span>
-        <BellButton key={workspace.id} count={unread} onClick={() => nav.navigate({ name: 'notifications' })} />
+        <BellButton key={workspace.id} count={unread} onClick={() => nav.showNotifications(true)} />
       </header>
       {menuOpen && <div className="web-menu-shade" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
       <Sidebar controls={sidebar} unread={unread} connection={connection} reports={reports} openReport={openReport} />
@@ -104,6 +104,8 @@ export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Prob
           <AnalyticsView shortcut={shortcut} onConsumed={() => setShortcut(null)} onReports={setReports} />
         ) : <Page route={route} />}
       </main>
+      {/* Before the task panel, so an address that opens both puts the task on top. */}
+      <NotificationsPanel open={notifications} onClose={() => nav.showNotifications(false)} />
       {taskId ? <TaskPanel key={taskId} taskId={taskId} onClose={() => nav.openTask(null)} /> : null}
     </div>
   );
@@ -123,7 +125,6 @@ function Page({ route }: { route: Exclude<Route, { name: 'analytics' }> }) {
       return <NotesView noteId={route.id} />;
     case 'time':
       return <TimeView />;
-    case 'notifications': return <NotificationsView/>;
     case 'automation': return <AutomationView/>;
     case 'settings': return <SettingsView tab={route.tab} />;
   }

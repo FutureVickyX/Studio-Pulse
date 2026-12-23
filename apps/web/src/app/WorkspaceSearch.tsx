@@ -2,11 +2,10 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Dialog, IconChart, IconNotes, IconProjects, IconTasks, SearchInput } from '@studio-pulse/ui';
 import type { SavedView } from '../lib/analytics';
 import { noteTitle } from '../lib/model';
-import type { Route } from '../lib/router';
 import { useNotes, useProjects, useTasks, useWorkspace } from './workspace';
 
 interface SearchProps {
-  pages: readonly { label: string; icon: typeof IconTasks; route: Route }[];
+  pages: readonly { label: string; icon: typeof IconTasks; open: () => void }[];
   reports: readonly SavedView[];
   openReport: (id: string) => void;
   onClose: () => void;
@@ -25,7 +24,7 @@ export function WorkspaceSearch({ pages, reports, openReport, onClose }: SearchP
   const matches = (label: string) => label.toLocaleLowerCase().includes(term);
   const results = [
     ...pages.filter((p) => matches(p.label)).map((p) => ({
-      title: p.label, icon: p.icon, type: 'Page', open: () => nav.navigate(p.route),
+      title: p.label, icon: p.icon, type: 'Page', open: p.open,
     })),
     ...(projects.data ?? []).filter((p) => p.status !== 'archived' && matches(p.name)).map((p) => ({
       title: p.name, icon: IconProjects, type: 'Project', open: () => nav.navigate({ name: 'project', id: p.id }),

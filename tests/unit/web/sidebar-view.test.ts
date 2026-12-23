@@ -160,12 +160,12 @@ describe('Web sidebar', () => {
 describe('Web profile menu', () => {
   it('has exactly Notifications, Account and Log out', () => {
     const go = { onNotifications: vi.fn(), onAccount: vi.fn(), onLogOut: vi.fn() };
-    const items = profileItems({ unread: 3, current: false, ...go });
+    const items = profileItems({ unread: 3, ...go });
     expect(items.map(({ label, hint }) => [label, hint])).toEqual([['Notifications', '3 unread'], ['Account', undefined], ['Log out', undefined]]);
     expect(items.map((item) => item.separated)).toEqual([undefined, undefined, true]);
     for (const item of items) item.onSelect();
     for (const call of Object.values(go)) expect(call).toHaveBeenCalledOnce();
-    expect(profileItems({ unread: 0, current: false, ...go })[0]?.hint).toBeUndefined();
+    expect(profileItems({ unread: 0, ...go })[0]?.hint).toBeUndefined();
   });
 
   it('counts unread notifications on the profile, with a dot on the avatar when collapsed', () => {
@@ -178,13 +178,6 @@ describe('Web profile menu', () => {
     for (const quiet of [profile(0), profile(0, true)]) expect(quiet).not.toMatch(/unread|avatar__dot/);
   });
 
-  it('marks its own item on the notifications page, where nothing in the navigation is current', () => {
-    const html = render({ name: 'notifications' });
-    expect(current(html)).toEqual([]);
-    expect(html).toMatch(/class="web-side-card"[^>]*data-current="true"[^>]*aria-label="Account: /);
-    const go = { unread: 0, onNotifications: noop, onAccount: noop, onLogOut: noop };
-    expect(profileItems({ ...go, current: true }).map((item) => item.current)).toEqual([true, undefined, undefined]);
-  });
 });
 
 describe('What a sidebar remembers', () => {

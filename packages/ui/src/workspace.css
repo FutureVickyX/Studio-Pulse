@@ -41,8 +41,7 @@
   gap: 8px 12px;
 }
 
-.sp-card__title,
-.web-notification h2 {
+.sp-card__title {
   font-size: var(--sp-text-lg);
   font-weight: 600;
   line-height: 1.3;

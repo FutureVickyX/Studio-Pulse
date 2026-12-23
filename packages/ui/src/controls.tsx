@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useRef } from 'react';
-import type { ComponentPropsWithRef, KeyboardEvent, ReactNode } from 'react';
+import type { ComponentPropsWithRef, KeyboardEvent, ReactNode, Ref } from 'react';
 import { cx } from './cx';
 import { IconChevronDown } from './icons';
 import { CheckMark, SwitchThumb, useSegmentIndicator } from './uistacks/feedback';
@@ -224,19 +224,20 @@ interface TabsProps<T extends string> {
   disabled?: boolean;
   className?: string;
   panelClassName?: string;
+  panelRef?: Ref<HTMLElement>;
   children: ReactNode;
 }
 
 /** UI Stacks horizontal tabs. Reuse the strip's spring and roving focus, with tab semantics. */
 export function Tabs<T extends string>({
-  items, label, value, onValueChange, disabled = false, className, panelClassName, children,
+  items, label, value, onValueChange, disabled = false, className, panelClassName, panelRef, children,
 }: TabsProps<T>) {
   const id = useId();
   return (
     <>
       <ChoiceStrip tabsId={id} options={items} aria-label={label} value={value} onChange={onValueChange}
         disabled={disabled} className={cx('sp-tabs', className)} />
-      <section className={panelClassName} role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${value}`} tabIndex={0}>
+      <section ref={panelRef} className={panelClassName} role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${value}`} tabIndex={0}>
         {children}
       </section>
     </>

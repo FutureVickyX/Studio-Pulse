@@ -1,0 +1,306 @@
+/* The notifications panel (views/NotificationsPanel). It is the shared side dialog. */
+
+.web-inbox > .sp-dialog__inner > .sp-dialog__header {
+  padding: 14px 12px 0 16px;
+}
+
+/* The tabs stay put and the notices scroll under them. */
+.web-inbox > .sp-dialog__inner > .sp-dialog__body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 14px 0 0;
+  overflow: hidden;
+}
+
+.web-inbox .sp-tabs {
+  align-self: stretch;
+  margin: 0 12px 8px;
+}
+
+/* A taller target than its one line of text. */
+.web-inbox > .sp-dialog__inner > .sp-dialog__header .sp-btn--link::after {
+  content: '';
+  position: absolute;
+  inset: -11px -6px;
+}
+
+/* They share the spare width; the padding is what is left when large counts use it up. */
+.web-inbox .sp-seg__item {
+  flex: 1 0 auto;
+  gap: 5px;
+  padding-inline: 5px;
+}
+
+.web-inbox__count {
+  min-width: 18px;
+  padding-inline: 4px;
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-size: var(--sp-text-xs);
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+}
+
+.web-inbox__panel {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 12px 40px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* A notice reached with the keyboard stops clear of the tabs and of the fade. */
+  scroll-padding-block: 4px 40px;
+}
+
+.web-inbox .sp-tabs + .web-inbox__panel:focus-visible {
+  border-radius: 0;
+  outline-offset: -2px;
+}
+
+/* The list fades out at the bottom edge; the padding above lets its last row clear the fade. */
+.web-inbox > .sp-dialog__inner > .sp-dialog__body::after {
+  content: '';
+  position: absolute;
+  inset: auto 12px 0;
+  height: 40px;
+  background: linear-gradient(transparent, var(--sp-surface-overlay));
+  pointer-events: none;
+}
+
+.web-inbox__panel > .sp-banner {
+  margin-bottom: 12px;
+}
+
+.web-inbox__list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.web-inbox__item {
+  position: relative;
+  min-width: 0;
+}
+
+.web-inbox__notice {
+  display: flex;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 44px 12px 12px;
+  border: 0;
+  border-radius: var(--sp-radius-lg);
+  background: var(--sp-hover);
+  color: var(--sp-text);
+  text-align: left;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    background-color var(--sp-duration) ease,
+    scale 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (hover: hover) {
+  button.web-inbox__notice:hover {
+    background: var(--sp-pressed);
+  }
+}
+
+button.web-inbox__notice:active {
+  background: var(--sp-pressed);
+  scale: 0.985;
+}
+
+.web-inbox__notice:focus-visible {
+  outline-offset: -2px;
+}
+
+.web-inbox__icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--sp-radius-md);
+  background: var(--sp-pressed);
+  color: var(--sp-text-muted);
+}
+
+.web-inbox__icon[data-tone='info'] { background: var(--sp-info-soft); color: var(--sp-info-text); }
+.web-inbox__icon[data-tone='success'] { background: var(--sp-success-soft); color: var(--sp-success-text); }
+.web-inbox__icon[data-tone='warning'] { background: var(--sp-warning-soft); color: var(--sp-warning-text); }
+.web-inbox__icon[data-tone='danger'] { background: var(--sp-danger-soft); color: var(--sp-danger-text); }
+
+.web-inbox__text {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+  min-width: 0;
+}
+
+.web-inbox__title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--sp-text-muted);
+  font-size: var(--web-text-row);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.web-inbox__item[data-unread] .web-inbox__title {
+  color: var(--sp-text);
+  font-weight: 600;
+}
+
+.web-inbox__detail {
+  overflow: hidden;
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.web-inbox__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  margin-top: 4px;
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* The dot says unread and is also the button that changes it. On a read notice it is a ring,
+   which waits for the pointer or the keyboard where there is one to wait for. */
+.web-inbox__mark.sp-btn {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+.web-inbox__dot {
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid var(--sp-text-faint);
+  border-radius: 50%;
+}
+
+.web-inbox__item[data-unread] .web-inbox__dot {
+  border-color: var(--sp-accent);
+  background: var(--sp-accent);
+}
+
+/* These colours drop the fill, which is what sets it apart from a ring. */
+@media (forced-colors: active) {
+  .web-inbox__item[data-unread] .web-inbox__dot {
+    border-color: Highlight;
+    background: Highlight;
+    forced-color-adjust: none;
+  }
+}
+
+@media (hover: hover) {
+  .web-inbox__item:not([data-unread]) .web-inbox__dot {
+    opacity: 0;
+  }
+
+  .web-inbox__item:is(:hover, :focus-within) .web-inbox__dot {
+    opacity: 1;
+  }
+}
+
+.web-inbox__list[role='status'] .web-inbox__text {
+  gap: 9px;
+}
+
+.web-inbox__more {
+  width: 100%;
+  margin-top: 12px;
+}
+
+@media (max-width: 760px) {
+  .web-inbox__mark.sp-btn {
+    --sp-btn-h: 40px;
+    top: 2px;
+    right: 2px;
+  }
+}
+
+/* A phone has no room left for the page beside it. */
+@media (max-width: 480px) {
+  .web-inbox.sp-dialog--side {
+    width: 100vw;
+    border-width: 0;
+  }
+}
+
+/* ---- The summary a notice opens --------------------------------------------------------- */
+
+.web-digest {
+  display: grid;
+  gap: 24px;
+}
+
+.web-digest :is(p, h3, ul, dl, dd) {
+  margin: 0;
+}
+
+.web-digest-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 16px;
+}
+
+/* Values share a line, also beside a label that takes two. */
+.web-digest-facts > div {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.web-digest-facts dt {
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-sm);
+}
+
+.web-digest-facts dd {
+  font-size: var(--sp-text-xl);
+  font-variant-numeric: tabular-nums;
+}
+
+.web-digest h3 {
+  margin-bottom: 8px;
+  font-size: var(--web-text-row);
+  font-weight: 600;
+}
+
+.web-digest ul {
+  display: grid;
+  gap: 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.web-digest li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+}
+
+.web-digest li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.web-digest li > :last-child {
+  color: var(--sp-text-muted);
+  font-variant-numeric: tabular-nums;
+}

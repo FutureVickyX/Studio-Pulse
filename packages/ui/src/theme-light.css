@@ -33,6 +33,7 @@
   --sp-success-text: var(--sp-status-tracking);
   --sp-warning-text: var(--sp-status-idle);
   --sp-danger-text: var(--sp-status-danger);
+  --sp-info-text: #414c9e;
   --sp-viz-total: #5d415b;
   --sp-viz-track: var(--sp-hover);
   --sp-viz-grid: var(--sp-border);

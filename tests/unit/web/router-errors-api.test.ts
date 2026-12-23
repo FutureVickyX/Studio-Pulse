@@ -49,7 +49,7 @@ describe('routes', () => {
   });
 
   it('carry an open task, and ignore malformed ids', () => {
-    expect(parseLocation(`#/tasks/all?task=${ID}`)).toEqual({ route: { name: 'tasks', view: 'all' }, taskId: ID });
+    expect(parseLocation(`#/tasks/all?task=${ID}`)).toEqual({ route: { name: 'tasks', view: 'all' }, taskId: ID, notifications: false });
     expect(parseLocation('#/tasks?task=not-an-id').taskId).toBeNull();
     expect(parseLocation('#/projects/not-an-id').route).toEqual({ name: 'projects' });
     expect(parseLocation('#/nowhere').route).toEqual({ name: 'overview' });
@@ -67,7 +67,7 @@ describe('routes', () => {
     expect(parseLocation('#/projects/%E0%A4%A').route).toEqual({ name: 'projects' });
     expect(parseLocation(`#/projects/${ID}/%E0%A4%A`).route).toEqual({ name: 'project', id: ID });
     expect(parseLocation('#/%E0%A4%A').route).toEqual({ name: 'overview' });
-    expect(parseLocation(`#/notes/%zz?task=${ID}`)).toEqual({ route: { name: 'notes', id: null }, taskId: ID });
+    expect(parseLocation(`#/notes/%zz?task=${ID}`)).toEqual({ route: { name: 'notes', id: null }, taskId: ID, notifications: false });
     // Well-formed encoding is still decoded.
     expect(parseLocation('#/tasks/%61ll').route).toEqual({ name: 'tasks', view: 'all' });
     expect(parseLocation(`#/projects/${encodeURIComponent(ID)}/%72eports`).route).toEqual({ name: 'project', id: ID, tab: 'reports' });
@@ -75,14 +75,14 @@ describe('routes', () => {
 
   it('analytics is its own section at #/analytics', () => {
     expect(formatRoute({ name: 'analytics' })).toBe('#/analytics');
-    expect(parseLocation('#/analytics')).toEqual({ route: { name: 'analytics' }, taskId: null });
+    expect(parseLocation('#/analytics')).toEqual({ route: { name: 'analytics' }, taskId: null, notifications: false });
     expect(parseLocation('#/analytics/').route).toEqual({ name: 'analytics' });
     // The page has no sub-routes: anything after the section is ignored, not an error.
     expect(parseLocation(`#/analytics/${ID}`).route).toEqual({ name: 'analytics' });
     expect(sectionOf({ name: 'analytics' })).toBe('analytics');
     expect(sectionOf({ name: 'time' })).toBe('time'); // Time keeps its own section
     // An open task rides along as on every other page.
-    expect(parseLocation(`#/analytics?task=${ID}`)).toEqual({ route: { name: 'analytics' }, taskId: ID });
+    expect(parseLocation(`#/analytics?task=${ID}`)).toEqual({ route: { name: 'analytics' }, taskId: ID, notifications: false });
     expect(formatLocation({ route: { name: 'analytics' }, taskId: ID })).toBe(`#/analytics?task=${ID}`);
   });
 });

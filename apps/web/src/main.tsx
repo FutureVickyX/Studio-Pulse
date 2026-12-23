@@ -5,6 +5,7 @@ import './styles/web.css';
 import './styles/auth.css';
 import './styles/settings.css';
 import './styles/setup.css';
+import './styles/inbox.css';
 
 import { App } from './app/App';
 
