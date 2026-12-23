@@ -38,6 +38,13 @@
   --sp-viz-grid: var(--sp-border);
   --sp-viz-axis: var(--sp-border-strong);
   --sp-viz-idle: #796575;
+  /* Four shades here: the top three have their own and the rest share the last. */
+  --sp-stack-1: #5f0726;
+  --sp-stack-2: #a8391a;
+  --sp-stack-3: #dd6e36;
+  --sp-stack-4: #ec9a70;
+  --sp-stack-5: var(--sp-stack-4);
+  --sp-stack-6: var(--sp-stack-4);
   --web-heat-1: #f2b899;
   --web-heat-2: #df8354;
   --web-heat-3: var(--sp-accent);

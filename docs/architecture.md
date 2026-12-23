@@ -569,8 +569,10 @@ its own settings page and deletion is under General. See `docs/privacy.md`.
 - Activities opens with "Tools over time", a stacked area chart of daily active time in the major
   apps over the last 3 months, 30 or 7 days, apart from the page's own filters. The finished days
   are read once per local day and kept while the window is open; only yesterday (its last interval can
-  still be shortened after midnight) and today are polled. The same 90 days set the app colours of
-  Home and Activities.
+  still be shortened after midnight) and today are polled. The chart uses shades of one colour in the
+  order of the stack: six in the dark theme; in the light theme the top three have their own and the
+  rest share one. The bars on Home are one colour too. The timeline and the lists keep a colour per
+  app, set by the same 90 days.
 
 ---
 

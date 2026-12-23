@@ -119,6 +119,13 @@
   --sp-series-7: #9085e9;
   --sp-series-8: #e66767;
   --sp-series-other: #6b6b78;
+  /* Data viz: one hue for the parts of a stack, the largest first (order, not identity) */
+  --sp-stack-1: #fde3d3;
+  --sp-stack-2: #f8c1a2;
+  --sp-stack-3: #ee9a6d;
+  --sp-stack-4: #dd6e36;
+  --sp-stack-5: #b9521f;
+  --sp-stack-6: #8c3b16;
   /* Aggregates (all apps together) stay neutral so colour always means "which app" */
   --sp-viz-total: #d8c8c4;
   --sp-viz-idle: #6e5b67;

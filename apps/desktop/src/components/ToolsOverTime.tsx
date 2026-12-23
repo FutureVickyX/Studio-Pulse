@@ -23,14 +23,11 @@ let rememberedRange: ToolRange = 'last90';
 /** Active time per day in the major tools, stacked. It has its own range, apart from the page's filters. */
 export function ToolsOverTime({
   state,
-  colors,
   hiddenIds,
   timeZone,
   anchorMs,
 }: {
   state: ToolHistoryState;
-  /** The page's colour map, so an application looks the same here as in the tables below. */
-  colors: ReadonlyMap<string, string>;
   /** Applications left out: those excluded from reports, unless the page shows them. */
   hiddenIds: ReadonlySet<string>;
   timeZone: string;
@@ -46,8 +43,8 @@ export function ToolsOverTime({
   const { history, error } = state;
 
   const usage = useMemo(
-    () => (history ? toolsOverTime(history, dayCount, colors, hiddenIds) : null),
-    [history, dayCount, colors, hiddenIds],
+    () => (history ? toolsOverTime(history, dayCount, hiddenIds) : null),
+    [history, dayCount, hiddenIds],
   );
   const data = useMemo<StackedAreaDatum[]>(
     () =>

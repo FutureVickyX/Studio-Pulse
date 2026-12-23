@@ -6,7 +6,7 @@
 
 import type { ApplicationDefinition } from '@studio-pulse/shared-types';
 import type { DayUsage, UsageSummary } from '@studio-pulse/time-engine';
-import { assignApplicationColors, colorFor, OTHER_COLOR, SERIES_COLORS, SERIES_SLOT_COUNT } from './colors';
+import { assignApplicationColors, SERIES_COLORS, SERIES_SLOT_COUNT, STACK_SHADES } from './colors';
 import type { ColorCandidate } from './colors';
 import { addDaysToKey } from './days';
 import type { FinishedDays } from './finishedDays';
@@ -14,7 +14,7 @@ import type { FinishedDays } from './finishedDays';
 /** Days of history, including today: the longest range. */
 export const HISTORY_DAYS = 90;
 
-/** Applications drawn by name; the rest are one neutral series. */
+/** Applications drawn by name; the rest are one series. With it, one per `STACK_SHADES`. */
 export const MAJOR_TOOLS = 5;
 
 export const OTHER_TOOLS_ID = 'other-apps';
@@ -80,17 +80,13 @@ const byUse = (a: ColorCandidate, b: ColorCandidate) =>
 
 /**
  * One colour per application, the same on Home and Activities. The eight most active applications of
- * the 90 days have the slots. Beyond eight, the least used of them give theirs up: first to the major
- * tools of every range of the chart, then to those in the page's own usage. So the chart's range never
- * repaints an application, and the page's range only moves slots the chart does not need. Without a
- * history the page's own usage decides.
+ * the 90 days have the slots. Beyond eight, the least used of them the page does not show give theirs
+ * up to those it does. Without a history the page's own usage decides.
  */
 export function pageApplicationColors(
   history: ToolHistory | null,
   pageUsage: readonly ColorCandidate[],
   applications: readonly ApplicationDefinition[],
-  /** Applications the chart leaves out. */
-  hiddenIds: ReadonlySet<string> = excludedApplicationIds(applications),
 ): Map<string, string> {
   const order = new Map(applications.map((app, index) => [app.id, app.sortOrder * 10_000 + index]));
   if (!history) return assignApplicationColors(pageUsage, order);
@@ -126,21 +122,9 @@ export function pageApplicationColors(
 
   // The excluded applications: into free slots only, so that showing them repaints nothing.
   claim(all, new Set(all));
-  const charted = new Set(chartedTools(history, hiddenIds).slice(0, SERIES_SLOT_COUNT));
-  claim([...charted], charted);
   const shown = [...pageUsage].sort(byUse).map((usage) => usage.applicationId);
-  claim(shown, new Set([...charted, ...shown]));
+  claim(shown, new Set(shown));
   return colors;
-}
-
-/** The major tools of every range, the most important first: all of the 90 days', then the leaders of the others. */
-function chartedTools(history: ToolHistory, hiddenIds: ReadonlySet<string>): string[] {
-  const [longest = [], ...others] = TOOL_RANGES.map(({ days }) => {
-    const { ranked } = rankTools(history, days, hiddenIds);
-    return ranked.slice(0, majorCount(ranked.length)).map((usage) => usage.applicationId);
-  });
-  const leaders = Array.from({ length: MAJOR_TOOLS + 1 }, (_, place) => others.flatMap((ids) => ids[place] ?? []));
-  return [...new Set([...longest, ...leaders.flat()])];
 }
 
 /** Folding one application alone would hide its name and save nothing. */
@@ -185,33 +169,18 @@ export interface ToolsOverTime {
 
 /**
  * The major tools of the last `dayCount` days: the most active ones by name and the rest as one
- * neutral series on top, named "Other apps" unless it is a single application. An application
- * without a colour of its own always goes there: beside it, it would look the same. The stack follows
- * the 90-day usage, largest at the bottom, so changing the range never reorders it.
+ * "Other apps" on top. The stack follows the 90-day usage, largest at the bottom, so changing the
+ * range never reorders it. The shades follow the stack, not the application (see `STACK_SHADES`).
  */
-export function toolsOverTime(
-  history: ToolHistory,
-  dayCount: number,
-  colors: ReadonlyMap<string, string>,
-  hiddenIds: ReadonlySet<string>,
-): ToolsOverTime {
+export function toolsOverTime(history: ToolHistory, dayCount: number, hiddenIds: ReadonlySet<string>): ToolsOverTime {
   const { days, stacked, ranked } = rankTools(history, dayCount, hiddenIds);
-  const nameable = ranked.filter((usage) => colorFor(colors, usage.applicationId) !== OTHER_COLOR);
-  const major = new Set(nameable.slice(0, majorCount(ranked.length)));
+  const major = new Set(ranked.slice(0, majorCount(ranked.length)));
   const named = stacked.filter((usage) => major.has(usage));
   const folded = stacked.filter((usage) => !major.has(usage));
 
-  const series: ToolSeries[] = named.map((usage) => ({
-    id: usage.applicationId,
-    label: usage.name,
-    color: colorFor(colors, usage.applicationId),
-  }));
-  const [single] = folded;
-  if (single) {
-    series.push(folded.length === 1
-      ? { id: single.applicationId, label: single.name, color: OTHER_COLOR }
-      : { id: OTHER_TOOLS_ID, label: 'Other apps', color: OTHER_COLOR });
-  }
+  const parts = named.map((usage) => ({ id: usage.applicationId, label: usage.name }));
+  if (folded.length > 0) parts.push({ id: OTHER_TOOLS_ID, label: 'Other apps' });
+  const series = parts.map<ToolSeries>((part, index) => ({ ...part, color: STACK_SHADES[index]! }));
 
   const toolDays = days.map<ToolDay>(({ day, active }) => {
     const values = named.map((usage) => active.get(usage.applicationId) ?? 0);

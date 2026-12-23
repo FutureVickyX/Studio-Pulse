@@ -11,6 +11,7 @@ export {
   OTHER_COLOR,
   SERIES_COLORS,
   SERIES_SLOT_COUNT,
+  STACK_SHADES,
   TOTAL_COLOR,
 } from '../../../../packages/ui/src/seriesColors';
 export type { ColorCandidate } from '../../../../packages/ui/src/seriesColors';

@@ -1,14 +1,15 @@
 /// <reference types="vite/client" />
+import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import { ToolsOverTime } from '../../../apps/desktop/src/components/ToolsOverTime';
 import type { ToolHistoryState } from '../../../apps/desktop/src/hooks/useToolHistory';
-import { colorFor } from '../../../apps/desktop/src/lib/colors';
+import { STACK_SHADES } from '../../../apps/desktop/src/lib/colors';
 import { addDaysToKey } from '../../../apps/desktop/src/lib/days';
 import { ApiError } from '../../../apps/desktop/src/lib/errors';
-import { HISTORY_DAYS, pageApplicationColors } from '../../../apps/desktop/src/lib/toolHistory';
+import { HISTORY_DAYS } from '../../../apps/desktop/src/lib/toolHistory';
 import type { ToolHistory } from '../../../apps/desktop/src/lib/toolHistory';
 
 const HOUR = 3_600_000;
@@ -36,7 +37,6 @@ function render(state: Partial<ToolHistoryState>, hiddenIds: ReadonlySet<string>
   return renderToStaticMarkup(
     createElement(ToolsOverTime, {
       state: full,
-      colors: pageApplicationColors(full.history, [], []),
       hiddenIds,
       timeZone: 'UTC',
       anchorMs: Date.UTC(2026, 11, 4, 12),
@@ -64,12 +64,24 @@ describe('ToolsOverTime', () => {
     expect(html).not.toContain('<details');
   });
 
-  it('uses the page colours in the legend', () => {
-    const html = render({ history: USED });
-    const colors = pageApplicationColors(USED, [], []);
-    for (const id of ['figma', 'blender']) {
-      expect(html.split(`--c:${colorFor(colors, id)}"`)).toHaveLength(2);
-    }
+  it('uses the shades of one colour in the legend, the most used application first', () => {
+    const legend = /<ul class="sp-legend"[^>]*>.*?<\/ul>/.exec(render({ history: USED }))?.[0] ?? '';
+    expect([...legend.matchAll(/--c:([^"]*)"[^>]*><\/span><span class="sp-truncate">([^<]*)</g)].map((match) => [match[1], match[2]])).toEqual([
+      [STACK_SHADES[0], 'FIGMA'],
+      [STACK_SHADES[1], 'BLENDER'],
+    ]);
+  });
+
+  it('has six shades in the dark theme, and in the light one the top three and a shared one', () => {
+    const css = (file: string) => readFileSync(new URL(`../../../packages/ui/src/${file}`, import.meta.url), 'utf8');
+    const shades = (text: string) => [...text.matchAll(/--sp-stack-(\d): ([^;]*);/g)].map((match) => [match[1], match[2]]);
+    const dark = shades(css('tokens.css'));
+    expect(dark.map(([step]) => step)).toEqual(['1', '2', '3', '4', '5', '6']);
+    expect(new Set(dark.map(([, color]) => color)).size).toBe(6);
+    const light = shades(css('theme-light.css'));
+    expect(light.map(([step]) => step)).toEqual(['1', '2', '3', '4', '5', '6']);
+    expect(new Set(light.slice(0, 4).map(([, color]) => color)).size).toBe(4);
+    expect(light.slice(4).map(([, color]) => color)).toEqual(['var(--sp-stack-4)', 'var(--sp-stack-4)']);
   });
 
   it('leaves out hidden applications', () => {

@@ -78,7 +78,7 @@ export function TimeView() {
   const toolHistory = useToolHistory();
   const excludedIds = useMemo(() => excludedApplicationIds(applications.data ?? []), [applications.data]);
   const hiddenIds = view.includeExcluded ? NONE_HIDDEN : excludedIds;
-  const colors = useApplicationColors(report.summary, applications.data, toolHistory.history, hiddenIds);
+  const colors = useApplicationColors(report.summary, applications.data, toolHistory.history);
   const toggleId = useId();
 
   const tracking = settings.data?.tracking;
@@ -103,7 +103,6 @@ export function TimeView() {
 
       <ToolsOverTime
         state={toolHistory}
-        colors={colors}
         hiddenIds={hiddenIds}
         timeZone={today.timeZone}
         anchorMs={today.anchorMs}

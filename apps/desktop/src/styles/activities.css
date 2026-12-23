@@ -1,7 +1,6 @@
 /*
  * Activities: the "Tools over time" card. Loaded after app.css, whose card rules it adjusts.
- * The --sp-series-* steps pass the palette checks on both card surfaces (#200925 and #fffefd), so the
- * light theme needs no steps of its own.
+ * The chart's --sp-stack-* shades differ by theme: six on the dark card, four on the light one.
  */
 
 /* The range stays beside the title, whatever the width; the description wraps instead. */

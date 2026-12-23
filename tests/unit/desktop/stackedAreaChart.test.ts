@@ -205,19 +205,14 @@ describe('StackedAreaChart', () => {
     expect(html).toContain('style="height:250px"');
   });
 
-  it('stacks the series in the order given, each filled by a gradient of its own colour', () => {
+  it('stacks the series in the order given, each a solid band of its own colour with a gap line', () => {
     const html = render();
     expect([...html.matchAll(/<g data-series="([^"]*)" style="--c:([^"]*)"/g)].map((match) => [match[1], match[2]])).toEqual(
       SERIES.map((series) => [series.id, series.color]),
     );
-    const gradients = [...html.matchAll(/<linearGradient id="([^"]*)"[^>]*>(.*?)<\/linearGradient>/g)];
-    expect(gradients).toHaveLength(3);
-    gradients.forEach((gradient, index) => {
-      expect(gradient[2]).toContain(`<stop offset="5%" style="stop-color:${SERIES[index]!.color}" stop-opacity="0.8">`);
-      expect(gradient[2]).toContain(`<stop offset="95%" style="stop-color:${SERIES[index]!.color}" stop-opacity="0.1">`);
-      expect(html).toContain(`fill="url(#${gradient[1]})"`);
-    });
-    expect(html.match(/class="sp-area__line"/g)).toHaveLength(3);
+    expect(html.match(/<path class="sp-area__band"/g)).toHaveLength(3);
+    expect(html.match(/<path class="sp-area__gap"/g)).toHaveLength(3);
+    expect(html).not.toContain('Gradient');
   });
 
   it('names every series in a legend below, in stacking order', () => {
@@ -264,7 +259,7 @@ describe('StackedAreaChart', () => {
 
   it('draws days without any time as a plain baseline', () => {
     const html = render({ data: days(5, () => [0, 0, 0]) });
-    expect(html).not.toContain('sp-area__line');
+    expect(html).not.toContain('sp-area__gap');
     expect(texts(html, 'sp-area__ylabel')).toEqual(['0', '1h']);
     expect(html).not.toMatch(/NaN|Infinity|undefined/);
   });

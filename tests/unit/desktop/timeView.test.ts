@@ -76,11 +76,14 @@ describe('Activities', () => {
     expect(html).toContain('Activities</h1><p class="app-page__subtitle">Recorded on this device</p>');
   });
 
-  it('gives an application one colour in the chart and in the tables', () => {
-    // Second in the 90 days' registry order, although it is alone in the page's own range.
+  it('shades the chart by the stack, and gives an application one colour in the timeline and the tables', () => {
+    const legends = [...html.matchAll(/<ul class="sp-legend"[^>]*>.*?<\/ul>/g)].map((match) => match[0]);
+    // The chart: Figma has the most time in the 90 days, then Blender.
+    expect(legends[0]).toMatch(/--c:var\(--sp-stack-1\)"[^>]*><\/span><span class="sp-truncate">figma</);
+    expect(legends[0]).toMatch(/--c:var\(--sp-stack-2\)"[^>]*><\/span><span class="sp-truncate">blender</);
+    // Below it: second in the 90 days' registry order, although it is alone in the page's own range.
     const swatch = '--c:var(--sp-series-2)';
-    const legend = /<ul class="sp-legend"[^>]*>.*?<\/ul>/.exec(html)?.[0] ?? '';
-    expect(legend).toMatch(new RegExp(`${swatch.replace(/[()]/g, '\\$&')}"[^>]*></span><span class="sp-truncate">blender<`));
+    expect(legends[1]).toContain(swatch);
     const usage = /<span class="app-table__app">.*?<\/span><span[^>]*>blender</.exec(html)?.[0] ?? '';
     expect(usage).toContain(swatch);
   });
@@ -98,10 +101,13 @@ describe('Colours of Home and Activities', () => {
   it('are the same for the same day', () => {
     for (const view of ['home', 'activities'] as const) {
       const colors = new Set([...page(view).matchAll(/--c:(var\(--sp-series-[^)]*\))/g)].map(([, color]) => color));
-      // Figma is only in the chart.
-      colors.delete('var(--sp-series-1)');
       expect([...colors], view).toEqual(['var(--sp-series-2)']);
     }
+  });
+
+  it('leaves the bars on Home one colour: each has its name beside it', () => {
+    const bars = /<ul class="sp-barlist"[^>]*>.*?<\/ul>/.exec(page('home'))?.[0] ?? '';
+    expect(new Set([...bars.matchAll(/--c:([^";]*)/g)].map((match) => match[1]))).toEqual(new Set(['var(--sp-accent)']));
   });
 
   it('are not shown before they are final', () => {
@@ -110,7 +116,7 @@ describe('Colours of Home and Activities', () => {
       for (const view of ['home', 'activities'] as const) {
         const html = page(view);
         expect(html, view).toContain('sp-skeleton');
-        expect(html, view).not.toContain('--sp-series-');
+        expect(html, view).not.toMatch(/--sp-(series|stack)-/);
       }
     } finally {
       fixture.pending = false;

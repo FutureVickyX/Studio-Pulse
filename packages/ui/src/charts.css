@@ -501,6 +501,18 @@
   stroke-linecap: round;
 }
 
+/* Stacked: solid bands, each edged along its top in the card's colour. */
+.sp-area__band {
+  fill: var(--c, var(--sp-viz-total));
+}
+
+.sp-area__gap {
+  fill: none;
+  stroke: var(--sp-viz-gap);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
 /* The crosshair is recessive (axis tone); under keyboard focus it takes the focus colour. */
 .sp-area__crosshair {
   stroke: var(--sp-viz-axis);

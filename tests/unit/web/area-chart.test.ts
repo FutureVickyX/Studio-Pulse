@@ -217,9 +217,9 @@ describe('AreaChart colour', () => {
     expect(labelRules.length).toBeGreaterThan(0);
     expect(labelRules.some((rule) => /fill:\s*var\(--sp-text-[a-z-]+\)/.test(rule.body))).toBe(true);
     for (const rule of labelRules) expect(rule.body).not.toMatch(/--c\b|--sp-series|--sp-viz-total/);
-    // The series colour (`--c`) belongs to the line, the wash and the point.
+    // The series colour (`--c`) belongs to the line, the wash, the point and a stack's bands.
     const coloured = rules.filter((rule) => /\.sp-area/.test(rule.selector) && /var\(--c\b/.test(rule.body)).map((rule) => rule.selector);
-    expect(coloured.sort()).toEqual(['.sp-area__dot', '.sp-area__line', '.sp-area__wash']);
+    expect(coloured.sort()).toEqual(['.sp-area__band', '.sp-area__dot', '.sp-area__line', '.sp-area__wash']);
     // A 2px line and a ~10% wash.
     expect(rules.find((rule) => rule.selector === '.sp-area__line')?.body).toMatch(/stroke-width:\s*2;/);
     expect(rules.find((rule) => rule.selector === '.sp-area__wash')?.body).toMatch(/fill-opacity:\s*0\.1;/);

@@ -74,7 +74,7 @@ export function HomeView({ onNavigate }: { onNavigate: (route: Route) => void })
         ) : (
           <div className="app-grid-2">
             <Card title="Top applications" description="Active time today, with idle time hatched">
-              <ApplicationBars summary={summary} colors={colors} limit={HOME_APP_LIMIT} stale={report.stale} />
+              <ApplicationBars summary={summary} limit={HOME_APP_LIMIT} stale={report.stale} />
             </Card>
             <Card title="Recent intervals" flush>
               <IntervalList summary={summary} colors={colors} timeZone={report.timeZone} limit={4} />

@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import {
   AreaReadout,
@@ -17,10 +17,10 @@ import { durationTicks, formatAxisDuration } from './scales';
 import { TOTAL_COLOR } from './seriesColors';
 
 /*
- * Several series stacked over ordered buckets, after shadcn's interactive area chart: smooth bands
- * under a solid line each, horizontal grid only, and a dot per series (no crosshair) on the active
- * point. Colour follows the caller's entities; neighbours in a stack can be any two slots, so the
- * readout lists the series in the order they are stacked and identity never rests on colour alone.
+ * Several series stacked over ordered buckets, after shadcn's interactive area chart: smooth, solid
+ * bands with a thin gap between them, horizontal grid only, and a dot per series (no crosshair) on the
+ * active point. The caller picks the colours, and neighbours can be close or equal shades, so the gap
+ * separates them, and the legend and readout list the series in the order they are stacked.
  */
 
 // ---------------------------------------------------------------------------------------------
@@ -244,7 +244,6 @@ export function StackedAreaChart({
   const [focusIndex, setFocusIndex] = useState<number | null>(null);
   const [focusAnchor, setFocusAnchor] = useState<TooltipAnchor | null>(null);
   const tip = useChartTooltip<number>();
-  const gradientId = `sp-stack-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
   useEffect(() => {
     if (focusIndex !== null && focusIndex >= data.length) setFocusIndex(data.length ? data.length - 1 : null);
@@ -336,14 +335,6 @@ export function StackedAreaChart({
       >
         {width > 0 ? (
           <svg width={width} height={totalHeight} aria-hidden="true">
-            <defs>
-              {series.map((item, index) => (
-                <linearGradient key={item.id} id={`${gradientId}-${index}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" style={{ stopColor: item.color }} stopOpacity={0.8} />
-                  <stop offset="95%" style={{ stopColor: item.color }} stopOpacity={0.1} />
-                </linearGradient>
-              ))}
-            </defs>
             {ticks.map((tick) => (
               <g key={tick}>
                 <line className="sp-area__grid" x1={AXIS_LEFT} x2={width} y1={y(tick) + 0.5} y2={y(tick) + 0.5} />
@@ -354,8 +345,8 @@ export function StackedAreaChart({
             ))}
             {series.map((item, index) => (
               <g key={item.id} data-series={item.id} style={{ '--c': item.color } as CSSProperties}>
-                {bands[index]?.area ? <path d={bands[index].area} fill={`url(#${gradientId}-${index})`} /> : null}
-                {bands[index]?.line ? <path className="sp-area__line" d={bands[index].line} /> : null}
+                {bands[index]?.area ? <path className="sp-area__band" d={bands[index].area} /> : null}
+                {bands[index]?.line ? <path className="sp-area__gap" d={bands[index].line} /> : null}
               </g>
             ))}
             {data.map((datum, index) =>

@@ -49,7 +49,7 @@ export type {
 export { StackedAreaChart } from './StackedAreaChart';
 export type { StackedAreaChartProps, StackedAreaDatum, StackedAreaSeries } from './StackedAreaChart';
 export { durationTicks, formatAxisDuration, timelineTicks, timelineWindow } from './scales';
-export { assignApplicationColors, colorFor, OTHER_COLOR, SERIES_COLORS, SERIES_SLOT_COUNT, TOTAL_COLOR } from './seriesColors';
+export { assignApplicationColors, colorFor, OTHER_COLOR, SERIES_COLORS, SERIES_SLOT_COUNT, STACK_SHADES, TOTAL_COLOR } from './seriesColors';
 export type { ColorCandidate } from './seriesColors';
 export * from './icons';
 export { ActivityGrid } from './ActivityGrid';

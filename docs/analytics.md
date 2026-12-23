@@ -199,7 +199,7 @@ code point, like Postgres' `collate "C"`, never by locale.
 | --- | --- |
 | `AreaChart` | One series as a line with a light wash, for time over buckets. Props: `data` (`AreaDatum[]`: `key`, `label`, `value`, `tooltip`), `yTicks`, `formatTick`, `height`, `color` (default the neutral total colour), `width`, `aria-label` (required), `stale` (dims the marks while refreshing). Crosshair tooltip; arrow keys, Home, End and Escape step through points, and the focused value is announced. Without data it keeps the empty frame and takes no focus. |
 | `@studio-pulse/ui/scales` | `timelineWindow`, `timelineTicks`, `durationTicks`, `formatAxisDuration`. Moved from the desktop unchanged. |
-| `@studio-pulse/ui/seriesColors` | `assignApplicationColors`, `colorFor`, `SERIES_COLORS`, `SERIES_SLOT_COUNT` (8), `OTHER_COLOR`, `TOTAL_COLOR`. Colour follows the application, never its rank; past eight applications the smallest fold into "Other". Moved from the desktop unchanged. |
+| `@studio-pulse/ui/seriesColors` | `assignApplicationColors`, `colorFor`, `SERIES_COLORS`, `SERIES_SLOT_COUNT` (8), `OTHER_COLOR`, `STACK_SHADES`, `TOTAL_COLOR`. Colour follows the application, never its rank; past eight applications the smallest fold into "Other". Moved from the desktop unchanged. |
 
 The desktop's `chartScales.ts` and `colors.ts` re-export these by relative path. Code that is
 unit-tested from `tests/unit/**` must not import the `@studio-pulse/ui` package entry (it loads
