@@ -46,9 +46,12 @@ const isSummary = (item: Notification) => item.kind === 'daily' || item.kind ===
 /** The pages after the first. A new `list` number means they belong to a list that is gone. */
 interface Older {
   readonly list: number;
+  /** 'Load older' was used, so a row pushed off the first page belongs here. */
+  readonly started: boolean;
   readonly rows: readonly Notification[];
   readonly more: boolean;
 }
+const NO_OLDER = { started: false, rows: [], more: true } as const;
 
 export function NotificationsPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { client, workspace, user, nav } = useWorkspace();
@@ -59,11 +62,11 @@ export function NotificationsPanel({ open, onClose }: { open: boolean; onClose: 
   const [saving, setSaving] = useState<ReadonlySet<string>>(() => new Set());
   const savingRef = useRef(new Set<string>());
   const [tab, setTab] = useState<NoticeTab>('all');
-  const [older, setOlder] = useState<Older>({ list: 0, rows: [], more: true });
+  const [older, setOlder] = useState<Older>({ list: 0, ...NO_OLDER });
   const [summary, setSummary] = useState<Notification | null>(null);
   const show = (next: NoticeTab) => {
     setTab(next);
-    setOlder(({ list }) => ({ list: list + 1, rows: [], more: true }));
+    setOlder(({ list }) => ({ list: list + 1, ...NO_OLDER }));
   };
   // Back closes the panel under an open summary: it goes too.
   if (!open && summary) setSummary(null);
@@ -73,16 +76,16 @@ export function NotificationsPanel({ open, onClose }: { open: boolean; onClose: 
   const problem = own.problem ?? feed.problem;
   const reload = async () => { await Promise.all([feed.reload(), own.reload()]); };
 
-  // New notices push rows off the first page. Once older pages are on screen, those rows move into
-  // them, so nothing disappears between the two.
+  // New notices push rows off the first page. From the first 'Load older' on, those rows move into
+  // the older ones, so nothing disappears between the two.
   const lastPage = useRef<{ list: number; items: readonly Notification[] }>({ list: 0, items: [] });
   useEffect(() => {
     if (!page) return;
     const { list, items } = lastPage.current;
     const onPage = new Set(page.items.map((item) => item.id));
     setOlder((now) => {
-      if (page.items.length === 0) return now.rows.length ? { ...now, rows: [] } : now;
-      if (now.rows.length === 0) return now;
+      if (!now.started) return now;
+      if (page.items.length === 0) return { ...now, ...NO_OLDER };
       const kept = now.rows.filter((item) => !onPage.has(item.id));
       const known = new Set(kept.map((item) => item.id));
       const slid = list === now.list ? items.filter((item) => !onPage.has(item.id) && !known.has(item.id)) : [];
@@ -94,7 +97,7 @@ export function NotificationsPanel({ open, onClose }: { open: boolean; onClose: 
   // The first page has the newest copy of a row that is in both.
   const pageIds = new Set(page?.items.map((item) => item.id));
   const items = [...(page?.items ?? []), ...older.rows.filter((item) => !pageIds.has(item.id))];
-  const hasMore = older.rows.length === 0 ? page?.hasMore : older.more;
+  const hasMore = older.started ? older.more : page?.hasMore;
   // The count leaves out what is beyond its newest 1,000, so a listed one is enough.
   const canMark = unreadIn(feed.data, tab) > 0 || items.some((item) => !item.read_at);
 
@@ -157,14 +160,13 @@ export function NotificationsPanel({ open, onClose }: { open: boolean; onClose: 
     if (!last) return;
     const { list } = older;
     focusNext.current = items.length;
+    setOlder((now) => ({ ...now, started: true }));
     const next = await loading.run(() => notificationPage(client, workspace.id, user.id, last, tab));
     if (!next) return;
     setOlder((now) => {
       if (now.list !== list) return now;
-      // The first time, with the page it follows: a new notice may have pushed a row off that page meanwhile.
-      const before = now.rows.length > 0 ? now.rows : items;
-      const known = new Set(before.map((row) => row.id));
-      return { list, rows: [...before, ...next.items.filter((row) => !known.has(row.id))], more: next.hasMore };
+      const known = new Set(now.rows.map((row) => row.id));
+      return { ...now, rows: [...now.rows, ...next.items.filter((row) => !known.has(row.id))], more: next.hasMore };
     });
   }
 
