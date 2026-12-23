@@ -108,41 +108,8 @@
   padding-top: 29px;
 }
 
-.web-entry__tabs {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 12px;
-}
-
-.web-entry__tab {
-  display: flex;
-  align-items: center;
-  min-height: 48px;
-  padding: 0 12px;
-  border: var(--web-panel-border);
-  border-radius: var(--sp-radius-md);
-  background: color-mix(in srgb, var(--sp-text) 5%, transparent);
-  color: color-mix(in srgb, var(--sp-text) 50%, transparent);
-  font-size: var(--sp-text-md);
-  font-weight: 550;
-  letter-spacing: -0.01em;
-  text-align: left;
-  font-variation-settings: 'wdth' 100;
-  cursor: pointer;
-  transition:
-    background-color var(--sp-duration) var(--sp-ease),
-    color var(--sp-duration) var(--sp-ease);
-}
-
-.web-entry__tab:hover:not([aria-pressed='true']) {
-  color: var(--sp-text);
-}
-
-.web-entry__tab[aria-pressed='true'] {
-  background: var(--sp-selected);
-  color: var(--sp-on-selected);
-  cursor: default;
-}
+.sp-tabs.web-entry__tabs { height: 48px; }
+.web-entry__tabs .sp-seg__item { flex: 1 0 auto; }
 
 .web-entry__card {
   display: flex;
@@ -209,13 +176,6 @@
   font-variation-settings: 'wdth' 100;
 }
 
-/* A sentence under the title (onboarding) sits closer to it than the 32 px between blocks. */
-.web-entry__lead {
-  margin-top: -16px;
-  color: var(--sp-text-muted);
-  text-align: center;
-}
-
 .web-entry__content {
   display: flex;
   flex-direction: column;
@@ -264,7 +224,6 @@
   text-decoration: underline;
 }
 
-.web-entry__tab:focus-visible,
 .web-entry__back:focus-visible,
 .web-entry__link:focus-visible {
   outline: 2px solid var(--sp-focus);

@@ -773,6 +773,22 @@ fn refresh_workspaces_drops_a_workspace_the_user_left() {
 }
 
 #[test]
+fn a_slow_refresh_does_not_undo_a_workspace_created_meanwhile() {
+    let w = World::new();
+    w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    let account = Arc::clone(&w.account);
+    w.remote.state().before_workspaces_arrive = Some(Box::new(move || {
+        account.create_workspace("Night Studio").unwrap();
+    }));
+    let status = w.account.refresh_workspaces().unwrap(); // read before it existed
+    assert_eq!(status.workspaces.len(), 1);
+    assert_eq!(
+        status.sync_workspace_id.as_deref(),
+        Some(status.workspaces[0].id.as_str())
+    );
+}
+
+#[test]
 fn create_workspace_selects_it_when_none_is_selected() {
     let w = World::new();
     w.account.sign_in(EMAIL, PASSWORD).unwrap();

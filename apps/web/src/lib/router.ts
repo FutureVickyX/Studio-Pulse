@@ -11,7 +11,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { parseShareLink } from './projectModel';
 import type { ShareLink } from './projectModel';
 
-export type Section = 'overview' | 'projects' | 'tasks' | 'notes' | 'time' | 'analytics' | 'notifications' | 'automation';
+export type Section = 'overview' | 'projects' | 'tasks' | 'notes' | 'time' | 'analytics' | 'notifications' | 'automation' | 'settings';
 
 /** A project's sections, in the order of its tabs. */
 export const PROJECT_TABS = ['overview', 'tasks', 'milestones', 'resources', 'deliverables', 'time', 'activity', 'reports'] as const;
@@ -28,6 +28,18 @@ export const PROJECT_TAB_LABEL: Readonly<Record<ProjectTab, string>> = {
   reports: 'Client reports',
 };
 
+/** Settings pages, in the order of their tabs. */
+export const SETTINGS_TABS = ['profile', 'workspace', 'appearance', 'export', 'security'] as const;
+export type SettingsTab = (typeof SETTINGS_TABS)[number];
+
+export const SETTINGS_TAB_LABEL: Readonly<Record<SettingsTab, string>> = {
+  profile: 'Profile',
+  workspace: 'Workspace',
+  appearance: 'Appearance',
+  export: 'Export',
+  security: 'Security',
+};
+
 function isProjectTab(value: string | undefined): value is ProjectTab {
   return value !== undefined && (PROJECT_TABS as readonly string[]).includes(value);
 }
@@ -42,7 +54,8 @@ export type Route =
   | { readonly name: 'time' }
   | { readonly name: 'analytics' }
   | { readonly name: 'notifications' }
-  | { readonly name: 'automation' };
+  | { readonly name: 'automation' }
+  | { readonly name: 'settings'; readonly tab: SettingsTab };
 
 export interface Location {
   readonly route: Route;
@@ -69,6 +82,7 @@ export function sectionOf(route: Route): Section {
       return 'analytics';
     case 'notifications': return 'notifications';
     case 'automation': return 'automation';
+    case 'settings': return 'settings';
   }
 }
 
@@ -114,6 +128,8 @@ function parseParts(parts: string[]): Route {
       return { name: 'analytics' };
     case 'notifications': return {name:'notifications'};
     case 'automation': return {name:'automation'};
+    case 'settings':
+      return { name: 'settings', tab: SETTINGS_TABS.find((tab) => tab === second) ?? 'profile' };
     default:
       return { name: 'overview' };
   }
@@ -137,15 +153,18 @@ export function formatRoute(route: Route): string {
       return '#/analytics';
     case 'notifications': return '#/notifications';
     case 'automation': return '#/automation';
+    case 'settings': return `#/settings/${route.tab}`;
   }
 }
 
 /**
  * The page a route shows, ignoring which section of a project is open: switching a project's
- * tabs stays on the same page (the scroll position is kept, like opening the task panel).
+ * tabs stays on the same page (the scroll position is kept, like opening the task panel). So does
+ * switching between settings.
  */
 export function pageKey(route: Route): string {
-  return route.name === 'project' ? `#/projects/${route.id}` : formatRoute(route);
+  if (route.name === 'project') return `#/projects/${route.id}`;
+  return route.name === 'settings' ? '#/settings' : formatRoute(route);
 }
 
 export function formatLocation(location: Location): string {

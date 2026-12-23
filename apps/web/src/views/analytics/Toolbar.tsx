@@ -4,7 +4,7 @@
  */
 
 import type { RangePreset } from '@studio-pulse/time-engine';
-import { Button, IconButton, IconDownload, IconRefresh, IconSettings, Menu, SegmentedControl, Select } from '@studio-pulse/ui';
+import { Button, IconButton, IconDownload, IconRefresh, IconSettings, Menu, SegmentedControl, Select, Separator } from '@studio-pulse/ui';
 
 import { ALL, EVERYONE } from '../../lib/analytics';
 import type { AnalyticsView, FilterOption, RangeChoice } from '../../lib/analytics';
@@ -212,12 +212,16 @@ export function AnalyticsToolbar({
             options={timeOf.options}
           />
         ) : null}
-        <Button size="sm" variant="ghost" icon={<IconSettings size={14} />} onClick={onOpenSettings}>
-          Report settings
-        </Button>
-        <span className="web-analytics-toolbar__text" title="Days and times follow this time zone">
-          {timeZone}
-        </span>
+        {/* One unit, so the line never starts a wrapped row. */}
+        <div className="web-analytics-toolbar__settings">
+          <Button size="sm" variant="ghost" icon={<IconSettings size={14} />} onClick={onOpenSettings}>
+            Report settings
+          </Button>
+          <Separator inline />
+          <span className="web-analytics-toolbar__text" title="Days and times follow this time zone">
+            {timeZone}
+          </span>
+        </div>
       </div>
 
       {rangeError && !timeHidden ? (

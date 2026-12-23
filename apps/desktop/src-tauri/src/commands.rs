@@ -43,12 +43,12 @@ const ROUTES: &[&str] = &[
     "team",
     "settings",
     "settings/general",
+    "settings/appearance",
     "settings/tracking",
     "settings/applications",
-    "settings/privacy",
+    "settings/export",
     "settings/workspace",
-    "settings/sync",
-    "settings/about",
+    "settings/profile",
 ];
 
 /// Longest range `list_tracking_events` serves in one call (a little over a year).
@@ -171,9 +171,14 @@ pub fn update_settings(
         .map_err(CommandError::validation)?;
     state.store.save_settings(&next)?;
     state.set_settings(next.clone());
-    state
-        .tracker
-        .request(|reply| TrackerCommand::SettingsChanged { reply });
+    if next.general.theme != current.general.theme {
+        window_manager::apply_theme(&app, next.general.theme);
+    }
+    if next.tracking != current.tracking {
+        state
+            .tracker
+            .request(|reply| TrackerCommand::SettingsChanged { reply });
+    }
     let _ = app.emit(EVENT_SETTINGS_CHANGED, &next);
     Ok(next)
 }
@@ -531,10 +536,13 @@ pub fn get_app_info(app: AppHandle, state: State<'_, AppState>) -> AppInfo {
     }
 }
 
-/// Open the team workspace in the default browser at `section`. The URL comes from the build, never
-/// from the webview (docs/workspace.md).
-#[tauri::command]
-pub fn open_workspace(section: crate::workspace_link::WorkspaceSection) -> CommandResult<()> {
+/// Open a fixed team route in the isolated workspace window or the system browser.
+#[tauri::command(async)]
+pub fn open_workspace(
+    app: AppHandle,
+    section: crate::workspace_link::WorkspaceSection,
+    browser: Option<bool>,
+) -> CommandResult<()> {
     let base = crate::workspace_link::configured_base().ok_or_else(|| {
         CommandError::new(
             ErrorCode::NotConfigured,
@@ -542,7 +550,12 @@ pub fn open_workspace(section: crate::workspace_link::WorkspaceSection) -> Comma
         )
     })?;
     let url = crate::workspace_link::link(&base, section);
-    crate::workspace_link::open_in_browser(&url).map_err(CommandError::internal)
+    if browser.unwrap_or(false) {
+        crate::workspace_link::open_in_browser(&url)
+    } else {
+        crate::workspace_link::open_window(&app, &url)
+    }
+    .map_err(CommandError::internal)
 }
 
 #[tauri::command]
@@ -645,7 +658,16 @@ pub async fn sign_up(
 #[tauri::command]
 pub async fn sign_out(state: State<'_, AppState>) -> CommandResult<AccountStatus> {
     let account = Arc::clone(&state.account);
-    run_blocking(move || account.sign_out()).await
+    let sync = state.sync.clone();
+    run_blocking(move || {
+        // While the session still works, stop showing this device in the workspace. The row
+        // lapses by itself, so signing out never waits long for it.
+        let (reply, done) = std::sync::mpsc::channel();
+        sync.send(SyncCommand::StopSharing { reply });
+        let _ = done.recv_timeout(std::time::Duration::from_millis(1_500));
+        account.sign_out()
+    })
+    .await
 }
 
 #[tauri::command]

@@ -8,153 +8,7 @@
  * readouts are position: fixed and need the viewport as their containing block.
  */
 
-:root {
-  --sp-label-case: none;
-  --sp-caps-tracking: normal;
-  --sp-hairline: 1px;
-  --sp-radius-sm: 4px;
-  --sp-radius-md: 8px;
-  --sp-radius-lg: 13px;
-  --web-radius-field: 9px;
-  --web-radius-inset: 6px;
-  --web-control-height: 37px;
-  --web-control-compact: 31px;
-  --web-text-row: 14px;
-  --web-text-metric: 25px;
-  --web-panel-border: var(--sp-hairline) solid var(--sp-border);
-  --web-sidebar-w: clamp(244px, 21vw, 288px);
-  /* Same sidebar surface as the desktop app. */
-  --web-sidebar-bg: #160619;
-  --web-topbar-h: 48px;
-  --web-page-max: 1180px;
-}
-
-/* Web component sizing. The native window uses the compact defaults from @studio-pulse/ui. */
-.sp-card,
-.sp-stat,
-.web-tile,
-.web-entry__card,
-.web-activity {
-  min-width: 0;
-  border: var(--web-panel-border);
-  border-radius: var(--sp-radius-lg);
-  background: var(--sp-surface-1);
-}
-
-.sp-card__header {
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-}
-
-.sp-card__title,
-.web-notification h2 {
-  font-size: var(--sp-text-lg);
-  font-weight: 600;
-  line-height: 1.3;
-  letter-spacing: -0.02em;
-}
-
-.sp-card__actions, .sp-dialog__footer {
-  flex-wrap: wrap;
-}
-
-.sp-card__header:has(> .sp-card__actions) > .sp-card__heading {
-  min-height: var(--web-control-compact);
-}
-
-.sp-dialog, .sp-menu {
-  border: var(--web-panel-border);
-  border-radius: var(--sp-radius-lg);
-}
-
-.sp-dialog__title {
-  font-size: var(--sp-text-xl);
-  letter-spacing: -0.03em;
-}
-
-.sp-menu {
-  padding: 5px;
-}
-
-.sp-menu__item {
-  min-height: var(--web-control-height);
-  border-radius: var(--sp-radius-md);
-  padding-inline: 10px;
-  gap: 10px;
-}
-
-.sp-badge, .sp-seg__item {
-  border-radius: var(--web-radius-inset);
-}
-
-.sp-badge { height: 22px; padding-inline: 7px; }
-.sp-kbd, .sp-check__box { border-radius: var(--sp-radius-sm); }
-.sp-switch { border-radius: 10px; }
-.sp-switch__thumb { border-radius: 50%; }
-.sp-banner { border-radius: var(--sp-radius-lg); }
-
-.sp-btn {
-  --sp-btn-h: var(--web-control-height);
-  font-size: var(--sp-text-md);
-  letter-spacing: -0.01em;
-  gap: 7px;
-}
-
-.sp-btn--sm {
-  --sp-btn-h: var(--web-control-compact);
-  font-size: var(--sp-text-sm);
-  gap: 5px;
-}
-
-.sp-btn--lg { --sp-btn-h: 48px; }
-
-/* Keep the UI icon set's rounded 1.5-unit strokes legible on compact controls. */
-.sp-btn svg[viewBox="0 0 20 20"],
-.sp-menu__item-icon svg[viewBox="0 0 20 20"] {
-  min-width: 16px;
-  min-height: 16px;
-}
-
-.sp-btn--secondary { border-color: var(--sp-border); }
-.sp-btn--secondary:hover:not(:disabled) { border-color: var(--sp-border-strong); }
-
-.sp-input, .sp-select, .sp-seg {
-  height: var(--web-control-height);
-  border-radius: var(--web-radius-field);
-  border-color: var(--sp-border);
-}
-
-.sp-input--sm, .sp-select--sm { height: var(--web-control-compact); }
-.sp-input--lg { height: 48px; }
-/* Chromium supplies a light calendar glyph for the web app's dark color scheme. */
-.sp-input[type='date'] { --sp-date-icon-filter: none; }
-.sp-input::placeholder { font-size: var(--sp-text-md); font-weight: 400; }
-.sp-input--sm::placeholder { font-size: var(--sp-text-sm); }
-.sp-field__label { font-size: var(--sp-text-sm); letter-spacing: normal; }
-.sp-seg__item { font-size: var(--sp-text-md); font-weight: 550; }
-
-.sp-stat__value,
-.web-tile__value,
-.web-activity__total {
-  font-family: var(--sp-font-ui);
-  font-size: var(--web-text-metric);
-  font-weight: 590;
-  line-height: 1.16;
-  letter-spacing: -0.04em;
-  font-variant-numeric: tabular-nums;
-}
-
-.web-tile__label,
-.sp-stat__label,
-.web-activity__top {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--sp-text-sm);
-  font-weight: 550;
-  line-height: 1.4;
-}
+@import '@studio-pulse/ui/workspace.css';
 
 @media (max-width: 760px) {
   :root {
@@ -209,7 +63,6 @@
 
 .web-shell {
   display: grid;
-  grid-template-columns: var(--web-sidebar-w) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
   min-height: 0;
@@ -244,12 +97,7 @@
     background: var(--web-sidebar-bg);
   }
 
-  .web-topbar__notices {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    margin-left: auto;
-  }
+  .web-topbar .sp-bell { margin-left: auto; }
 
   .web-topbar__title {
     min-width: 0;
@@ -261,12 +109,14 @@
     white-space: nowrap;
   }
 
-  .web-sidebar {
+  /* The drawer is always expanded and closes from the top bar. */
+  .web-shell .web-sidebar {
+    --side-w: min(314px, 89vw);
     position: fixed;
     top: var(--web-topbar-h);
     bottom: 0;
     left: 0;
-    width: min(314px, 89vw);
+    width: var(--side-w);
     z-index: 20;
     box-shadow: var(--sp-shadow-pop);
     visibility: hidden;
@@ -275,6 +125,8 @@
       opacity var(--sp-duration) var(--sp-ease),
       visibility var(--sp-duration) var(--sp-ease);
   }
+
+  .web-shell :is(.web-side-toggle, .web-rail) { display: none; }
 
   .web-menu-shade {
     position: fixed;
@@ -334,7 +186,7 @@
 .web-page__title {
   color: var(--sp-text);
   font-family: var(--sp-font-ui);
-  font-size: 22px;
+  font-size: calc(22px * var(--sp-text-scale, 1));
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.025em;
@@ -462,25 +314,7 @@
   color: var(--sp-on-selected);
 }
 
-.web-search {
-  position: relative;
-  display: inline-flex;
-  min-width: min(260px, 100%);
-}
-
-.web-search .sp-input {
-  width: 100%;
-  padding-left: 34px;
-}
-
-.web-search__icon {
-  position: absolute;
-  left: 11px;
-  top: 50%;
-  margin-top: -8px;
-  color: var(--sp-text-faint);
-  pointer-events: none;
-}
+.web-search { min-width: min(260px, 100%); }
 
 .web-footnote {
   max-width: 760px;
@@ -779,6 +613,28 @@ button.web-row:hover .web-row__title {
   font-size: var(--sp-text-sm);
 }
 
+.web-live__who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.web-live__time {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.web-row__project {
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  min-width: 80px;
+}
+
 .web-project-list { padding-inline: 8px; }
 
 .web-project {
@@ -839,6 +695,8 @@ button.web-row:hover .web-row__title {
 }
 
 .web-project__count {
+  min-width: 4ch;
+  text-align: right;
   color: var(--sp-text-muted);
   font-size: var(--sp-text-sm);
   font-variant-numeric: tabular-nums;
@@ -859,28 +717,8 @@ button.web-row:hover .web-row__title {
   .web-project__due { grid-column: 2; grid-row: 2; justify-self: end; }
 }
 
-/* Done / total. Orange is the accent, not a status colour: progress is not tracker state. */
-.web-progress {
-  position: relative;
-  flex: 1;
-  height: 6px;
-  min-width: 48px;
-  border-radius: var(--sp-radius-sm);
-  background: var(--sp-surface-3);
-  overflow: hidden;
-}
-
-.web-progress--wide {
-  display: block;
-  margin-bottom: 12px;
-}
-
-.web-progress__bar {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: inherit;
-  background: var(--sp-accent);
-}
+.web-project__progress .web-progress { flex: 1; }
+.web-progress--wide { margin-bottom: 12px; }
 
 /* ---- Indicators ------------------------------------------------------------------------- */
 
@@ -908,35 +746,9 @@ button.web-row:hover .web-row__title {
   font-variation-settings: 'wdth' 100;
 }
 
-.web-priority__bars {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--sp-radius-sm);
-}
-
-.web-priority--urgent {
-  color: var(--sp-danger-text);
-}
-
-.web-priority--urgent .web-priority__bars {
-  background: var(--sp-status-danger);
-}
-
-.web-priority--high {
-  color: var(--sp-warning-text);
-}
-
-.web-priority--high .web-priority__bars {
-  background: var(--sp-status-idle);
-}
-
-.web-priority--low {
-  color: var(--sp-text-faint);
-}
-
-.web-priority--low .web-priority__bars {
-  border: 1px solid var(--sp-text-faint);
-}
+.web-priority--urgent { color: var(--sp-danger-text); }
+.web-priority--high { color: var(--sp-warning-text); }
+.web-priority--low { color: var(--sp-text-faint); }
 
 .web-due {
   display: inline-flex;
@@ -1249,10 +1061,18 @@ button.web-row:hover .web-row__title {
   }
 }
 
-/* Notes read like the sidebar's navigation: rows with a hover fill, the open one selected. */
+/* Notes read like the sidebar's navigation: rows with a hover fill, the open one selected. The line
+   between two of them starts and ends with their text. */
 .web-note-list {
   gap: 2px;
   padding: 0 8px;
+}
+
+.web-note-list > li + li::before {
+  content: '';
+  display: block;
+  margin: 0 12px 2px;
+  border-top: var(--web-panel-border);
 }
 
 .web-note-item {
@@ -1424,7 +1244,7 @@ button.web-row:hover .web-row__title {
 
 .web-session {
   display: grid;
-  grid-template-columns: 24px minmax(120px, 1.2fr) 110px 56px 70px minmax(0, 1.5fr);
+  grid-template-columns: 24px minmax(120px, 1.2fr) 150px 56px 70px minmax(0, 1.5fr);
   align-items: center;
   gap: 12px;
   min-height: 40px;
@@ -1450,6 +1270,7 @@ button.web-row:hover .web-row__title {
 
 .web-session__time,
 .web-session__duration {
+  white-space: nowrap;
   color: var(--sp-text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -1582,13 +1403,6 @@ button.web-row:hover .web-row__title {
   background: var(--sp-hover);
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .web-sidebar,
-  .web-nav__item {
-    transition: none;
-  }
-}
-
 /* ---- Analytics -------------------------------------------------------------------------- */
 
 /* Filters above the charts: one row that wraps; each group stays together. */
@@ -1616,6 +1430,16 @@ button.web-row:hover .web-row__title {
   align-items: center;
   gap: 6px;
   color: var(--sp-text-faint);
+}
+
+.web-analytics-toolbar__settings {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.web-analytics-toolbar__settings > .sp-separator {
+  margin-right: 4px;
 }
 
 .web-analytics-toolbar__text,
@@ -1689,7 +1513,7 @@ button.web-row:hover .web-row__title {
 }
 
 .web-analytics-card-link {
-  margin-top: 12px;
+  margin-block: 12px;
   font-size: var(--sp-text-sm);
 }
 

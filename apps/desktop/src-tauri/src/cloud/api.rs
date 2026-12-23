@@ -5,6 +5,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::tracker::IntervalKind;
+
 /// A signed-in Supabase Auth session. `Debug` never prints the tokens.
 #[derive(Clone, PartialEq, Eq)]
 pub struct AuthSession {
@@ -129,6 +131,19 @@ pub struct EntryResult {
     pub outcome: EntryOutcome,
 }
 
+/// The interval being recorded right now, as `set_live_activity` takes it. `entry_id` is the id it
+/// is uploaded under once it closes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LiveInterval {
+    pub entry_id: String,
+    pub application_id: String,
+    pub application_name: String,
+    pub kind: IntervalKind,
+    /// ISO-8601 UTC.
+    pub started_at: String,
+}
+
 /// Everything that can go wrong talking to Supabase. Messages are shown to the user and logged:
 /// they never contain tokens, passwords or response bodies with user data.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -219,6 +234,17 @@ pub trait RemoteApi: Send + Sync {
         workspace_id: &str,
         entries: &[RemoteTimeEntry],
     ) -> Result<Vec<EntryResult>, RemoteError>;
+
+    /// RPC `set_live_activity(p_workspace_id, p_device_id, p_interval, p_uploaded)`: what this
+    /// device records now (`None` = nothing). `uploaded` says closed intervals were just sent.
+    fn set_live_activity(
+        &self,
+        access_token: &str,
+        workspace_id: &str,
+        device_id: &str,
+        interval: Option<&LiveInterval>,
+        uploaded: bool,
+    ) -> Result<(), RemoteError>;
 
     /// REST `DELETE /rest/v1/time_entries?id=in.(…)` as the user. RLS limits it to the user's
     /// own rows; ids that are not there are ignored.

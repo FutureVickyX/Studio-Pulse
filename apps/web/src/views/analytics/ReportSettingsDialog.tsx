@@ -243,7 +243,7 @@ export function ReportSettingsDialog({
           )}
           <p className="web-footnote">
             Saved in this browser, for you in this workspace. Saved views never include a person, and they stay on this browser after you
-            sign out.
+            log out.
           </p>
         </section>
         <LiveRegion message={status} />

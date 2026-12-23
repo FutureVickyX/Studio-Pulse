@@ -1,12 +1,18 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { DEFAULT_APPEARANCE, useAppearance, useApplyAppearance } from '@studio-pulse/ui';
 import '@studio-pulse/ui/styles.css';
+import '@studio-pulse/ui/workspace.css';
+import '@studio-pulse/ui/sidebar.css';
 import './styles/app.css';
+import './styles/activities.css';
 import './styles/indicator.css';
+import { useSettings } from './hooks/useLive';
 import { MainApp } from './app/MainApp';
 import { EntryScreen, ErrorBoundary } from './components/common';
 import { IndicatorApp } from './indicator/IndicatorApp';
 import { currentWindowLabel, isTauriRuntime } from './lib/api';
+import { APPEARANCE_KEY } from './lib/preferences';
 
 /** Shown when the page is opened outside the desktop shell (e.g. a plain browser). No mock data. */
 function OutsideDesktop() {
@@ -22,8 +28,12 @@ const runtime = isTauriRuntime();
 const windowLabel = runtime ? currentWindowLabel() : null;
 document.documentElement.dataset.window = windowLabel === 'indicator' ? 'indicator' : 'main';
 
-function Root() {
-  if (!runtime) return <OutsideDesktop />;
+function DesktopWindows() {
+  const theme = useSettings().data?.general.theme ?? 'dark';
+  const [appearance] = useAppearance(APPEARANCE_KEY);
+  // The compact indicator has a fixed size, so its text and spacing keep theirs.
+  const sized = windowLabel === 'indicator' ? { ...DEFAULT_APPEARANCE, contrast: appearance.contrast } : appearance;
+  useApplyAppearance({ ...sized, theme });
   if (windowLabel === 'indicator') {
     return (
       <ErrorBoundary label="The indicator">
@@ -38,6 +48,6 @@ const container = document.getElementById('root');
 if (!container) throw new Error('#root element missing');
 createRoot(container).render(
   <StrictMode>
-    <Root />
+    {runtime ? <DesktopWindows /> : <OutsideDesktop />}
   </StrictMode>,
 );

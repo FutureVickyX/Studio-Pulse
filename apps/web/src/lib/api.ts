@@ -456,6 +456,24 @@ export async function listMyTime(
   )) as TimeEntry[];
 }
 
+/** The caller's own intervals that reached the server after `sinceIso`, whenever they were recorded. */
+export async function listMyNewTime(
+  client: StudioPulseClient,
+  input: { workspaceId: string; userId: string; sinceIso: string },
+): Promise<TimeEntry[]> {
+  return (await listAll((from, to) =>
+    client
+      .from('time_entries')
+      .select(TIME_ENTRY_COLUMNS)
+      .eq('workspace_id', input.workspaceId)
+      .eq('user_id', input.userId)
+      .gt('created_at', input.sinceIso)
+      .order('started_at', { ascending: false })
+      .order('id')
+      .range(from, to),
+  )) as TimeEntry[];
+}
+
 /** Time attributed to a project (or a task), newest first: all that RLS lets this user read. */
 export async function listAttributedTime(
   client: StudioPulseClient,

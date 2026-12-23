@@ -9,8 +9,11 @@ import { formatDay, formatRelative, todayKey } from '../lib/format';
 import { LoadingRows, PageHeader, ProblemBanner, ProjectStatusBadge, SummaryTile } from '../components/common';
 import { ProjectDialog } from '../components/ProjectForm';
 import { NewTaskDialog } from '../components/TaskForm';
+import { ProgressBar } from './project/common';
 import { TaskRow } from '../components/TaskRow';
 import { useNotes, useProjects, useTasks, useWorkspace } from '../app/workspace';
+import { GettingStarted } from './GettingStarted';
+import { LiveNow } from './LiveNow';
 
 function greeting(now: Date): string {
   const hour = now.getHours();
@@ -74,134 +77,142 @@ export function OverviewView() {
       {tasks.problem ? <ProblemBanner problem={tasks.problem} onRetry={() => void tasks.reload()} /> : null}
       {projects.problem ? <ProblemBanner problem={projects.problem} onRetry={() => void projects.reload()} /> : null}
 
-      {empty ? (
-        <Card className="web-welcome">
-          <EmptyState
-            icon={<IconProjects size={22} />}
-            title="Your workspace is ready"
-            action={
-              <div className="web-actions">
-                {manage ? (
-                  <Button variant="primary" icon={<IconPlus size={14} />} onClick={() => setNewProject(true)}>
-                    Create the first project
+      <GettingStarted
+        onNewProject={() => setNewProject(true)}
+        onNewTask={() => setNewTask(true)}
+        instead={empty ? (
+          <Card className="web-welcome">
+            <EmptyState
+              icon={<IconProjects size={22} />}
+              title="Your workspace is ready"
+              action={
+                <div className="web-actions">
+                  {manage ? (
+                    <Button variant="primary" icon={<IconPlus size={14} />} onClick={() => setNewProject(true)}>
+                      Create the first project
+                    </Button>
+                  ) : null}
+                  <Button icon={<IconPlus size={14} />} onClick={() => setNewTask(true)}>
+                    Add a task
                   </Button>
-                ) : null}
-                <Button icon={<IconPlus size={14} />} onClick={() => setNewTask(true)}>
-                  Add a task
-                </Button>
-              </div>
-            }
-          >
-            Start with a project for a client or a piece of work, then add tasks and notes to it. Everything you add here is shared with your
-            team; personal notes stay private.
-          </EmptyState>
-        </Card>
-      ) : (
-        <>
-          <section className="web-summary" aria-label="Your work in progress">
-            <SummaryTile icon={IconTasks} label="Assigned to you" value={counts.open} onClick={() => nav.navigate({ name: 'tasks', view: 'mine' })} />
-            <SummaryTile icon={IconPulse} label="In progress" value={counts.inProgress} />
-            <SummaryTile icon={IconEye} label="In review" value={counts.inReview} />
-            <SummaryTile icon={IconAlertCircle} label="Overdue" value={counts.overdue} tone={counts.overdue > 0 ? 'danger' : 'neutral'} />
-          </section>
-
-          <div className="web-grid-2">
-            <Card
-              title="Needs your attention"
-              description="Your open tasks, most urgent first."
-              actions={
-                <Button size="sm" variant="ghost" onClick={() => nav.navigate({ name: 'tasks', view: 'mine' })}>
-                  All my tasks
-                </Button>
+                </div>
               }
             >
-              {loading ? (
-                <LoadingRows rows={3} />
-              ) : mine.length === 0 ? (
-                <EmptyState compact icon={<IconTasks size={18} />} title="Nothing assigned to you">
-                  Tasks assigned to you appear here.
-                </EmptyState>
-              ) : (
-                <ul className="web-task-list">
-                  {mine.slice(0, 8).map((task) => (
-                    <TaskRow key={task.id} task={task} projects={allProjects} today={today} />
-                  ))}
-                </ul>
-              )}
-            </Card>
+              Start with a project for a client or a piece of work, then add tasks and notes to it. Everything you add here is shared with your
+              team; personal notes stay private.
+            </EmptyState>
+          </Card>
+        ) : null}
+      >
+        <LiveNow />
 
-            <Card title="Upcoming due dates" description="Open tasks across the team, overdue or due in the next 14 days.">
-              {loading ? (
-                <LoadingRows rows={3} />
-              ) : upcoming.length === 0 ? (
-                <EmptyState compact title="Nothing due soon" />
-              ) : (
-                <ul className="web-task-list">
-                  {upcoming.map((task) => (
-                    <TaskRow key={task.id} task={task} projects={allProjects} today={today} />
-                  ))}
-                </ul>
-              )}
-            </Card>
+        {empty ? null : (
+          <>
+            <section className="web-summary" aria-label="Your work in progress">
+              <SummaryTile icon={IconTasks} label="Assigned to you" value={counts.open} onClick={() => nav.navigate({ name: 'tasks', view: 'mine' })} />
+              <SummaryTile icon={IconPulse} label="In progress" value={counts.inProgress} />
+              <SummaryTile icon={IconEye} label="In review" value={counts.inReview} />
+              <SummaryTile icon={IconAlertCircle} label="Overdue" value={counts.overdue} tone={counts.overdue > 0 ? 'danger' : 'neutral'} />
+            </section>
 
-            <Card
-              title="Recently updated projects"
-              actions={
-                <Button size="sm" variant="ghost" onClick={() => nav.navigate({ name: 'projects' })}>
-                  All projects
-                </Button>
-              }
-            >
-              {projects.data === undefined ? (
-                <LoadingRows rows={3} />
-              ) : recentProjects.length === 0 ? (
-                <EmptyState compact icon={<IconProjects size={18} />} title="No projects yet" />
-              ) : (
-                <ul className="web-rows">
-                  {recentProjects.map((project) => (
-                    <ProjectLine key={project.id} project={project} tasks={allTasks} />
-                  ))}
-                </ul>
-              )}
-            </Card>
-
-            <Card
-              title="Recent notes"
-              actions={
-                <Button size="sm" variant="ghost" onClick={() => nav.navigate({ name: 'notes', id: null })}>
-                  All notes
-                </Button>
-              }
-            >
-              {notes.data === undefined ? (
-                notes.problem ? (
-                  <ProblemBanner problem={notes.problem} onRetry={() => void notes.reload()} />
-                ) : (
+            <div className="web-grid-2">
+              <Card
+                title="Needs your attention"
+                description="Your open tasks, most urgent first."
+                actions={
+                  <Button size="sm" variant="ghost" onClick={() => nav.navigate({ name: 'tasks', view: 'mine' })}>
+                    All my tasks
+                  </Button>
+                }
+              >
+                {loading ? (
                   <LoadingRows rows={3} />
-                )
-              ) : recentNotes.length === 0 ? (
-                <EmptyState compact icon={<IconNotes size={18} />} title="No notes yet" />
-              ) : (
-                <ul className="web-rows">
-                  {recentNotes.map((note) => (
-                    <li key={note.id}>
-                      <button type="button" className="web-row" onClick={() => nav.navigate({ name: 'notes', id: note.id })}>
-                        <span className="web-row__main">
-                          <span className="web-row__title">{noteTitle(note)}</span>
-                          <span className="web-row__sub">{notePreview(note.body, 90) || 'Empty note'}</span>
-                        </span>
-                        <span className="web-row__aside">
-                          {note.visibility === 'private' ? 'Private' : 'Shared'} · {formatRelative(note.updated_at)}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Card>
-          </div>
-        </>
-      )}
+                ) : mine.length === 0 ? (
+                  <EmptyState compact icon={<IconTasks size={18} />} title="Nothing assigned to you">
+                    Tasks assigned to you appear here.
+                  </EmptyState>
+                ) : (
+                  <ul className="web-task-list">
+                    {mine.slice(0, 8).map((task) => (
+                      <TaskRow key={task.id} task={task} projects={allProjects} today={today} />
+                    ))}
+                  </ul>
+                )}
+              </Card>
+
+              <Card title="Upcoming due dates" description="Open tasks across the team, overdue or due in the next 14 days.">
+                {loading ? (
+                  <LoadingRows rows={3} />
+                ) : upcoming.length === 0 ? (
+                  <EmptyState compact title="Nothing due soon" />
+                ) : (
+                  <ul className="web-task-list">
+                    {upcoming.map((task) => (
+                      <TaskRow key={task.id} task={task} projects={allProjects} today={today} />
+                    ))}
+                  </ul>
+                )}
+              </Card>
+
+              <Card
+                title="Recently updated projects"
+                actions={
+                  <Button size="sm" variant="ghost" onClick={() => nav.navigate({ name: 'projects' })}>
+                    All projects
+                  </Button>
+                }
+              >
+                {projects.data === undefined ? (
+                  <LoadingRows rows={3} />
+                ) : recentProjects.length === 0 ? (
+                  <EmptyState compact icon={<IconProjects size={18} />} title="No projects yet" />
+                ) : (
+                  <ul className="web-rows">
+                    {recentProjects.map((project) => (
+                      <ProjectLine key={project.id} project={project} tasks={allTasks} />
+                    ))}
+                  </ul>
+                )}
+              </Card>
+
+              <Card
+                title="Recent notes"
+                actions={
+                  <Button size="sm" variant="ghost" onClick={() => nav.navigate({ name: 'notes', id: null })}>
+                    All notes
+                  </Button>
+                }
+              >
+                {notes.data === undefined ? (
+                  notes.problem ? (
+                    <ProblemBanner problem={notes.problem} onRetry={() => void notes.reload()} />
+                  ) : (
+                    <LoadingRows rows={3} />
+                  )
+                ) : recentNotes.length === 0 ? (
+                  <EmptyState compact icon={<IconNotes size={18} />} title="No notes yet" />
+                ) : (
+                  <ul className="web-rows">
+                    {recentNotes.map((note) => (
+                      <li key={note.id}>
+                        <button type="button" className="web-row" onClick={() => nav.navigate({ name: 'notes', id: note.id })}>
+                          <span className="web-row__main">
+                            <span className="web-row__title">{noteTitle(note)}</span>
+                            <span className="web-row__sub">{notePreview(note.body, 90) || 'Empty note'}</span>
+                          </span>
+                          <span className="web-row__aside">
+                            {note.visibility === 'private' ? 'Private' : 'Shared'} · {formatRelative(note.updated_at)}
+                          </span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            </div>
+          </>
+        )}
+      </GettingStarted>
 
       {newTask ? <NewTaskDialog open onClose={() => setNewTask(false)} projects={allProjects} /> : null}
       {newProject ? (
@@ -224,8 +235,9 @@ function ProjectLine({ project, tasks }: { project: Project; tasks: readonly Tas
             {progress.total > 0 ? `${progress.done}/${progress.total} tasks done` : 'No tasks yet'}
           </span>
         </span>
-        <span className="web-row__aside">
+        <span className="web-row__aside web-row__project">
           <ProjectStatusBadge status={project.status} />
+          <ProgressBar progress={progress} label="Tasks done" />
         </span>
       </button>
     </li>

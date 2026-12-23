@@ -1,17 +1,7 @@
 /*
- * Studio Pulse desktop: layout and view styles on the @studio-pulse/ui tokens. One colour palette
- * (Figma "Studiopulse"): plum surfaces, cream ink, an orange accent and a maroon selected state.
- * There is no light theme. Minimum main window: 880 x 560.
+ * Studio Pulse desktop, using the shared plum, cream and orange tokens. Minimum window 880 × 560.
  *
- * Shape: flat rectangles on --sp-surface-1 separated by space or hairlines; 4 px corners on
- * controls, tabs and chips. Type: UI labels (nav, tabs, table heads, titles, eyebrows, badges,
- * status) are 12 px uppercase; prose, names and data stay sentence case at 13 px.
- *
- * Contrast (WCAG 2.1, checked on the surface each pair sits on): muted #b1a1a4 on the sidebar
- * #160619 7.9:1; cream on the selected maroon #5f0726 12.0:1; faint #a39399 on the sidebar 6.7:1,
- * on --sp-surface-1 6.4:1, on a hovered dialog row (5 % cream over #26102b) 5.4:1, the lowest
- * pair here; orange text #ec8a58 on --sp-surface-1 7.4:1; the nav shortcut hint (80 % cream on
- * maroon, blended #dcc1c0) 8.0:1.
+ * The tracker shares its sidebar, controls and card styling with the web workspace.
  *
  * Note: no transform / filter / contain / container-type on layout containers. Menus, tooltips
  * and chart readouts are position: fixed inside the tree (they must also work inside modal
@@ -19,38 +9,16 @@
  */
 
 :root {
-  --app-sidebar-w: 212px;
-  /* One step darker than the cards (Figma sidebar); the same value as the web's --web-sidebar-bg. */
-  --app-sidebar-bg: #160619;
   --app-page-max: 1120px;
 }
 
-/* Small uppercase UI labels, as the reference's tabs and buttons. Sizes are set per element. */
-.app-brand__name,
-.app-status-label,
-.app-nav__item,
-.app-nav__kbd,
-.app-page__title,
-.app-page__note,
-.app-hero__timer-label,
-.app-kind,
-.app-table thead th,
-.app-table__tag,
-.app-custom-range label,
-.app-tabs__tab,
-.app-apps__head,
-.app-list-title,
-.app-facts dt,
-.app-phase-note__title,
-.app-about__name,
-.app-entry__title,
-.app-onboarding__title,
-.app-steps__item,
-.app-app-grid__group legend,
-.app-consent__title {
-  letter-spacing: var(--sp-caps-tracking);
-  text-transform: uppercase;
-  font-variation-settings: 'wdth' 100;
+.app-entry__card, .app-onboarding__card, .app-custom-range {
+  border: var(--web-panel-border);
+  border-radius: var(--sp-radius-lg);
+}
+
+.app-hero, .app-invite-code {
+  border-radius: var(--sp-radius-lg);
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -122,7 +90,6 @@
 
 .app-shell {
   display: grid;
-  grid-template-columns: var(--app-sidebar-w) minmax(0, 1fr);
   height: 100%;
   min-height: 0;
 }
@@ -135,33 +102,46 @@
   outline: none;
 }
 
-/* Sidebar -------------------------------------------------------------------------------- */
+/* Sidebar footer (the rest is @studio-pulse/ui/sidebar.css) -------------------------------- */
 
-.app-sidebar {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  min-height: 0;
-  padding: 16px 10px 10px;
-  overflow-y: auto;
-  overflow-x: hidden;
-  background: var(--app-sidebar-bg);
-  border-right: var(--sp-hairline) solid var(--sp-border);
-}
-
-.app-brand {
+.app-tracker {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 6px;
-  min-height: 26px;
+  justify-content: space-between;
+  /* A failed pause or resume is explained on its own line. */
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.app-brand__name {
-  color: var(--sp-text);
+.app-tracker__state {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  padding-left: var(--side-inset);
   font-size: var(--sp-text-sm);
-  font-weight: 600;
 }
+.app-tracker .app-status-label {
+  padding: 0;
+  height: auto;
+  background: none;
+  border: none;
+  font-size: var(--sp-text-md);
+  font-weight: 560;
+  line-height: 1.4;
+}
+.app-tracker__state > .sp-truncate { color: var(--sp-text-muted); }
+.app-tracker .sp-btn:not(.sp-btn--icon) { padding-inline: 8px; }
+.app-tracker .sp-btn--secondary { border: none; background: var(--sp-pressed); }
+
+.web-sidebar[data-collapsed] .app-tracker { flex-direction: column; }
+.app-tracker__dot { display: grid; place-items: center; width: 36px; height: 22px; }
+
+.app-sync { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.app-sync > span { overflow: hidden; text-overflow: ellipsis; }
+.app-sync > svg { color: var(--sp-success-text); flex: none; }
+.app-sync[data-emphasis='attention'] { color: var(--sp-warning-text); }
 
 /* Status pill: dot + state as text (state is never colour alone). */
 .app-status-label {
@@ -189,59 +169,6 @@
   text-overflow: ellipsis;
 }
 
-/* Tracking card: flat on the card surface; a hairline separates it from the sidebar (1.05:1). */
-.app-track {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 12px;
-  border: var(--sp-hairline) solid var(--sp-border);
-  background: var(--sp-surface-1);
-  min-width: 0;
-}
-
-.app-track[data-state='tracking'] {
-  border-color: color-mix(in srgb, var(--sp-status-tracking) 35%, transparent);
-}
-
-.app-track[data-state='idle'] {
-  border-color: color-mix(in srgb, var(--sp-status-idle) 35%, transparent);
-}
-
-.app-track__app {
-  margin-top: 6px;
-  font-size: var(--sp-text-md);
-  font-weight: 600;
-  color: var(--sp-text);
-}
-
-.app-track__clock {
-  font-size: 20px;
-  font-weight: 600;
-  line-height: 1.2;
-  color: var(--sp-text);
-}
-
-/* Narrow column: one step below body size, clamped. */
-.app-track__hint {
-  font-size: var(--sp-text-sm);
-  line-height: 1.4;
-  color: var(--sp-text-faint);
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.app-track__actions {
-  display: flex;
-  margin-top: 8px;
-}
-
-.app-track__button {
-  width: 100%;
-}
-
 /* PauseControl's wrapper scopes focus handling only; its children lay out as if it weren't there. */
 .app-pause {
   display: contents;
@@ -250,134 +177,6 @@
 .app-pause__chevron {
   margin-left: auto;
   opacity: 0.7;
-}
-
-/* Navigation: uppercase labels; the current section is the maroon selected state. */
-.app-nav ul {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.app-nav__item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: 32px;
-  padding: 0 8px;
-  border: 0;
-  border-radius: var(--sp-radius-md);
-  background: transparent;
-  color: var(--sp-text-muted);
-  font-size: var(--sp-text-sm);
-  font-weight: 500;
-  text-align: left;
-  transition:
-    background-color var(--sp-duration) var(--sp-ease),
-    color var(--sp-duration) var(--sp-ease);
-}
-
-.app-nav__item:hover:not([aria-disabled='true']):not([aria-current='page']) {
-  background: var(--sp-hover);
-  color: var(--sp-text);
-}
-
-.app-nav__item[aria-current='page'] {
-  background: var(--sp-selected);
-  color: var(--sp-on-selected);
-}
-
-.app-nav__item:focus-visible {
-  outline: 2px solid var(--sp-focus);
-  outline-offset: -2px;
-}
-
-.app-nav__item[aria-disabled='true'] {
-  cursor: default;
-  color: var(--sp-text-faint);
-}
-
-.app-nav__item[aria-disabled='true'] .app-nav__icon {
-  opacity: 0.6;
-}
-
-.app-nav__icon {
-  display: inline-flex;
-  flex: none;
-}
-
-.app-nav__label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.app-nav__external {
-  display: inline-flex;
-  color: var(--sp-text-faint);
-}
-
-.app-nav__kbd {
-  font-size: var(--sp-text-xs);
-  font-weight: 500;
-  color: var(--sp-text-faint);
-  opacity: 0;
-  transition: opacity var(--sp-duration) var(--sp-ease);
-  white-space: nowrap;
-}
-
-.app-nav__item[aria-current='page'] .app-nav__kbd {
-  color: color-mix(in srgb, var(--sp-on-selected) 80%, transparent);
-}
-
-.app-nav__item:hover .app-nav__kbd,
-.app-nav__item:focus-visible .app-nav__kbd {
-  opacity: 1;
-}
-
-.app-sidebar__footer {
-  margin-top: auto;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: var(--sp-hairline) solid var(--sp-border);
-}
-
-.app-sidebar__shortcuts .sp-kbd {
-  min-width: 16px;
-  height: 16px;
-  font-size: 10px;
-}
-
-/* Sync state: quiet text that opens Settings › Sync; wraps under the shortcuts button when long. */
-.app-sidebar__sync {
-  min-width: 0;
-  max-width: 100%;
-  padding: 2px 4px;
-  border: 0;
-  border-radius: var(--sp-radius-md);
-  background: none;
-  font-size: var(--sp-text-xs);
-  color: var(--sp-text-faint);
-  text-align: right;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-button.app-sidebar__sync:hover {
-  color: var(--sp-text-muted);
-  background: var(--sp-hover);
-}
-
-.app-sidebar__sync[data-emphasis='attention'] {
-  color: var(--sp-warning-text);
 }
 
 /* ------------------------------------------------------------------------------------------ */
@@ -397,8 +196,9 @@ button.app-sidebar__sync:hover {
 .app-page__header {
   display: flex;
   align-items: flex-end;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   min-height: 36px;
 }
 
@@ -408,7 +208,8 @@ button.app-sidebar__sync:hover {
 
 .app-page__title {
   color: var(--sp-text);
-  font-size: var(--sp-text-xl);
+  font-size: var(--sp-text-2xl);
+  letter-spacing: -0.035em;
   font-weight: 600;
   line-height: 1.1;
 }
@@ -427,20 +228,6 @@ button.app-sidebar__sync:hover {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-/* A badge: uppercase on a hairline chip. */
-.app-page__note {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 6px;
-  border: var(--sp-hairline) solid var(--sp-border);
-  border-radius: var(--sp-radius-md);
-  color: var(--sp-text-faint);
-  font-size: var(--sp-text-sm);
-  font-weight: 500;
-  white-space: nowrap;
 }
 
 .app-grid-2 {
@@ -484,20 +271,9 @@ button.app-sidebar__sync:hover {
   max-width: 760px;
 }
 
-.app-inline-icon {
-  display: inline-flex;
-  vertical-align: -2px;
-  margin-right: 6px;
-}
-
 .app-break {
   overflow-wrap: anywhere;
   word-break: break-all;
-}
-
-.app-prose {
-  color: var(--sp-text-muted);
-  max-width: 640px;
 }
 
 .app-dialog-text {
@@ -511,14 +287,14 @@ button.app-sidebar__sync:hover {
 
 /* Status (Home) -------------------------------------------------------------------------- */
 
-/* A flat card, like .sp-card; the state shows as a tinted hairline next to the status pill. */
+/* The border echoes the tracking state. */
 .app-hero {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
   padding: 16px;
-  border: var(--sp-hairline) solid transparent;
+  border: var(--web-panel-border);
   background: var(--sp-surface-1);
   min-width: 0;
 }
@@ -892,6 +668,13 @@ button.app-sidebar__sync:hover {
   gap: 10px 16px;
 }
 
+/* Beside the range it spells out, away from the switch. */
+.app-filters__dates {
+  margin-right: auto;
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-md);
+}
+
 .app-filters__toggle {
   display: inline-flex;
   align-items: center;
@@ -932,42 +715,24 @@ button.app-sidebar__sync:hover {
 /* Settings                                                                                   */
 /* ------------------------------------------------------------------------------------------ */
 
-/* Section tabs: the selected one is the maroon selected state. The 4 px padding keeps the focus
-   ring inside the scroll box; the seven labels (415.6 px at 12 px / 500) fit the 620 px content
-   width of the minimum window without scrolling. */
-.app-tabs {
-  display: flex;
-  gap: 4px;
-  padding: 4px 4px 12px;
-  margin: -8px -4px 0;
-  border-bottom: var(--sp-hairline) solid var(--sp-border);
-  overflow-x: auto;
-  scrollbar-width: none;
+/* Section tabs wrap when they don't fit: a small window with large text. */
+.sp-tabs.app-tabs {
+  align-self: flex-start;
+  flex-wrap: wrap;
+  max-width: 100%;
+  height: auto;
+  min-height: var(--web-control-height);
 }
 
-.app-tabs__tab {
-  flex: none;
-  height: 30px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: var(--sp-radius-md);
-  background: transparent;
-  color: var(--sp-text-muted);
-  font-size: var(--sp-text-sm);
-  font-weight: 500;
-  transition:
-    background-color var(--sp-duration) var(--sp-ease),
-    color var(--sp-duration) var(--sp-ease);
+.app-tabs > .sp-seg__item {
+  min-height: calc(var(--web-control-height) - 6px);
 }
 
-.app-tabs__tab:hover:not([aria-current='page']) {
-  background: var(--sp-hover);
-  color: var(--sp-text);
-}
-
-.app-tabs__tab[aria-current='page'] {
-  background: var(--sp-selected);
-  color: var(--sp-on-selected);
+/* All nine on one line at the 880 px minimum. */
+@media (max-width: 960px) {
+  .app-tabs > .sp-seg__item {
+    padding-inline: 6px;
+  }
 }
 
 .app-settings {
@@ -1064,7 +829,7 @@ button.app-sidebar__sync:hover {
 }
 
 .app-setting__mono code {
-  font-size: 11.5px;
+  font-size: var(--sp-text-xs);
   color: var(--sp-text-muted);
   word-break: break-all;
 }
@@ -1102,31 +867,14 @@ button.app-sidebar__sync:hover {
 }
 
 .app-search {
-  position: relative;
   flex: 1;
   min-width: 200px;
   max-width: 320px;
-  display: flex;
 }
 
-.app-search .sp-input {
-  width: 100%;
-  padding-left: 28px;
-}
-
-/* Search sentences and executable examples are content prompts, not uppercase UI labels. */
-.app-search .sp-input::placeholder,
+/* Keep executable names in their original case. */
 .app-matchers .sp-input::placeholder {
   text-transform: none;
-}
-
-.app-search__icon {
-  position: absolute;
-  left: 9px;
-  top: 50%;
-  translate: 0 -50%;
-  color: var(--sp-text-faint);
-  pointer-events: none;
 }
 
 .app-count-note {
@@ -1194,14 +942,9 @@ button.app-sidebar__sync:hover {
   opacity: 1;
 }
 
-.app-apps__matchers {
-  font-size: 11px;
-  color: var(--sp-text-faint);
-}
-
-/* A command-line tool's "needs terminal detection" note, under its matchers. */
+/* A command-line tool's "needs terminal detection" note, under its name. */
 .app-apps__hint {
-  font-size: 11px;
+  font-size: var(--sp-text-xs);
   color: var(--sp-text-muted);
 }
 
@@ -1274,7 +1017,7 @@ button.app-sidebar__sync:hover {
   gap: 8px;
 }
 
-.app-running__toolbar .sp-input {
+.app-running__toolbar .sp-search {
   flex: 1;
 }
 
@@ -1328,7 +1071,7 @@ button.app-sidebar__sync:hover {
 
 .app-running__path {
   grid-area: path;
-  font-size: 11px;
+  font-size: var(--sp-text-xs);
   color: var(--sp-text-faint);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1362,10 +1105,21 @@ button.app-sidebar__sync:hover {
 
 /* Privacy --------------------------------------------------------------------------------- */
 
-.app-privacy-lists {
+/* Two halves with a separator between them; stacked, the line lies flat. */
+.app-split {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   gap: 16px 24px;
+}
+
+@media (max-width: 640px) {
+  .app-split {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-split > .sp-separator {
+    border-width: var(--sp-hairline) 0 0;
+  }
 }
 
 /* Sub-section titles inside cards, as .sp-card__title but quieter. */
@@ -1380,7 +1134,7 @@ button.app-sidebar__sync:hover {
   margin-top: 20px;
 }
 
-.app-privacy-lists .app-list-title {
+.app-split .app-list-title {
   margin-top: 0;
 }
 
@@ -1417,48 +1171,26 @@ button.app-sidebar__sync:hover {
   gap: 16px 24px;
 }
 
-.app-facts--spaced {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: var(--sp-hairline) solid var(--sp-border);
+.app-facts--row {
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
 
 /* Eyebrow labels over each value. */
-.app-facts dt {
+:is(.app-facts, .app-fact) dt {
   font-size: var(--sp-text-sm);
   font-weight: 500;
   color: var(--sp-text-faint);
   margin-bottom: 4px;
 }
 
-.app-facts dd {
+:is(.app-facts, .app-fact) dd {
   margin: 0;
   color: var(--sp-text);
   min-width: 0;
 }
 
 .app-facts code {
-  font-size: 11.5px;
-  color: var(--sp-text-muted);
-}
-
-.app-facts__wide {
-  grid-column: 1 / -1;
-}
-
-.app-fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.app-fields li code {
-  display: inline-block;
-  padding: 2px 7px;
-  border-radius: var(--sp-radius-md);
-  border: var(--sp-hairline) solid var(--sp-border);
-  background: var(--sp-hover);
-  font-size: 11px;
+  font-size: var(--sp-text-xs);
   color: var(--sp-text-muted);
 }
 
@@ -1472,6 +1204,10 @@ button.app-sidebar__sync:hover {
   margin-top: 10px;
 }
 
+.app-confirm {
+  margin-bottom: 14px;
+}
+
 .app-confirm-label {
   display: block;
   margin-bottom: 8px;
@@ -1481,6 +1217,23 @@ button.app-sidebar__sync:hover {
 .app-confirm-label + .sp-input {
   width: 100%;
   font-family: var(--sp-font-mono);
+}
+
+/* Export ---------------------------------------------------------------------------------- */
+
+.app-export {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.app-export__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  color: var(--sp-text-muted);
 }
 
 /* Phase-2 notes, about, shortcuts ------------------------------------------------------- */
@@ -1503,7 +1256,7 @@ button.app-sidebar__sync:hover {
   color: var(--sp-text-muted);
 }
 
-/* The card's own title (the card has none): uppercase, as .sp-card__title. */
+/* Matches .sp-card__title. */
 .app-phase-note__title {
   padding-top: 2px;
   font-size: var(--sp-text-sm);
@@ -1516,28 +1269,6 @@ button.app-sidebar__sync:hover {
   color: var(--sp-text-muted);
   font-size: var(--sp-text-md);
   max-width: 600px;
-}
-
-.app-about {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.app-about__name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--sp-text);
-  font-size: var(--sp-text-xl);
-  font-weight: 600;
-  line-height: 1.1;
-}
-
-.app-about__version {
-  margin-top: 6px;
-  color: var(--sp-text-muted);
-  font-size: var(--sp-text-md);
 }
 
 .app-shortcuts {
@@ -1598,10 +1329,6 @@ button.app-sidebar__sync:hover {
 }
 
 .app-onboarding__header {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 16px;
   padding: 24px 24px 0;
 }
 
@@ -1609,7 +1336,7 @@ button.app-sidebar__sync:hover {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: 28px 24px 16px;
+  padding: 24px;
   overflow-y: auto;
   min-height: 0;
   flex: 1;
@@ -1624,23 +1351,19 @@ button.app-sidebar__sync:hover {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 16px 24px 24px;
+  padding: 16px 24px;
   border-top: var(--sp-hairline) solid var(--sp-border);
-  margin-top: 8px;
 }
 
-/* The 48 px primary action of the entry screens. */
-.app-onboarding__next {
-  min-width: 200px;
+/* Its label, not its invisible box, lines up with the text above. */
+.app-onboarding__footer > .sp-btn--ghost {
+  margin-left: -13px;
 }
 
 .app-onboarding__intro {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 8px;
-  text-align: center;
+  gap: 8px;
 }
 
 .app-onboarding__title {
@@ -1663,60 +1386,6 @@ button.app-sidebar__sync:hover {
 
 .app-onboarding__settings > .app-setting:first-child {
   border-top: 0;
-}
-
-/* Setup steps: uppercase chips; the current one is the maroon selected state. */
-.app-steps {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 4px;
-}
-
-.app-steps__item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  height: 24px;
-  padding: 0 8px;
-  border-radius: var(--sp-radius-md);
-  color: var(--sp-text-faint);
-  font-size: var(--sp-text-sm);
-  font-weight: 500;
-  white-space: nowrap;
-}
-
-.app-steps__dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  box-shadow: inset 0 0 0 1px var(--sp-border-strong);
-}
-
-.app-steps__item[data-state='current'] {
-  background: var(--sp-selected);
-  color: var(--sp-on-selected);
-}
-
-.app-steps__item[data-state='current'] .app-steps__dot {
-  background: var(--sp-on-selected);
-  box-shadow: none;
-}
-
-.app-steps__item[data-state='done'] {
-  color: var(--sp-text-muted);
-}
-
-.app-steps__item[data-state='done'] .app-steps__dot {
-  background: var(--sp-text-muted);
-  box-shadow: none;
-}
-
-@media (max-width: 760px) {
-  .app-steps__item:not([data-state='current']) .app-steps__label {
-    display: none;
-  }
 }
 
 .app-select-bar {
@@ -1757,13 +1426,10 @@ button.app-sidebar__sync:hover {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 16px;
-  border: var(--sp-hairline) solid var(--sp-border);
-  background: var(--sp-surface-2);
 }
 
 /* ------------------------------------------------------------------------------------------ */
-/* Account, workspace and sync (Settings › Sync, Settings › Workspace, Privacy)               */
+/* Account and workspace (Settings › Profile, Team)                                           */
 /* ------------------------------------------------------------------------------------------ */
 
 .app-auth {
@@ -1791,18 +1457,6 @@ button.app-sidebar__sync:hover {
 
 .app-auth .app-footnote {
   margin-top: -2px;
-}
-
-.app-password {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-.app-password__input {
-  flex: 1;
-  min-width: 0;
 }
 
 .app-account {
@@ -1874,12 +1528,6 @@ button.app-sidebar__sync:hover {
   max-width: 100%;
 }
 
-.app-cloud__forms {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 20px 28px;
-}
-
 .app-cloud__form {
   display: flex;
   flex-direction: column;
@@ -1901,20 +1549,6 @@ button.app-sidebar__sync:hover {
 
 .app-cloud__note-actions:empty {
   display: none;
-}
-
-.app-sync-phase {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.app-sync-phase + .sp-banner {
-  margin-top: 12px;
-}
-
-.app-sync-footnote {
-  margin-top: 12px;
 }
 
 .app-facts__note {
@@ -1978,26 +1612,4 @@ button.app-sidebar__sync:hover {
   list-style: disc;
   font-size: var(--sp-text-md);
   color: var(--sp-text-muted);
-}
-
-.app-sharing-state {
-  margin-top: 12px;
-  padding: 8px 12px;
-  border-radius: var(--sp-radius-md);
-  border: var(--sp-hairline) solid var(--sp-border);
-  background: var(--sp-surface-2);
-  color: var(--sp-text);
-  max-width: 760px;
-}
-
-.app-fields--spaced {
-  margin-top: 12px;
-}
-
-.app-sharing-footnote {
-  margin-top: 12px;
-}
-
-.app-sharing-footnote code {
-  font-size: 11px;
 }

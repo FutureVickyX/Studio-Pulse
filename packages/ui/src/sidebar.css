@@ -1,0 +1,467 @@
+/* The sidebar both apps share. The header and footer stay put; the middle scrolls between them. */
+
+/*
+ * The shell's columns. How far the sidebar is open moves, not the width itself, which also follows
+ * the window: resizing must not animate.
+ */
+@property --web-side-open {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 1;
+}
+:where([data-sidebar]) {
+  grid-template-columns:
+    calc(var(--web-sidebar-icon-w) + var(--web-side-open) * (var(--web-sidebar-w) - var(--web-sidebar-icon-w)))
+    minmax(0, 1fr);
+  transition: --web-side-open 180ms var(--sp-ease);
+}
+:where([data-sidebar='collapsed']) { --web-side-open: 0; }
+
+.web-sidebar {
+  --side-w: var(--web-sidebar-w);
+  --side-pad: 14px;
+  --side-row: 36px;
+  --side-gap: 14px;
+  /* Where the rows' contents start and end, inside their fill. */
+  --side-inset: 9px;
+  --side-heat-h: clamp(48px, 7.5vh, 62px);
+  /* Holds the rail. No z-index: menus inside must stay above the page. */
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  background: var(--web-sidebar-bg);
+  border-right: var(--web-panel-border);
+  color: var(--sp-text);
+  font-size: var(--web-text-row);
+  letter-spacing: -0.01em;
+}
+
+.web-sidebar[data-collapsed] {
+  --side-w: var(--web-sidebar-icon-w);
+  --side-pad: 10px;
+}
+
+.web-sidebar__inner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+
+/* Laid out at the final width straight away, so nothing rewraps while the column moves. */
+.web-sidebar__inner > * { width: var(--side-w); }
+
+.web-sidebar__header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: none;
+  gap: 10px;
+  padding: 13px var(--side-pad) 9px;
+}
+
+.web-sidebar__scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  /* At the top, room for the focus ring of the first control. */
+  padding: 4px 0 14px var(--side-pad);
+}
+/* As wide as the header and footer; a scroll bar then takes the space beside it, not from it. */
+.web-sidebar__scroll > * { width: calc(var(--side-w) - 2 * var(--side-pad)); }
+
+.web-sidebar__footer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: none;
+  gap: 8px;
+  padding: 10px var(--side-pad);
+  border-top: var(--web-panel-border);
+}
+
+:where(.web-sidebar, .web-search-results) :where(button) {
+  appearance: none;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+/* Header and profile -------------------------------------------------------------------------- */
+
+.web-side-bar { display: flex; align-items: center; gap: 8px; }
+
+/* The product (and workspace) and the profile. */
+.web-side-card {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  /* The tile lines up with the rows of the navigation; only the hover fill reaches past them. */
+  margin-left: -4px;
+  padding: 4px;
+  border-radius: var(--sp-radius-md);
+}
+.web-side-card svg { flex: none; color: var(--sp-text-muted); }
+button.web-side-card:is(:hover, [aria-expanded='true'], [data-current]) { background: var(--sp-hover); }
+
+.web-side-logo, .web-side-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--sp-radius-md);
+  background: var(--sp-surface-3);
+}
+.web-side-avatar {
+  position: relative;
+  border-radius: 50%;
+  color: var(--sp-brand);
+  font-size: var(--sp-text-md);
+  font-weight: 630;
+}
+.web-side-avatar__dot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sp-warning-text);
+  box-shadow: 0 0 0 2px var(--web-sidebar-bg);
+}
+.web-side-avatar__dot[data-unread] { background: var(--sp-brand); }
+.web-side-unread {
+  flex: none;
+  min-width: 20px;
+  padding: 1px 6px;
+  border-radius: var(--web-radius-inset);
+  background: var(--sp-brand);
+  color: var(--sp-on-accent);
+  font: var(--sp-text-sm)/1.5 var(--sp-font-mono);
+  text-align: center;
+}
+
+.web-side-text { display: grid; flex: 1; min-width: 0; line-height: 1.35; }
+.web-side-name, .web-side-detail, .web-nav__label, .web-search-results button span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.web-side-name { font-size: var(--web-text-row); font-weight: 600; }
+.web-side-detail { color: var(--sp-text-muted); font-size: var(--sp-text-sm); }
+.web-side-workspace { display: flex; align-items: center; gap: 3px; }
+.web-side-workspace > span { overflow: hidden; text-overflow: ellipsis; }
+
+.web-side-square {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--web-control-compact);
+  height: var(--web-control-compact);
+  border: var(--web-panel-border);
+  border-radius: var(--sp-radius-md);
+  background: var(--sp-surface-1);
+}
+.web-side-square:hover, .web-find:hover { background: var(--sp-surface-2); color: var(--sp-text); }
+
+.web-side-toggle {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: var(--web-control-compact);
+  height: var(--web-control-compact);
+  border-radius: var(--sp-radius-md);
+  color: var(--sp-text-muted);
+}
+.web-side-toggle > * { grid-area: 1 / 1; }
+.web-side-toggle:hover { background: var(--sp-hover); color: var(--sp-text); }
+/* Quiet until the pointer or the keyboard comes near. It keeps its place, and stays in the tab order. */
+@media (hover: hover) {
+  .web-sidebar:not([data-collapsed]) .web-side-toggle { opacity: 0; transition: opacity var(--sp-duration) var(--sp-ease); }
+  .web-sidebar:not([data-collapsed]):is(:hover, :has(.web-sidebar__header :focus-visible)) .web-side-toggle { opacity: 1; }
+}
+
+.web-find {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  height: var(--web-control-height);
+  padding: 0 8px 0 10px;
+  border: var(--web-panel-border);
+  border-radius: var(--web-radius-field);
+  background: var(--sp-surface-1);
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-md);
+}
+.web-find kbd {
+  margin-left: auto;
+  padding: 1px 5px;
+  border: var(--web-panel-border);
+  border-radius: var(--sp-radius-sm);
+  font: var(--sp-text-xs)/1.45 var(--sp-font-mono);
+  white-space: nowrap;
+}
+.web-side-tools .web-side-square { width: var(--web-control-height); height: var(--web-control-height); }
+
+/* Active time --------------------------------------------------------------------------------- */
+
+.web-heat { margin-bottom: var(--side-gap); }
+
+.web-heat__top, .web-heat__top > button, .web-heat__figure, .web-heat__key, .web-heat__key span { display: flex; align-items: center; }
+.web-heat__top, .web-heat__figure, .web-heat__key { justify-content: space-between; }
+
+.web-heat__top {
+  padding-inline: var(--side-inset);
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-sm);
+}
+.web-heat__top > button { min-height: 24px; gap: 2px; }
+.web-heat__top > button:is(:hover, [aria-expanded='true']) { color: var(--sp-text); }
+
+/* The figure and the grid are one button, as wide as the rows of the navigation. */
+.web-heat__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+  padding: 3px var(--side-inset) 8px;
+  border-radius: var(--sp-radius-md);
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-xs);
+  line-height: 1.3;
+}
+.web-heat__body:hover { background: var(--sp-hover); }
+.web-heat__body:focus-visible { outline-offset: -2px; }
+.web-heat__figure { align-items: baseline; gap: 8px; }
+.web-heat__total { color: var(--sp-text); }
+.web-heat__grid, .web-heat__bars {
+  display: grid;
+  grid-template-columns: repeat(24, minmax(0, 1fr));
+  height: var(--side-heat-h);
+  gap: 2px;
+}
+.web-heat__bars { align-items: end; }
+.web-heat i { background: var(--sp-surface-3); border-radius: 1.5px; }
+.web-heat i[data-level="1"] { background: var(--web-heat-1); }
+.web-heat i[data-level="2"] { background: var(--web-heat-2); }
+.web-heat i[data-level="3"] { background: var(--web-heat-3); }
+.web-heat i[data-level="4"] { background: var(--web-heat-4); }
+.web-heat i[title]:hover { outline: 1px solid var(--sp-text); }
+.web-heat__key span { gap: 3px; }
+.web-heat__key i { width: 8px; height: 8px; }
+.web-heat__key i:first-child { margin-left: 3px; }
+.web-heat__key i:last-child { margin-right: 3px; }
+.web-heat__loading { display: grid; gap: 10px; padding: 6px var(--side-inset) 10px; }
+.web-heat__message { display: block; padding-inline: var(--side-inset); line-height: 3; font-size: var(--sp-text-sm); color: var(--sp-text-muted); }
+.web-heat__message:hover { color: var(--sp-text); }
+/* Collapsed: a bar for each of the seven days. */
+.web-side-activity { margin-bottom: var(--side-gap); }
+.web-side-activity > span { display: flex; align-items: flex-end; gap: 1px; height: 16px; }
+.web-side-activity i { width: 2px; border-radius: 1px; background: var(--sp-brand); }
+
+/* Navigation ---------------------------------------------------------------------------------- */
+
+.web-sidebar__scroll > .sp-separator { margin-bottom: var(--side-gap); }
+.web-group + .sp-separator { margin-top: var(--side-gap); }
+.web-group__label {
+  margin-bottom: 4px;
+  padding: 0 var(--side-inset);
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-sm);
+  font-weight: 400;
+  line-height: 20px;
+}
+
+.web-nav { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.web-nav__row { position: relative; }
+.web-nav__item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: var(--side-row);
+  padding: 0 var(--side-inset);
+  border-radius: var(--sp-radius-md);
+  color: var(--sp-text);
+  font-weight: 400;
+  text-decoration: none;
+}
+.web-nav__item:focus-visible, .web-nav__toggle:focus-visible { outline-offset: -2px; }
+.web-nav__item svg { flex: none; color: var(--sp-text-muted); }
+.web-nav__label { flex: 1; min-width: 0; }
+.web-nav__item[data-within] svg { color: inherit; }
+.web-nav__item[aria-current="page"] {
+  background: var(--sp-selected);
+  color: var(--sp-on-selected);
+}
+.web-nav__item[aria-current="page"] :is(svg, .web-nav__count) { color: inherit; }
+.web-nav__item:hover:not([aria-current], :disabled) { background: var(--sp-hover); }
+.web-nav__item:disabled { color: var(--sp-text-disabled); }
+.web-nav__item:disabled svg { color: inherit; }
+
+.web-nav__count { font: var(--sp-text-sm)/1.5 var(--sp-font-mono); color: var(--sp-text-muted); }
+/* Collapsed: there is something to count; the number is in the tooltip and the name. */
+.web-nav__dot {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--sp-text-muted);
+}
+.web-nav__item[aria-current="page"] .web-nav__dot { background: currentColor; }
+
+/* The chevron lies over the end of its row, so the row's fill runs under it. */
+.web-nav__row--parent > .sp-tooltip-anchor > .web-nav__item { padding-right: 38px; }
+.web-nav__toggle {
+  position: absolute;
+  inset: 0 4px 0 auto;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-block: auto;
+  border-radius: var(--web-radius-inset);
+  color: var(--sp-text-muted);
+}
+.web-nav__toggle:hover { background: var(--sp-pressed); color: var(--sp-text); }
+.web-nav__row[data-current] .web-nav__toggle { color: var(--sp-on-selected); }
+.web-nav__toggle svg { transition: rotate var(--sp-duration) var(--sp-ease); }
+.web-nav__toggle[aria-expanded="true"] svg { rotate: 90deg; }
+
+/* Sub-items hang from a line under their parent's icon. */
+.web-nav__sub {
+  margin: 3px 0 5px 18px;
+  padding-left: 9px;
+  border-left: var(--sp-hairline) solid var(--sp-border-strong);
+}
+.web-nav__sub .web-nav__item {
+  gap: 8px;
+  min-height: calc(var(--side-row) - 5px);
+  font-size: var(--sp-text-md);
+}
+
+/* Status and problems ------------------------------------------------------------------------- */
+
+.web-side-alert { color: var(--sp-danger-text); font-size: var(--sp-text-sm); overflow-wrap: anywhere; }
+.web-side-retry {
+  color: var(--sp-accent-text);
+  font-size: var(--sp-text-sm);
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.web-side-retry:hover { color: var(--sp-text); }
+.web-group > .web-side-note,
+.web-group > .sp-tooltip-anchor > .web-side-retry { margin: 2px var(--side-inset) 8px; }
+.web-sidebar__footer > .sp-tooltip-anchor > .web-side-alert { padding-inline: var(--side-inset); }
+.web-side-note { color: var(--sp-text-muted); font-size: var(--sp-text-sm); }
+
+.web-connection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 0 var(--side-inset);
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-sm);
+}
+.web-connection__state { display: flex; align-items: center; gap: 6px; }
+.web-connection__state::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.web-connection[data-connected="true"] .web-connection__state { color: var(--sp-brand); }
+
+/* Collapsed: one 36 px column of icons -------------------------------------------------------- */
+
+.web-sidebar[data-collapsed] .web-side-bar { flex-direction: column; }
+.web-sidebar[data-collapsed] .web-side-card { flex: none; margin: 0; padding: 1px; }
+.web-sidebar[data-collapsed] .web-side-square {
+  width: 36px;
+  height: var(--side-row);
+  border: 0;
+  background: none;
+  color: var(--sp-text-muted);
+}
+.web-sidebar[data-collapsed] .web-side-square:is(:hover, [aria-expanded='true']) { background: var(--sp-hover); color: var(--sp-text); }
+/* The logo is the expand button: on hover and focus its icon takes the logo's place on the tile. */
+.web-sidebar[data-collapsed] .web-side-toggle { width: 36px; height: 36px; background: none; }
+.web-sidebar[data-collapsed] .web-side-toggle > svg,
+.web-side-toggle:is(:hover, :focus-visible) .sp-brandmark { opacity: 0; }
+.web-sidebar[data-collapsed] .web-side-toggle:is(:hover, :focus-visible) > svg { opacity: 1; }
+/* The column has no room for a scroll bar; the wheel, touch and focus still scroll it. */
+.web-sidebar[data-collapsed] .web-sidebar__scroll { scrollbar-width: none; }
+.web-sidebar[data-collapsed] :is(.web-side-alert, .web-side-retry) {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  min-height: 28px;
+  margin-inline: 0;
+}
+.web-sidebar[data-collapsed] .web-connection { justify-content: center; min-height: 20px; padding: 0; }
+
+/* The strip on the edge that collapses and expands. It sits over the page's padding, clear of the
+   sidebar's own scroll bar. */
+.web-rail {
+  position: absolute;
+  z-index: 2;
+  inset: 0 auto 0 calc(100% - 1px);
+  width: 10px;
+  cursor: w-resize;
+}
+.web-sidebar[data-collapsed] .web-rail { cursor: e-resize; }
+.web-rail::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 2px;
+  transition: background-color var(--sp-duration) var(--sp-ease);
+}
+.web-rail:is(:hover, :focus-visible)::after { background: var(--sp-accent); }
+.web-rail:focus-visible { outline: none; }
+
+/* Page search (a dialog, opened from the sidebar) --------------------------------------------- */
+
+.web-search-results { max-height: min(46vh, 390px); margin: 10px 0; overflow: auto; }
+.web-search-results button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: var(--sp-radius-md);
+}
+.web-search-results svg { flex-shrink: 0; }
+.web-search-results button:hover { background: var(--sp-hover); }
+.web-search-results button[aria-selected="true"] { background: var(--sp-selected); color: var(--sp-on-selected); }
+.web-search-results small { color: var(--sp-text-muted); margin-left: auto; }
+.web-search-results button[aria-selected="true"] small { color: var(--sp-on-selected); }
+.web-search-hint { font-size: var(--sp-text-sm); color: var(--sp-text-muted); }
+
+/* Short windows (the desktop goes down to 560 px) --------------------------------------------- */
+
+@media (max-height: 810px) {
+  .web-sidebar { --side-row: 33px; --side-gap: 11px; }
+  .web-sidebar__header { gap: 8px; padding-block: 10px 7px; }
+  .web-find, .web-side-tools .web-side-square { height: 33px; }
+  .web-sidebar__footer { gap: 6px; padding-block: 8px; }
+}
+
+@media (max-height: 715px) {
+  .web-sidebar { --side-row: 31px; --side-gap: 9px; }
+  .web-heat__key, .web-heat__loading > :last-child { display: none; }
+}
+
+/* Touch-sized rows in the web workspace's drawer. */
+@media (max-width: 760px) {
+  .web-sidebar { --side-pad: 16px; --side-row: 42px; }
+  .web-nav__toggle { width: 38px; height: 38px; }
+  .web-nav__row--parent > .sp-tooltip-anchor > .web-nav__item { padding-right: 46px; }
+  .web-find kbd { display: none; }
+}

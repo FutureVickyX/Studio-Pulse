@@ -17,6 +17,7 @@ type ColumnPrivilege = 'SELECT' | 'INSERT' | 'UPDATE' | 'REFERENCES';
 type TablePrivilege = ColumnPrivilege | 'DELETE' | 'TRUNCATE' | 'TRIGGER';
 
 const TABLES = ([
+  'live_activity',
   'notes',
   'notification_preferences',
   'notifications',
@@ -46,6 +47,7 @@ const ALL = '*';
 
 /** Table-level privileges of `authenticated` (anon has none anywhere). */
 const TABLE_GRANTS: Record<Table, TablePrivilege[]> = {
+  live_activity: ['SELECT'],
   notification_preferences: ['SELECT'], notifications: ['SELECT'], workspace_automation_settings: ['SELECT'],
   notes: ['DELETE', 'SELECT'],
   profiles: ['SELECT'],
@@ -71,6 +73,8 @@ const TABLE_GRANTS: Record<Table, TablePrivilege[]> = {
 
 /** Effective column privileges of `authenticated` (table- or column-level). */
 const COLUMN_GRANTS: Record<Table, Partial<Record<ColumnPrivilege, typeof ALL | string[]>>> = {
+  // Written through set_live_activity only.
+  live_activity: { SELECT: ALL },
   notification_preferences: { SELECT: ALL, INSERT: ['workspace_id','user_id','config'], UPDATE: ['config'] },
   notifications: { SELECT: ALL, UPDATE: ['read_at'] },
   workspace_automation_settings: { SELECT: ALL, INSERT: ['workspace_id','enabled','events_enabled','reminders_enabled','digests_enabled'], UPDATE: ['enabled','events_enabled','reminders_enabled','digests_enabled'] },
@@ -234,6 +238,7 @@ const COLUMN_GRANTS: Record<Table, Partial<Record<ColumnPrivilege, typeof ALL | 
 
 /** Policy commands per table (all `to authenticated`). */
 const POLICY_COMMANDS: Record<Table, string[]> = {
+  live_activity: ['SELECT'],
   notification_preferences: ['INSERT','SELECT','UPDATE'], notifications: ['SELECT','UPDATE'], workspace_automation_settings: ['INSERT','SELECT','UPDATE'],
   notes: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'],
   profiles: ['SELECT', 'UPDATE'],
@@ -272,6 +277,7 @@ const AUTHENTICATED_FUNCTIONS = [
   'reorder_project_milestones',
   'revoke_invitation',
   'revoke_project_report_link',
+  'set_live_activity',
   'set_member_role',
   'set_time_entry_attribution',
   'set_time_entry_visibility',
@@ -357,6 +363,7 @@ const SECURITY_DEFINER_FUNCTIONS = [
   'remove_member',
   'revoke_invitation',
   'revoke_project_report_link',
+  'set_live_activity',
   'set_member_role',
   'set_time_entry_visibility',
   'tasks_guard_delete',

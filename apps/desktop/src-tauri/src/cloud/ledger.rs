@@ -80,6 +80,10 @@ pub trait SyncLedger: Send + Sync {
     /// while their upload was in flight.
     fn existing_ids(&self, ids: &[String]) -> Result<Vec<String>, LedgerError>;
 
+    /// The account an interval belongs to (`None` = recorded while signed out). One that has just
+    /// begun isn't stored yet: it gets the signed-in account when it is, so that is the answer.
+    fn interval_owner(&self, id: &str) -> Result<Option<String>, LedgerError>;
+
     /// A transient failure for these rows: `sync_attempts += 1`, `last_sync_error = error`. They
     /// stay pending.
     fn record_attempt_failure(&self, ids: &[String], error: &str) -> Result<(), LedgerError>;

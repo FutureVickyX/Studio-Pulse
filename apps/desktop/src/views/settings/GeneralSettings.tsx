@@ -1,10 +1,12 @@
-import type { Settings } from '@studio-pulse/shared-types';
-import { Badge, Card } from '@studio-pulse/ui';
-import { SettingRow } from '../../components/common';
+import type { Route, Settings } from '@studio-pulse/shared-types';
+import { Card } from '@studio-pulse/ui';
+import { useAppInfo } from '../../hooks/useLive';
 import { useStartupStatus } from '../../hooks/useStartupStatus';
+import { DeleteHistory } from './DeleteHistory';
 import { LaunchAtLoginSetting, SwitchSetting, useSettingsPatcher } from './shared';
 
-export function GeneralSettings({ settings }: { settings: Settings }) {
+export function GeneralSettings({ settings, onNavigate }: { settings: Settings; onNavigate: (route: Route) => void }) {
+  const app = useAppInfo().data;
   const patcher = useSettingsPatcher();
   const startup = useStartupStatus();
   const general = settings.general;
@@ -49,15 +51,13 @@ export function GeneralSettings({ settings }: { settings: Settings }) {
           onChange={(minimizeToTray) => void patcher.apply('minimizeToTray', { general: { minimizeToTray } })}
         />
       </Card>
-
-      <Card title="Shortcuts">
-        <SettingRow
-          title="Global shortcut"
-          description="Quick capture arrives in Phase 3."
-          badge={<Badge tone="subtle">Phase 3</Badge>}
-          disabled
-        />
-      </Card>
+      <DeleteHistory onExport={() => onNavigate('settings/export')} />
+      {app ? (
+        <p className="app-footnote">
+          Studio Pulse {app.version}
+          {app.isDevelopmentBuild ? ' (development build)' : ''}
+        </p>
+      ) : null}
     </>
   );
 }

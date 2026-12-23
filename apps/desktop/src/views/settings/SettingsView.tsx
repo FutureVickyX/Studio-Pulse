@@ -1,19 +1,22 @@
 import type { ReactNode } from 'react';
-import type { Route, Settings } from '@studio-pulse/shared-types';
-import { SkeletonLines } from '@studio-pulse/ui';
+import type { Settings } from '@studio-pulse/shared-types';
+import { SkeletonLines, Tabs } from '@studio-pulse/ui';
 import { ErrorBanner, ErrorBoundary, PageHeader } from '../../components/common';
 import { useSettings } from '../../hooks/useLive';
 import { SETTINGS_TABS, settingsRoute } from '../../lib/routes';
 import type { SettingsTab } from '../../lib/routes';
-import { AboutSettings } from './AboutSettings';
+import { AppearanceSettings } from './AppearanceSettings';
 import { ApplicationsSettings } from './ApplicationsSettings';
+import { ExportSettings } from './ExportSettings';
 import { GeneralSettings } from './GeneralSettings';
-import { PrivacySettings } from './PrivacySettings';
-import { SyncSettings } from './SyncSettings';
+import { ProfileSettings } from './ProfileSettings';
 import { TrackingSettings } from './TrackingSettings';
 import { WorkspaceSettings } from './WorkspaceSettings';
+import type { WorkspaceSettingsProps } from './WorkspaceSettings';
 
-export function SettingsView({ tab, onNavigate }: { tab: SettingsTab; onNavigate: (route: Route) => void }) {
+const items = SETTINGS_TABS.map(({ tab, label }) => ({ value: tab, label }));
+
+export function SettingsView({ tab, onNavigate, ...links }: WorkspaceSettingsProps & { tab: SettingsTab }) {
   const settings = useSettings();
   const label = SETTINGS_TABS.find((item) => item.tab === tab)?.label ?? 'Settings';
 
@@ -26,31 +29,25 @@ export function SettingsView({ tab, onNavigate }: { tab: SettingsTab; onNavigate
 
   return (
     <div className="app-page app-page--settings">
-      <PageHeader title="Settings" />
-      <nav className="app-tabs" aria-label="Settings sections">
-        {SETTINGS_TABS.map((item) => (
-          <button
-            key={item.tab}
-            type="button"
-            className="app-tabs__tab"
-            aria-current={item.tab === tab ? 'page' : undefined}
-            onClick={() => onNavigate(settingsRoute(item.tab))}
-          >
-            {item.label}
-          </button>
-        ))}
-      </nav>
-      <section className="app-settings" aria-label={`${label} settings`}>
+      <PageHeader title={tab === 'workspace' ? 'Team' : 'Settings'} />
+      <Tabs
+        label="Settings sections"
+        items={items}
+        value={tab}
+        onValueChange={(next) => onNavigate(settingsRoute(next))}
+        className="app-tabs"
+        panelClassName="app-settings"
+      >
         <ErrorBoundary key={tab} label={`${label} settings`}>
-          {tab === 'general' ? needsSettings((value) => <GeneralSettings settings={value} />) : null}
+          {tab === 'general' ? needsSettings((value) => <GeneralSettings settings={value} onNavigate={onNavigate} />) : null}
+          {tab === 'appearance' ? needsSettings((value) => <AppearanceSettings settings={value} />) : null}
           {tab === 'tracking' ? needsSettings((value) => <TrackingSettings settings={value} />) : null}
           {tab === 'applications' ? <ApplicationsSettings /> : null}
-          {tab === 'privacy' ? <PrivacySettings /> : null}
-          {tab === 'workspace' ? <WorkspaceSettings onNavigate={onNavigate} /> : null}
-          {tab === 'sync' ? <SyncSettings onNavigate={onNavigate} /> : null}
-          {tab === 'about' ? <AboutSettings /> : null}
+          {tab === 'export' ? <ExportSettings /> : null}
+          {tab === 'workspace' ? <WorkspaceSettings onNavigate={onNavigate} {...links} /> : null}
+          {tab === 'profile' ? <ProfileSettings onNavigate={onNavigate} {...links} /> : null}
         </ErrorBoundary>
-      </section>
+      </Tabs>
     </div>
   );
 }

@@ -1,0 +1,151 @@
+/* Shared by the Windows tracker and team workspace. */
+:root {
+  --sp-label-case: none;
+  --sp-caps-tracking: normal;
+  --sp-hairline: 1px;
+  --sp-radius-sm: 4px;
+  --sp-radius-md: 8px;
+  --sp-radius-lg: 13px;
+  --web-radius-field: 9px;
+  --web-radius-inset: 6px;
+  --web-control-height: 37px;
+  --web-control-compact: 31px;
+  --web-text-row: calc(14px * var(--sp-text-scale, 1));
+  --web-text-metric: calc(25px * var(--sp-text-scale, 1));
+  --web-panel-border: var(--sp-hairline) solid var(--sp-border);
+  --web-sidebar-w: clamp(244px, 21vw, 288px);
+  /* The sidebar collapsed to icons. */
+  --web-sidebar-icon-w: 56px;
+  --web-sidebar-bg: #160619;
+  --web-topbar-h: 48px;
+  --web-page-max: 1180px;
+  /* Active-time heatmap, from a little to a lot. */
+  --web-heat-1: color-mix(in srgb, var(--sp-accent) 76%, var(--sp-surface-1));
+  --web-heat-2: var(--sp-accent);
+  --web-heat-3: var(--sp-accent-text);
+  --web-heat-4: var(--sp-brand);
+}
+
+.sp-card,
+.sp-stat,
+.web-tile,
+.web-entry__card {
+  min-width: 0;
+  border: var(--web-panel-border);
+  border-radius: var(--sp-radius-lg);
+  background: var(--sp-surface-1);
+}
+
+.sp-card__header {
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.sp-card__title,
+.web-notification h2 {
+  font-size: var(--sp-text-lg);
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.02em;
+}
+
+.sp-card__actions, .sp-dialog__footer {
+  flex-wrap: wrap;
+}
+
+.sp-card__header:has(> .sp-card__actions) > .sp-card__heading {
+  min-height: var(--web-control-compact);
+}
+
+.sp-dialog, .sp-menu {
+  border: var(--web-panel-border);
+  border-radius: var(--sp-radius-lg);
+}
+
+.sp-dialog__title {
+  font-size: var(--sp-text-xl);
+  letter-spacing: -0.03em;
+}
+
+.sp-menu {
+  padding: 5px;
+}
+
+.sp-menu__item {
+  min-height: var(--web-control-height);
+  border-radius: var(--sp-radius-md);
+  padding-inline: 10px;
+  gap: 10px;
+}
+
+.sp-badge, .sp-seg__item {
+  border-radius: var(--web-radius-inset);
+}
+
+.sp-badge { height: 22px; padding-inline: 7px; }
+.sp-kbd, .sp-check__box { border-radius: var(--sp-radius-sm); }
+.sp-switch { border-radius: 10px; }
+.sp-switch__thumb { border-radius: 50%; }
+.sp-banner { border-radius: var(--sp-radius-lg); }
+
+.sp-btn {
+  --sp-btn-h: var(--web-control-height);
+  font-size: var(--sp-text-md);
+  letter-spacing: -0.01em;
+  gap: 7px;
+}
+
+.sp-btn--sm {
+  --sp-btn-h: var(--web-control-compact);
+  font-size: var(--sp-text-sm);
+  gap: 5px;
+}
+
+.sp-btn--lg { --sp-btn-h: 48px; }
+
+/* Keep the UI icon set's rounded 1.5-unit strokes legible on compact controls. */
+.sp-btn svg[viewBox="0 0 20 20"],
+.sp-menu__item-icon svg[viewBox="0 0 20 20"] {
+  min-width: 16px;
+  min-height: 16px;
+}
+
+.sp-btn--secondary { border-color: var(--sp-border); }
+.sp-btn--secondary:hover:not(:disabled) { border-color: var(--sp-border-strong); }
+
+.sp-input, .sp-select, .sp-seg {
+  height: var(--web-control-height);
+  border-radius: var(--web-radius-field);
+  border-color: var(--sp-border);
+}
+
+.sp-input--sm, .sp-select--sm { height: var(--web-control-compact); }
+.sp-input--lg { height: 48px; }
+/* Chromium supplies a light calendar glyph in dark mode. */
+.sp-input[type='date'] { --sp-date-icon-filter: none; }
+.sp-input::placeholder { font-size: var(--sp-text-md); font-weight: 400; }
+.sp-input--sm::placeholder { font-size: var(--sp-text-sm); }
+.sp-field__label { font-size: var(--sp-text-sm); letter-spacing: normal; }
+.sp-seg__item { font-size: var(--sp-text-md); font-weight: 550; }
+
+.sp-stat__value,
+.web-tile__value,
+.web-heat__total {
+  font-family: var(--sp-font-ui);
+  font-size: var(--web-text-metric);
+  font-weight: 590;
+  line-height: 1.16;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.web-tile__label,
+.sp-stat__label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--sp-text-sm);
+  font-weight: 550;
+  line-height: 1.4;
+}

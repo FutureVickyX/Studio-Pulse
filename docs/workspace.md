@@ -9,28 +9,36 @@ Supabase project as the desktop app, with the publishable key and the signed-in 
 so Row Level Security decides every read and write.
 
 The desktop tracker is unchanged. It keeps recording and syncing exactly as in Phase 2A. Its
-**Tasks**, **Notes** and **Projects** entries (Ctrl+2, 3, 4) open these pages in the browser when
+**Tasks**, **Notes** and **Projects** entries (Ctrl+2, 3, 4) open these pages in a dedicated window when
 the desktop build links to a workspace (§3.3).
 
 ## 1. Pages
 
 | Page | What it shows |
 | --- | --- |
-| **Overview** | Your work in progress (open tasks assigned to you, in progress, in review, overdue), your open tasks most urgent first, the team's open tasks that are overdue or due in the next 14 days, and recently updated projects and notes. A new, empty workspace gets a getting-started state; every list has its own empty state. The sidebar shows the workspace, you and your role. |
+| **Overview** | Your work in progress (open tasks assigned to you, in progress, in review, overdue), your open tasks most urgent first, the team's open tasks that are overdue or due in the next 14 days, and recently updated projects and notes. A new, empty workspace gets a getting-started state; every list has its own empty state. |
 | **Projects** | Projects with lead, start date, last update, task progress (done / total), due date and status. Views: Current, Completed, Archived and All; search. Owners and admins create projects. |
 | **Project** (`#/projects/<id>`) | Details, edit (version-checked), archive / restore, delete (only while nothing is attached). Tabs (Phase 4A), each with its own address `#/projects/<id>/<tab>`: **Overview** (status, task progress, current milestone, next deadline, who is responsible, recent activity, latest notes and links), **Tasks**, **Milestones**, **Resources**, **Deliverables**, **Time and analytics** (Insights on the time attributed to it, §8.3), **Activity** and **Client reports**. See [project-operations.md](project-operations.md). |
 | **Shared client report** (`#/r/<token>`) | The read-only page a client report's share link opens, for anyone with the link and without signing in. It shows the approved snapshot only, uses a client that never reads or stores a session, and says the same thing for an unknown, expired or revoked link. |
 | **Tasks** | *My tasks* (assigned to you) and *All tasks*, grouped by status. Filters: status, project, assignee and priority; search by title. A project's tasks are on its page. A task opens as a panel over any page (`?task=<id>`). |
 | **Task panel** | Title, description, status, priority, assignee (active members only), project, start and due dates. Checklist (subtasks), comments, archive / restore, delete (only without tracked time), and the time attributed to the task. |
 | **Notes** | Personal (private) and shared notes, filtered by scope, project and archived; search by title and text. The editor autosaves (§5.2). Owners share or unshare, move to a project, pin, archive and delete. |
-| **Time** | Your synced desktop sessions for Today, Yesterday, 7 days or 30 days, with active and foreground totals overall and by project; filter by application to see one application's totals. Select sessions and attribute them to a project and optionally a task, or clear the attribution. Days here group sessions by the day they started; Analytics splits sessions at midnight and counts overlapping time once, so totals can differ slightly. |
+| **Settings** (`#/settings/<tab>`) | **Profile** (your name, and joining another workspace with a code), **Workspace** (name, people, invitations, who can see tracked time, delete), **Appearance**, **Export** (projects, tasks, notes and your own time as CSV or JSON) and **Security** (password, signing out other devices). |
+| **Time** | *Right now*: what you are working in, counting every second, and what teammates are working in where the workspace lets you see their time (also on the Overview). Your synced desktop sessions for Today, Yesterday, 7 days or 30 days, with active and foreground totals overall and by project; filter by application to see one application's totals. Select sessions and attribute them to a project and optionally a task, or clear the attribution. Days here group sessions by the day they started; Analytics splits sessions at midnight and counts overlapping time once, so totals can differ slightly. |
 | **Analytics** (`#/analytics`) | Recorded time and task progress for a range, for your own work or the workspace (§8). |
-| **Notifications** (`#/notifications`) | Your private in-app notices for this workspace: task events, reminders and opted-in daily/weekly summaries (a summary opens in a dialog). Mark read or unread, mark all read, load older notices. The sidebar entry, and at 760 px and below a bell in the top bar, show the unread count. |
+| **Notifications** (`#/notifications`) | Your private in-app notices for this workspace: task events, reminders and opted-in daily/weekly summaries (a summary opens in a dialog). Mark read or unread, mark all read, load older notices. It opens from the profile menu. The profile, and at 760 px and below a bell in the top bar, show the unread count. |
 | **Automation** (`#/automation`) | Your personal notification preferences: rules, time zone, reminder timing, quiet hours and summary schedule. Owners and admins also switch workspace rules and see recent job outcomes without recipients or private timing. See [automation.md](automation.md). |
 
-The layout is a sidebar on desktop widths and a top bar with a slide-over menu at 760 px and below. It has one colour
-palette (no light or dark switch) and uses `@studio-pulse/ui`, the same tokens and
-primitives as the desktop app.
+The layout is a sidebar on desktop widths and a top bar with a slide-over menu at 760 px and below. It uses
+`@studio-pulse/ui`, the same tokens and primitives as the desktop app. **Settings › Appearance** sets the
+theme, density, text size and contrast for this browser. Sign-in and workspace setup are always dark.
+
+The sidebar, from top to bottom: Studio Pulse and the workspace (a menu when you belong to several),
+search (Ctrl/⌘+K) and quick create, your active time, the pages, up to five active projects, and your
+profile (Notifications, Account, Log out), which also counts unread notifications. Tasks lists My tasks and All tasks under it, Notes your
+pinned notes, and Analytics your saved reports. The button that appears beside the workspace, the
+sidebar's edge or Ctrl/⌘+B collapses it to icons; the logo then expands it again. This browser
+remembers that and which lists you left open.
 
 ## 2. Run it locally
 
@@ -44,8 +52,9 @@ npm run dev:web
 ```
 
 4. Open `http://127.0.0.1:5180`. Sign in with an existing account or create one, then create a
-   workspace or join one with an invitation code. Invitations are created in the desktop app
-   (**Settings › Workspace**) by an owner or admin.
+   workspace or join one with an invitation code. An owner or admin creates invitations in
+   **Settings › Workspace** or in the desktop app (**Team**). Someone who already has a workspace enters the
+   code in **Settings › Profile**.
 
 Without the two values the page explains what is missing instead of failing.
 
@@ -113,9 +122,10 @@ $env:STUDIO_PULSE_WORKSPACE_URL = "https://workspace.example.com"
 ```
 
 The address must be `https://` (or `http://` on `localhost` / `127.0.0.1` for development). It is
-compiled in, and Rust opens `<url>/#/<section>` in the default browser. The webview never chooses
-the address. Without it, the desktop's Tasks, Notes and Projects entries say the build doesn't
-link to a workspace. Debug builds also read the variable at runtime.
+compiled in. Rust opens `<url>/#/<section>` in a dedicated WebView2 window with no tracker
+permissions. The small arrow beside Team workspace opens the site in the default browser.
+The front end chooses from fixed routes. Without a configured address, only local navigation
+appears. Debug builds also read the variable at runtime.
 
 ## 4. Security model
 
@@ -123,8 +133,8 @@ link to a workspace. Debug builds also read the variable at runtime.
   are public by design. Everything else is decided by RLS for the signed-in user. The secret key,
   the database URL and service-role access never reach the browser.
 - **Session.** supabase-js keeps the session in the browser's `localStorage` for this site.
-  Anyone who can use that browser profile can use the session until it expires or you sign out.
-  **Sign out** ends the session on this browser only, so other devices stay signed in.
+  Anyone who can use that browser profile can use the session until it expires or you log out.
+  **Log out** ends the session on this browser only, so other devices stay signed in.
 - **Unsaved note text** (§5.2) is kept in the same `localStorage`, keyed by your account, so
   another account signing in on this browser never sees it. Signing out does not erase it: it is
   offered again when you sign back in here. On a shared computer, don't leave unsaved notes behind.
@@ -135,7 +145,9 @@ link to a workspace. Debug builds also read the variable at runtime.
   RLS-check DELETE events, so every signed-in subscriber to these tables receives the id (only
   the id: no title, text or workspace) of every deleted row in the project, with its timing. The
   page refetches only for deleted rows it holds. Events only trigger a refetch, which is again
-  subject to RLS. Known gap: a teammate's change made while the page is opening may not appear until
+  subject to RLS. `live_activity` has its own channel, and its rows are shown as they arrive: they are
+  checked for each subscriber like the others. They are emptied rather than deleted, except with their
+  workspace or account, and that event carries only a random id. Known gap: a teammate's change made while the page is opening may not appear until
   the next refresh trigger (§6). The window is longer, a few seconds, when Realtime has been idle
   for about 10 minutes (docs/handoff-phase-3c.md, H7).
   Phase 4A adds `project_milestones`, `project_milestone_tasks`, `project_deliverables`,
@@ -297,10 +309,10 @@ add it up, and the UI's own guess about visibility never widens what is shown.
   recorded application time, not billable time, and that manual time entries aren't available
   yet.
 - **Refresh and freshness.** The header shows when the figures were read ("Updated HH:MM").
-  Refresh reloads the report, projects, tasks and the workspace's visibility. Realtime doesn't
-  cover time entries, so new sessions appear on Refresh, when the tab becomes visible again, when
-  the browser comes back online or when the realtime channel reconnects. A session appears only
-  after it ends on the desktop and syncs, so today lags by the session still open.
+  Refresh reloads the report, projects, tasks and the workspace's visibility. New
+  sessions also appear by themselves, within about ten seconds of being uploaded, and when the tab becomes
+  visible again or the connection returns. A session appears once it ends on the desktop, so today lags by
+  the one still open. The Time page counts that one too.
 - **Errors.** A report that takes too long asks for a shorter range or a filter. A database
   without migration 10 says so. If the database doesn't know the reporting time zone, the page
   shows the report in UTC, says so, and forgets the saved zone.
@@ -359,8 +371,7 @@ Results from the dev project are in [supabase.md §3](supabase.md#3-verify-again
 
 Use two accounts in two browsers, or one normal and one private window:
 
-1. **A** signs in, creates a workspace and invites **B** from the desktop app (Settings ›
-   Workspace). **B** signs in on the web and joins with the code.
+1. **A** signs in, creates a workspace and invites **B** in the last step of the setup. **B** signs in on the web and joins with the code.
 2. **A** creates a project with **B** as lead, and a task assigned to **B** with a due date in
    three days. **B** sees it under *My tasks* and on the Overview, without reloading. (If **B** has
    only just opened the page after Realtime was idle, wait a few seconds before **A** acts; see §4.)
@@ -382,9 +393,8 @@ Use two accounts in two browsers, or one normal and one private window:
    usable. With an unread notification, the top bar shows a bell with the unread count, and it
    opens Notifications.
 10. Open **Analytics** as **B** (a member): *My work* shows only **B**'s time, and *Workspace*
-    shows task progress with no time. Set the workspace's time-entry visibility to `admins` (no
-    screen changes it yet: the owner calls `set_time_entry_visibility`, [supabase.md
-    §5](supabase.md#5-security-model)). As **A** (owner), press Refresh: *Workspace* now shows everyone's time and
+    shows task progress with no time. As **A** (owner), set who can see tracked time to
+    "Owners and admins" in **Settings › Workspace**. Then press Refresh in Analytics: *Workspace* now shows everyone's time and
     the Members table, alphabetical. Export a summary and **A**'s sessions, and check that the
-    sessions file holds only **A**'s sessions. Sign out and back in: the saved views are still
+    sessions file holds only **A**'s sessions. Log out and sign back in: the saved views are still
     there.

@@ -1,20 +1,14 @@
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { AccountState, AccountStatus, SyncOverview, SyncPhase } from '@studio-pulse/shared-types';
 
 import {
-  canSyncNow,
   claimDismissKey,
   claimPrompt,
   claimQuestion,
-  describeSyncPhase,
-  relativeSchedule,
   relativeTime,
   sidebarSyncLabel,
-  UPLOADED_FIELDS,
+  uploadProblem,
 } from '../../../apps/desktop/src/lib/sync';
-import type { SyncToneName } from '../../../apps/desktop/src/lib/sync';
 
 const PHASES: readonly SyncPhase[] = [
   'disabled',
@@ -26,8 +20,6 @@ const PHASES: readonly SyncPhase[] = [
   'needsWorkspace',
   'error',
 ];
-
-const TONES: readonly SyncToneName[] = ['tracking', 'idle', 'paused', 'off', 'away', 'danger', 'accent'];
 
 const NOW = Date.parse('2026-10-17T12:00:00.000Z');
 const MIN = 60_000;
@@ -49,52 +41,34 @@ function overview(phase: SyncPhase, overrides: Partial<SyncOverview> = {}): Sync
   };
 }
 
-describe('describeSyncPhase', () => {
-  it.each(PHASES)('%s has a label, an explanation and a known tone', (phase) => {
-    const text = describeSyncPhase(overview(phase));
-    expect(text.phase).toBe(phase);
-    expect(TONES).toContain(text.tone);
-    expect(text.label.trim()).not.toBe('');
-    expect(text.explanation.trim()).not.toBe('');
+describe('uploadProblem', () => {
+  it.each(PHASES.filter((phase) => phase !== 'error'))('has nothing to say while %s with nothing waiting', (phase) => {
+    expect(uploadProblem(overview(phase))).toBeNull();
   });
 
-  it('gives every phase its own text label, so colour is never the only signal', () => {
-    const labels = PHASES.map((phase) => describeSyncPhase(overview(phase)).label);
-    expect(new Set(labels).size).toBe(PHASES.length);
+  it('stays quiet about what is on its way', () => {
+    expect(uploadProblem(overview('idle', { pendingCount: 3 }))).toBeNull();
+    expect(uploadProblem(overview('syncing', { pendingCount: 3 }))).toBeNull();
   });
 
-  it('says "Up to date" only when nothing is pending', () => {
-    expect(describeSyncPhase(overview('idle')).label).toBe('Up to date');
-    const queued = describeSyncPhase(overview('idle', { pendingCount: 3 }));
-    expect(queued.label).toBe('Queued');
-    expect(queued.explanation).toBe('3 intervals will upload to “Motion Team” shortly.');
-    expect(describeSyncPhase(overview('idle', { pendingCount: 1 })).explanation).toMatch(/^1 interval will/);
+  it('says what waits while offline or refused for now, that it is safe, and that it goes by itself', () => {
+    expect(uploadProblem(overview('waitingForNetwork', { pendingCount: 1234 }), { formatCount: () => '1,234' })).toEqual({
+      tone: 'warning', title: 'You’re offline', canRetry: false,
+      text: '1,234 intervals are safe on this device and will upload when the connection is back.',
+    });
+    expect(uploadProblem(overview('backoff', { pendingCount: 1 }))).toMatchObject({ text: expect.stringMatching(/^1 interval is safe .* again shortly\.$/), canRetry: false });
   });
 
-  it('uses the supplied count format', () => {
-    const text = describeSyncPhase(overview('idle', { pendingCount: 1234 }), { formatCount: () => '1,234' });
-    expect(text.explanation).toMatch(/^1,234 intervals/);
+  it('gives the reason and a way to try again only when uploading has stopped', () => {
+    expect(uploadProblem(overview('error', { lastError: 'not a member of this workspace', rejectedCount: 2 }))).toMatchObject({
+      tone: 'danger', canRetry: true, text: 'Not a member of this workspace. Nothing is lost: it stays on this device.',
+    });
+    expect(uploadProblem(overview('error'))?.text).toMatch(/^Uploading stopped\. /);
   });
 
-  it('reassures that nothing is lost while offline or backing off', () => {
-    expect(describeSyncPhase(overview('waitingForNetwork')).explanation).toMatch(/keeps everything on this device/);
-    expect(describeSyncPhase(overview('backoff')).explanation).toMatch(/Nothing is lost/);
-  });
-
-  it('marks only a real error as danger', () => {
-    for (const phase of PHASES) {
-      expect(describeSyncPhase(overview(phase)).tone === 'danger', phase).toBe(phase === 'error');
-    }
-  });
-
-  it('falls back to a generic name without a workspace name', () => {
-    expect(describeSyncPhase(overview('syncing', { workspaceName: null })).explanation).toMatch(/the sync workspace/);
-  });
-});
-
-describe('canSyncNow', () => {
-  it('is offered only when an upload can actually run', () => {
-    expect(PHASES.filter(canSyncNow)).toEqual(['idle', 'syncing', 'waitingForNetwork', 'backoff', 'error']);
+  it('counts what the server refused for good', () => {
+    expect(uploadProblem(overview('idle', { rejectedCount: 2 }))).toMatchObject({ tone: 'warning', title: '2 intervals not uploaded', canRetry: false });
+    expect(uploadProblem(overview('waitingForNetwork', { rejectedCount: 1 }))?.title).toBe('1 interval not uploaded');
   });
 });
 
@@ -114,18 +88,6 @@ describe('relativeTime', () => {
     [7 * 24 * HOUR, 'in 7 d'],
   ])('%i ms → %s', (delta, text) => {
     expect(relativeTime(NOW + delta, NOW)).toBe(text);
-  });
-});
-
-describe('relativeSchedule', () => {
-  it('reads like relativeTime for a future attempt', () => {
-    expect(relativeSchedule(NOW + 3 * MIN, NOW)).toBe('in 3 min');
-    expect(relativeSchedule(NOW + 20_000, NOW)).toBe('in a few seconds');
-  });
-
-  it('says "due now" for an overdue or current attempt instead of "… ago"', () => {
-    expect(relativeSchedule(NOW, NOW)).toBe('due now');
-    expect(relativeSchedule(NOW - 5 * MIN, NOW)).toBe('due now');
   });
 });
 
@@ -194,7 +156,7 @@ describe('claimPrompt (earlier history is uploaded only with explicit consent)',
       '3 intervals were recorded on this device while no account was signed in. Upload them to “Motion Team”?',
     );
     expect(claimQuestion(1, null)).toBe(
-      '1 interval was recorded on this device while no account was signed in. Upload it to your sync workspace?',
+      '1 interval was recorded on this device while no account was signed in. Upload it to your workspace?',
     );
     expect(claimQuestion(1234, 'X', { formatCount: () => '1,234' })).toMatch(/^1,234 intervals were/);
   });
@@ -241,7 +203,7 @@ describe('sidebarSyncLabel', () => {
 
   it('asks for a workspace when none is selected', () => {
     const result = label('signedIn', overview('needsWorkspace', { workspaceName: null }));
-    expect(result?.text).toBe('Choose a sync workspace');
+    expect(result?.text).toBe('Choose a workspace');
     expect(result?.emphasis).toBe('attention');
   });
 
@@ -250,6 +212,14 @@ describe('sidebarSyncLabel', () => {
     expect(label('signedIn', overview('backoff', { pendingCount: 2 }))?.text).toBe('2 waiting to sync');
     expect(label('signedIn', overview('waitingForNetwork', { pendingCount: 2 }))?.text).toBe('Offline · 2 waiting to sync');
     expect(label('signedIn', overview('waitingForNetwork'))?.text).toBe('Offline');
+  });
+
+  it('asks for attention when the server rejected intervals, even if everything else is synced or waiting', () => {
+    const lastSuccessAt = new Date(NOW).toISOString();
+    const three = label('signedIn', overview('idle', { rejectedCount: 3, lastSuccessAt }));
+    expect(three).toMatchObject({ text: '3 intervals not uploaded', emphasis: 'attention' });
+    expect(three?.title).toContain('your profile');
+    expect(label('signedIn', overview('idle', { rejectedCount: 1, pendingCount: 2 }))?.text).toBe('1 interval not uploaded');
   });
 
   it('says when it last synced, relative to now', () => {
@@ -280,27 +250,5 @@ describe('sidebarSyncLabel', () => {
         if (result) expect(result.title.trim(), `${state}/${phase}`).not.toBe('');
       }
     }
-  });
-});
-
-describe('UPLOADED_FIELDS', () => {
-  const migration = readFileSync(
-    fileURLToPath(new URL('../../../supabase/migrations/20261017090200_time_entries.sql', import.meta.url)),
-    'utf8',
-  );
-  const insertGrant = /grant insert \(([^)]*)\) on public\.time_entries/i.exec(migration)?.[1] ?? '';
-  const insertable = insertGrant.split(',').map((column) => column.trim());
-
-  it('lists only columns the desktop may write, so Privacy never shows a field that is not uploaded', () => {
-    expect(insertable.length).toBeGreaterThan(0);
-    for (const field of UPLOADED_FIELDS) expect(insertable, field).toContain(field);
-  });
-
-  it('lists every writable column except the constant `source`', () => {
-    expect([...UPLOADED_FIELDS].sort()).toEqual(insertable.filter((column) => column !== 'source').sort());
-  });
-
-  it('never lists content the tracker does not record', () => {
-    for (const field of UPLOADED_FIELDS) expect(field).not.toMatch(/title|path|key|clip|screen|url|content/i);
   });
 });

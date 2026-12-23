@@ -28,7 +28,7 @@ const COMMANDS: &[&str] = &[
     "show_main_window",
     "hide_indicator",
     "quit_app",
-    // Phase 2B: open the team workspace (apps/web) in the browser.
+    // Open a fixed workspace route in its own window or the browser.
     "open_workspace",
     // Phase 2A: account, workspaces and sync.
     "get_account_status",

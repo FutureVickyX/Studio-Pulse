@@ -248,6 +248,19 @@ export const TABLE_COLUMNS = {
     recorded_at: req('timestamptz'),
     created_at: dflt('timestamptz'),
   },
+  live_activity: {
+    id: dflt('uuid'),
+    user_id: req('uuid'),
+    device_id: req('uuid'),
+    workspace_id: req('uuid'),
+    entry_id: opt('uuid'),
+    application_id: opt('text'),
+    application_name: opt('text'),
+    kind: oneOf(opt('text'), TIME_ENTRY_KINDS),
+    started_at: opt('timestamptz'),
+    uploaded_at: opt('timestamptz'),
+    updated_at: dflt('timestamptz'),
+  },
   task_subtasks: {
     id: dflt('uuid'),
     workspace_id: req('uuid'),
@@ -447,6 +460,10 @@ export const TABLE_RELATIONSHIPS = {
     fk('time_entries_user_id_fkey', ['user_id'], 'profiles', ['id'], false),
     fk('time_entries_workspace_id_fkey', ['workspace_id'], 'workspaces', ['id'], false),
   ],
+  live_activity: [
+    fk('live_activity_user_id_fkey', ['user_id'], 'profiles', ['id'], false),
+    fk('live_activity_workspace_id_fkey', ['workspace_id'], 'workspaces', ['id'], false),
+  ],
   task_subtasks: [
     fk('task_subtasks_created_by_fkey', ['created_by'], 'users', ['id'], false),
     fk('task_subtasks_task_id_workspace_id_fkey', ['task_id', 'workspace_id'], 'tasks', ['id', 'workspace_id'], false),
@@ -630,6 +647,12 @@ export const FUNCTIONS = {
     },
     // SECURITY INVOKER: every insert is checked by RLS as the calling user.
     securityDefiner: false,
+  },
+  set_live_activity: {
+    args: { p_workspace_id: req('uuid'), p_device_id: req('uuid'), p_interval: req('jsonb'), p_uploaded: req('boolean') },
+    returns: { kind: 'void' },
+    // Clients can't write live_activity; this writes the caller's own row.
+    securityDefiner: true,
   },
   reorder_project_milestones: {
     args: { p_project_id: req('uuid'), p_milestone_ids: req('uuid[]') },

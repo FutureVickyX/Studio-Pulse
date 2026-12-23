@@ -10,6 +10,7 @@ import { LoadingRows, ProblemBanner } from '../../components/common';
 import { NewTaskDialog } from '../../components/TaskForm';
 import { TaskRow } from '../../components/TaskRow';
 import { useProjects, useTasks } from '../../app/workspace';
+import { ProgressBar } from './common';
 
 export function TasksTab({ project }: { project: Project }) {
   const tasks = useTasks();
@@ -48,11 +49,7 @@ export function TasksTab({ project }: { project: Project }) {
           </>
         }
       >
-        {progress.total > 0 ? (
-          <div className="web-progress web-progress--wide" role="progressbar" aria-label="Tasks done" aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done}>
-            <span className="web-progress__bar" style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }} />
-          </div>
-        ) : null}
+        <ProgressBar progress={progress} label="Tasks done" wide />
         {tasks.data === undefined ? (
           tasks.problem ? null : <LoadingRows rows={3} />
         ) : shown.length === 0 ? (

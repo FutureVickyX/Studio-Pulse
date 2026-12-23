@@ -18,6 +18,7 @@ import {
 } from '@studio-pulse/ui';
 import type { SegmentedOption } from '@studio-pulse/ui';
 import { ErrorBanner, PageHeader } from '../components/common';
+import { ToolsOverTime } from '../components/ToolsOverTime';
 import {
   ACTIVE_IDLE_LEGEND,
   CategoryBars,
@@ -33,8 +34,10 @@ import {
 } from '../components/report';
 import { useReport } from '../hooks/useEvents';
 import { useApplications, useSettings, useToday } from '../hooks/useLive';
-import { addDaysToKey } from '../lib/days';
+import { useToolHistory } from '../hooks/useToolHistory';
+import { addDaysToKey, rangeDates } from '../lib/days';
 import { UI_LOCALE } from '../lib/format';
+import { excludedApplicationIds } from '../lib/toolHistory';
 
 const PRESETS: ReadonlyArray<SegmentedOption<RangePreset>> = [
   { value: 'today', label: 'Today' },
@@ -43,6 +46,8 @@ const PRESETS: ReadonlyArray<SegmentedOption<RangePreset>> = [
   { value: 'last30', label: 'Last 30 days' },
   { value: 'custom', label: 'Custom' },
 ];
+
+const NONE_HIDDEN: ReadonlySet<string> = new Set();
 
 /** The single-day interval list (the timeline's text twin) shows at most this many rows. */
 const INTERVAL_LIST_LIMIT = 200;
@@ -70,11 +75,10 @@ export function TimeView() {
     customEnd: view.custom?.end,
     includeExcluded: view.includeExcluded,
   });
-  const colors = useApplicationColors(report.summary, applications.data);
-  const excludedIds = useMemo(
-    () => new Set((applications.data ?? []).filter((app) => !app.includeInReports).map((app) => app.id)),
-    [applications.data],
-  );
+  const toolHistory = useToolHistory();
+  const excludedIds = useMemo(() => excludedApplicationIds(applications.data ?? []), [applications.data]);
+  const hiddenIds = view.includeExcluded ? NONE_HIDDEN : excludedIds;
+  const colors = useApplicationColors(report.summary, applications.data, toolHistory.history);
   const toggleId = useId();
 
   const tracking = settings.data?.tracking;
@@ -85,25 +89,24 @@ export function TimeView() {
   const singleDay = (range?.days.length ?? 1) === 1;
   const live = range ? today.anchorMs >= range.startMs && today.anchorMs < range.endMs : false;
   const empty = summary !== null && summary.totals.foregroundMs === 0;
+  // Nothing is drawn in colours that would change a moment later.
+  const waiting = report.loading || (summary !== null && !empty && toolHistory.pending);
 
-  const subtitle = range
-    ? range.days.length > 1
-      ? `${range.label} · ${formatDayLabel(range.days[0] ?? '', today.timeZone, today.anchorMs, UI_LOCALE)} – ${formatDayLabel(
-          range.days[range.days.length - 1] ?? '',
-          today.timeZone,
-          today.anchorMs,
-          UI_LOCALE,
-        )}`
-      : range.label === 'Today' || range.label === 'Yesterday'
-        ? range.label
-        : formatDayLabel(range.days[0] ?? '', today.timeZone, today.anchorMs, UI_LOCALE)
-    : view.preset === 'custom'
+  const dates =
+    view.preset === 'custom' && !view.custom
       ? 'Choose a start and end date'
-      : '';
+      : rangeDates(range, (day) => formatDayLabel(day, today.timeZone, today.anchorMs, UI_LOCALE));
 
   return (
     <div className="app-page">
-      <PageHeader title="Time" subtitle={subtitle} actions={<span className="app-page__note">Automatically measured</span>} />
+      <PageHeader title="Activities" subtitle="Recorded on this device" />
+
+      <ToolsOverTime
+        state={toolHistory}
+        hiddenIds={hiddenIds}
+        timeZone={today.timeZone}
+        anchorMs={today.anchorMs}
+      />
 
       <div className="app-filters" role="group" aria-label="Report filters">
         <SegmentedControl
@@ -112,6 +115,7 @@ export function TimeView() {
           value={view.preset}
           onChange={(preset) => setView({ ...view, preset })}
         />
+        {dates ? <p className="app-filters__dates">{dates}</p> : null}
         <div className="app-filters__toggle">
           <Switch
             id={toggleId}
@@ -142,7 +146,7 @@ export function TimeView() {
             idleDetection={idleDetection}
           />
 
-          {report.loading ? (
+          {waiting ? (
             <Card>
               <Skeleton height={140} />
             </Card>

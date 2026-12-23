@@ -6,7 +6,6 @@ import { ErrorBanner, InlineError, LiveDuration, PageHeader, StatusLabel } from 
 import { PauseControl } from '../components/PauseControl';
 import {
   ApplicationBars,
-  DayTimeline,
   IntervalList,
   MeasurementNote,
   UsageStats,
@@ -14,33 +13,40 @@ import {
 } from '../components/report';
 import { useReport } from '../hooks/useEvents';
 import { useApplications, useSettings, useTrackerStatus } from '../hooks/useLive';
+import { useToolHistory } from '../hooks/useToolHistory';
 import { toCommandError } from '../lib/api';
 import type { ApiError } from '../lib/api';
 import { clockTime, longDate } from '../lib/format';
 import { describeStatus, hasLiveSession } from '../lib/status';
+import { GettingStarted } from './GettingStarted';
 
-const HOME_APP_LIMIT = 8;
+const HOME_APP_LIMIT = 4;
 
 export function HomeView({ onNavigate }: { onNavigate: (route: Route) => void }) {
   const report = useReport('today');
   const applications = useApplications();
   const settings = useSettings();
-  const colors = useApplicationColors(report.summary, applications.data);
+  // The colours of Activities, so an application looks the same on both pages.
+  const toolHistory = useToolHistory();
+  const colors = useApplicationColors(report.summary, applications.data, toolHistory.history);
   const tracking = settings.data?.tracking;
   const idleMinutes = tracking?.idleTimeoutMinutes ?? null;
   const idleDetection = tracking?.pauseWhenIdle ?? true;
   const summary = report.summary;
   const empty = summary !== null && summary.timeline.length === 0;
+  const waiting = report.loading || (summary !== null && !empty && toolHistory.pending);
 
   return (
     <div className="app-page">
       <PageHeader
-        title="Today"
-        subtitle={<span className="sp-num">{longDate(report.anchorMs, report.timeZone)}</span>}
-        actions={<span className="app-page__note">Automatically measured</span>}
+        title="Home"
+        subtitle={<span className="sp-num">Today · {longDate(report.anchorMs, report.timeZone)}</span>}
+        actions={<Button size="sm" onClick={() => onNavigate('time')}>Open Activities</Button>}
       />
 
       <StatusHero />
+
+      <GettingStarted onNavigate={onNavigate} recordedToday={summary !== null && !empty} />
 
       {report.error ? (
         <ErrorBanner title="Today’s activity could not be loaded" error={report.error} onRetry={report.reload} />
@@ -54,9 +60,9 @@ export function HomeView({ onNavigate }: { onNavigate: (route: Route) => void })
         idleDetection={idleDetection}
       />
 
-      {report.loading ? (
-        <Card title="Timeline">
-          <Skeleton height={30} />
+      {waiting ? (
+        <Card title="Today’s activity">
+          <Skeleton height={60} />
         </Card>
       ) : summary ? (
         empty ? (
@@ -66,38 +72,14 @@ export function HomeView({ onNavigate }: { onNavigate: (route: Route) => void })
             </EmptyState>
           </Card>
         ) : (
-          <>
-            <Card title="Timeline" description="Each block is one stretch in one app. Hatched = idle.">
-              {/* The range the summary was computed for: at midnight `report.range` is already the
-                  new day while the previous day's data is still on screen. */}
-              <DayTimeline
-                summary={summary}
-                range={summary.range}
-                colors={colors}
-                timeZone={report.timeZone}
-                live
-                stale={report.stale}
-              />
+          <div className="app-grid-2">
+            <Card title="Top applications" description="Active time today, with idle time hatched">
+              <ApplicationBars summary={summary} limit={HOME_APP_LIMIT} stale={report.stale} />
             </Card>
-            <div className="app-grid-2">
-              <Card
-                title="Time by application"
-                description="Active time, with idle time hatched"
-                actions={
-                  summary.byApplication.length > HOME_APP_LIMIT ? (
-                    <Button size="sm" variant="ghost" onClick={() => onNavigate('time')}>
-                      All {summary.byApplication.length}
-                    </Button>
-                  ) : null
-                }
-              >
-                <ApplicationBars summary={summary} colors={colors} limit={HOME_APP_LIMIT} stale={report.stale} />
-              </Card>
-              <Card title="Recent intervals" flush>
-                <IntervalList summary={summary} colors={colors} timeZone={report.timeZone} />
-              </Card>
-            </div>
-          </>
+            <Card title="Recent intervals" flush>
+              <IntervalList summary={summary} colors={colors} timeZone={report.timeZone} limit={4} />
+            </Card>
+          </div>
         )
       ) : !report.error ? (
         <Card>

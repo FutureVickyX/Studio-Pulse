@@ -66,10 +66,12 @@ export function formatRelative(iso: string, now = Date.now()): string {
   return formatWhen(iso, now);
 }
 
+// Long lists format thousands of times; making a formatter is the slow part.
+const clock = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', timeZone: TIME_ZONE });
+
 export function formatClock(iso: string): string {
   const ms = Date.parse(iso);
-  if (Number.isNaN(ms)) return '';
-  return new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', timeZone: TIME_ZONE }).format(ms);
+  return Number.isNaN(ms) ? '' : clock.format(ms);
 }
 
 export { formatDuration };

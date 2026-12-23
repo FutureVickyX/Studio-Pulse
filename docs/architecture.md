@@ -30,8 +30,8 @@ information without turning the app into employee surveillance._
 | Local export and deletion of tracking history | |
 
 In Phase 1, the Phase-2 surfaces (Tasks, Notes, Projects, Team) were disabled navigation
-entries. Since Phase 2B, Tasks, Notes and Projects open the team workspace in the browser (§7,
-`open_workspace`) and Team opens Settings › Workspace. No page shows fabricated data.
+entries. Since Phase 2B, Tasks, Notes and Projects open the team workspace in its own window (§7,
+`open_workspace`) and Team is a page of its own. No page shows fabricated data.
 
 ---
 
@@ -428,13 +428,15 @@ icon, emit fake tracker events, or read image files by path.
 | `get_sync_status` | – | `SyncOverview` | ✓ | |
 | `sync_now` | – | `SyncOverview` | ✓ | |
 | `claim_local_history` | – | `SyncOverview` | ✓ | |
-| `open_workspace` | `{ section: WorkspaceSection }` | `void` | ✓ | |
+| `open_workspace` | `{ section: WorkspaceSection, browser?: boolean }` | `void` | ✓ | |
 
 The account and sync commands are Phase 2A ([supabase.md](supabase.md)); passwords pass through
-`sign_in` / `sign_up` to Rust and never come back. `open_workspace` (Phase 2B) opens
-`<workspace URL>/#/<section>` in the default browser with `ShellExecuteW`. The URL is compiled in
-from `STUDIO_PULSE_WORKSPACE_URL` and validated (https, or http on localhost). The webview only
-picks one of five fixed sections, never the address.
+`sign_in` / `sign_up` to Rust and never come back. `open_workspace` validates the build-time
+`STUDIO_PULSE_WORKSPACE_URL` and appends one of eight fixed section routes. By default it opens
+or focuses the `team-workspace` WebView2 window. That label has no capabilities, and navigation
+is restricted to the configured origin. The remote page signs in independently and never receives
+the native tracker's credentials. An explicit browser action uses `ShellExecuteW` on the same
+fixed route.
 
 Errors serialize as `{ code, message }` with `code ∈ validation | not_found | startup_registration |
 storage | platform | internal`. Messages never contain file contents or window titles.
@@ -479,7 +481,7 @@ or surface Windows' StartupApproved state. Both are explicit requirements here.
 
 ## 9. Windows, tray and background behaviour
 
-- **Main window** (`main`): native frame, dark theme, created hidden and shown by Rust after the
+- **Main window** (`main`): native frame, dark by default, created hidden and shown by Rust after the
   startup decision. With **Minimize to tray** on, close and minimize hide it and tracking
   continues. With it off, close quits.
 - **Indicator window** (`indicator`): frameless, 320×200, always on top, no taskbar entry. It
@@ -504,8 +506,8 @@ tracking: { enabled: true, startAutomatically: true, pauseWhenIdle: true,
 onboarding: { completed: false, completedAt: null }
 ```
 
-`general.theme` is still stored and validated, so existing settings keep loading, but nothing reads
-it: the app has one colour palette and no theme switch.
+`general.theme` controls the local main window and compact tracker. Both default to dark.
+The system option follows Windows appearance changes. The hosted workspace styles are independent.
 
 - **Tracking starts only after onboarding**, where the user sees what is and isn't tracked and
   picks the applications to monitor.
@@ -536,8 +538,8 @@ first checked by its PE subsystem. All of it is used in memory and never stored 
 record holds only the matched tool's id and name, exactly like any other application. Nothing new
 is uploaded.
 
-Local-first: in Phase 1 nothing leaves the device. The Privacy settings page shows every stored
-field, row counts, the database location, export (JSON/CSV) and deletion. See `docs/privacy.md`.
+Local-first: nothing leaves the device until you sign in and choose a workspace. Export (JSON/CSV) has
+its own settings page and deletion is under General. See `docs/privacy.md`.
 
 ---
 
@@ -551,13 +553,26 @@ field, row counts, the database location, export (JSON/CSV) and deletion. See `d
   resolution, local-day splitting (DST-safe), per-app, per-category and per-day totals,
   percentages and trends are all pure functions, unit-tested, and reused by the Phase-2 web
   dashboard.
-- `@studio-pulse/ui` holds design tokens (CSS variables, one colour palette) and primitives. The
+- `@studio-pulse/ui` holds design tokens (CSS variables with local theme overrides) and primitives. The
   UI fonts (Instrument Sans, Redaction 35) are bundled from @fontsource (OFL) and the mono face is
   Windows' Cascadia Mono, so nothing is fetched at runtime.
-- Navigation: Home, Tasks†, Notes†, Projects†, Time, Team, Settings. †Opens the team workspace
-  in the browser when the build links to one (otherwise shown disabled with an explanation). Team
-  opens Settings › Workspace. Keyboard: `Ctrl+1…7` goes to each section (Ctrl+2, 3, 4 open the
-  workspace), `Ctrl+,` opens Settings, `Ctrl+Shift+P` pauses or resumes.
+- Desktop navigation has Home, Activities (the existing `time` route: this device's own history),
+  Team (members and invitations, also a tab of Settings) and Settings, with the settings pages under
+  it. The heatmap above them opens Activities. **Team workspace** lists the pages of the separate team
+  window: Overview, Projects, Tasks, Notes, Time (synced entries) and Analytics. Automation and "Open
+  workspace in browser" are links on the Team page. Tracking status, pause and the profile stay at
+  the bottom while the navigation scrolls; the profile menu has Notifications, Account and Log out.
+  Account opens Settings › Profile, where you sign in and choose the workspace. The version is at the end
+  of Settings › General, and `?` lists the shortcuts. Both apps share the sidebar
+  (`sidebar.tsx` in the UI package): Ctrl+B collapses it to icons. Ctrl+K finds pages and settings. Ctrl+1 through Ctrl+7
+  keep the original section shortcuts. Ctrl+Shift+P pauses or resumes.
+- Activities opens with "Tools over time", a stacked area chart of daily active time in the major
+  apps over the last 3 months, 30 or 7 days, apart from the page's own filters. The finished days
+  are read once per local day and kept while the window is open; only yesterday (its last interval can
+  still be shortened after midnight) and today are polled. The chart uses shades of one colour in the
+  order of the stack: six in the dark theme; in the light theme the top three have their own and the
+  rest share one. The bars on Home are one colour too. The timeline and the lists keep a colour per
+  app, set by the same 90 days.
 
 ---
 
@@ -589,7 +604,8 @@ Phase 2A is built; the full operator guide is [docs/supabase.md](supabase.md).
   result per entry. Rows are marked `synced` only on confirmation. Invalid rows are kept as
   `failed`. Transient failures back off (5 s to 15 min, ±20 % jitter). This deliberately differs
   from the Phase 1 seam note: only **closed** intervals sync, so remote rows are immutable and no
-  revision merge is needed.
+  revision merge is needed. The open interval goes to a separate table, `live_activity`, one row per
+  device ([supabase.md §6](supabase.md#live-activity)).
 - **Identity**. Sign-in happens in Rust (Supabase Auth REST). The refresh token lives in Windows
   Credential Manager; the access token stays in memory; the webview never sees either. New
   intervals are stamped with the signed-in user id. Intervals recorded while signed out are

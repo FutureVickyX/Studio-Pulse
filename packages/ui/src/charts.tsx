@@ -1,5 +1,11 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { CSSProperties, KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
+import type {
+  CSSProperties,
+  KeyboardEvent as ReactKeyboardEvent,
+  PointerEvent as ReactPointerEvent,
+  ReactNode,
+  RefObject,
+} from 'react';
 import { cx } from './cx';
 import { durationTicks, formatAxisDuration } from './scales';
 import { TOTAL_COLOR } from './seriesColors';
@@ -113,6 +119,8 @@ export interface ChartTooltipContent {
   title: ReactNode;
   subtitle?: ReactNode;
   rows?: ReadonlyArray<ChartTooltipRow>;
+  /** The rows are the parts of this: names on the left, values in one column, the total under a rule. */
+  total?: ChartTooltipRow;
 }
 
 export interface TooltipAnchor {
@@ -153,7 +161,19 @@ export function ChartTooltip({ content, anchor }: { content: ChartTooltipContent
     >
       <div className="sp-chart-tip__title">{content.title}</div>
       {content.subtitle ? <div className="sp-chart-tip__subtitle">{content.subtitle}</div> : null}
-      {content.rows && content.rows.length > 0 ? (
+      {content.total ? (
+        <div className="sp-chart-tip__parts">
+          {[...(content.rows ?? []), content.total].map((row) => (
+            <div key={row.id} className="sp-chart-tip__row">
+              <span className="sp-chart-tip__label">
+                {row.color ? <Swatch color={row.color} shape="dot" /> : null}
+                {row.label}
+              </span>
+              <span className="sp-chart-tip__value">{row.value}</span>
+            </div>
+          ))}
+        </div>
+      ) : content.rows && content.rows.length > 0 ? (
         <div className="sp-chart-tip__rows">
           {content.rows.map((row) => (
             <div key={row.id} className="sp-chart-tip__row">
@@ -173,7 +193,7 @@ export function ChartTooltip({ content, anchor }: { content: ChartTooltipContent
 }
 
 /** Tooltip state shared by the charts: pointer-driven or focus-driven. */
-function useChartTooltip<K>() {
+export function useChartTooltip<K>() {
   const [active, setActive] = useState<{ key: K; anchor: TooltipAnchor } | null>(null);
   return {
     active,
@@ -189,6 +209,34 @@ function useChartTooltip<K>() {
       setActive(null);
     },
   };
+}
+
+/** The width an SVG chart draws at: its container's, measured, unless the caller fixes it. */
+export function useChartWidth(container: RefObject<HTMLElement | null>, fixedWidth?: number): number {
+  const [measuredWidth, setMeasuredWidth] = useState(0);
+  useLayoutEffect(() => {
+    if (fixedWidth !== undefined) return;
+    const element = container.current;
+    if (!element) return;
+    setMeasuredWidth(element.clientWidth);
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) setMeasuredWidth(Math.floor(entry.contentRect.width));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [container, fixedWidth]);
+  return Math.max(0, fixedWidth ?? measuredWidth);
+}
+
+/** The mark an arrow key, Home or End moves to out of `count`; null for any other key. */
+export function stepIndex(key: string, current: number | null, count: number): number | null {
+  if (count === 0) return null;
+  if (key === 'ArrowRight') return current === null ? 0 : Math.min(count - 1, current + 1);
+  if (key === 'ArrowLeft') return current === null ? count - 1 : Math.max(0, current - 1);
+  if (key === 'Home') return 0;
+  if (key === 'End') return count - 1;
+  return null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -363,17 +411,12 @@ export function TimelineStrip({
   }
 
   function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (visible.length === 0) return;
-    let next: number | null = null;
-    if (event.key === 'ArrowRight') next = focusIndex === null ? 0 : Math.min(visible.length - 1, focusIndex + 1);
-    else if (event.key === 'ArrowLeft') next = focusIndex === null ? visible.length - 1 : Math.max(0, focusIndex - 1);
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = visible.length - 1;
-    else if (event.key === 'Escape') {
+    if (event.key === 'Escape') {
       setFocusIndex(null);
       tip.clear();
       return;
     }
+    const next = stepIndex(event.key, focusIndex, visible.length);
     if (next === null) return;
     event.preventDefault();
     setFocusIndex(next);
@@ -481,8 +524,8 @@ export interface ColumnChartProps {
   stale?: boolean;
 }
 
-const AXIS_LEFT = 44;
-const AXIS_BOTTOM = 22;
+export const AXIS_LEFT = 44;
+export const AXIS_BOTTOM = 22;
 const MAX_BAR = 24;
 const GAP = 2;
 const RADIUS = 4;
@@ -511,23 +554,11 @@ export function ColumnChart({
   'aria-label': ariaLabel,
 }: ColumnChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(0);
+  const width = useChartWidth(containerRef);
   const [focusIndex, setFocusIndex] = useState<number | null>(null);
   const [focusAnchor, setFocusAnchor] = useState<TooltipAnchor | null>(null);
   const tip = useChartTooltip<number>();
   const patternId = `sp-hatch-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
-
-  useLayoutEffect(() => {
-    const element = containerRef.current;
-    if (!element) return;
-    setWidth(element.clientWidth);
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (entry) setWidth(Math.floor(entry.contentRect.width));
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
 
   const max = Math.max(1, yTicks[yTicks.length - 1] ?? 1);
   const plotWidth = Math.max(0, width - AXIS_LEFT);
@@ -538,17 +569,12 @@ export function ColumnChart({
   const y = (value: number) => height - (Math.max(0, value) / max) * height;
 
   function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (data.length === 0) return;
-    let next: number | null = null;
-    if (event.key === 'ArrowRight') next = focusIndex === null ? 0 : Math.min(data.length - 1, focusIndex + 1);
-    else if (event.key === 'ArrowLeft') next = focusIndex === null ? data.length - 1 : Math.max(0, focusIndex - 1);
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = data.length - 1;
-    else if (event.key === 'Escape') {
+    if (event.key === 'Escape') {
       setFocusIndex(null);
       setFocusAnchor(null);
       return;
     }
+    const next = stepIndex(event.key, focusIndex, data.length);
     if (next === null) return;
     event.preventDefault();
     tip.clear();
@@ -694,10 +720,10 @@ export interface AreaChartProps {
   stale?: boolean;
 }
 
-const DOT_RADIUS = 3.5;
+export const DOT_RADIUS = 3.5;
 
 /** Two decimals are plenty for SVG coordinates and keep long series' paths short. */
-function coord(value: number): number {
+export function coord(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
@@ -718,23 +744,10 @@ export function AreaChart({
   'aria-label': ariaLabel,
 }: AreaChartProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const [measuredWidth, setMeasuredWidth] = useState(0);
+  const width = useChartWidth(containerRef, fixedWidth);
   const [focusIndex, setFocusIndex] = useState<number | null>(null);
   const [focusAnchor, setFocusAnchor] = useState<TooltipAnchor | null>(null);
   const tip = useChartTooltip<number>();
-
-  useLayoutEffect(() => {
-    if (fixedWidth !== undefined) return;
-    const element = containerRef.current;
-    if (!element) return;
-    setMeasuredWidth(element.clientWidth);
-    const observer = new ResizeObserver((entries) => {
-      const entry = entries[0];
-      if (entry) setMeasuredWidth(Math.floor(entry.contentRect.width));
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [fixedWidth]);
 
   useEffect(() => {
     if (focusIndex !== null && focusIndex >= data.length) setFocusIndex(data.length ? data.length - 1 : null);
@@ -745,7 +758,6 @@ export function AreaChart({
     [yTicks, data],
   );
 
-  const width = Math.max(0, fixedWidth ?? measuredWidth);
   const empty = data.length === 0;
   const max = Math.max(1, ticks[ticks.length - 1] ?? 1);
   const plotWidth = Math.max(0, width - AXIS_LEFT);
@@ -761,17 +773,12 @@ export function AreaChart({
     points.length > 0 ? `M${coord(xAt(0))},${height} L${points.join(' L')} L${coord(xAt(data.length - 1))},${height} Z` : '';
 
   function onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if (data.length === 0) return;
-    let next: number | null = null;
-    if (event.key === 'ArrowRight') next = focusIndex === null ? 0 : Math.min(data.length - 1, focusIndex + 1);
-    else if (event.key === 'ArrowLeft') next = focusIndex === null ? data.length - 1 : Math.max(0, focusIndex - 1);
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = data.length - 1;
-    else if (event.key === 'Escape') {
+    if (event.key === 'Escape') {
       setFocusIndex(null);
       setFocusAnchor(null);
       return;
     }
+    const next = stepIndex(event.key, focusIndex, data.length);
     if (next === null) return;
     event.preventDefault();
     tip.clear();
@@ -877,12 +884,12 @@ export function AreaChart({
 }
 
 /** The focused point's readout as plain text, for screen readers (the tooltip itself is hidden from them). */
-function AreaReadout({ content }: { content: ChartTooltipContent }) {
+export function AreaReadout({ content }: { content: ChartTooltipContent }) {
   return (
     <>
       {content.title}
       {content.subtitle ? <>. {content.subtitle}</> : null}
-      {(content.rows ?? []).map((row) => (
+      {[...(content.rows ?? []), ...(content.total ? [content.total] : [])].map((row) => (
         <span key={row.id}>
           . {row.label}: {row.value}
         </span>

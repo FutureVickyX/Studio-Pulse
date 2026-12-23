@@ -70,10 +70,23 @@ Everything is recorded on your computer first, in a SQLite database at:
 %APPDATA%\com.studiopulse.desktop\studio-pulse.sqlite3
 ```
 
-Without an account nothing leaves the computer. If you sign in and choose a workspace in
-**Settings › Sync**, closed intervals are uploaded to that workspace's Supabase project. The
-interval still open is never uploaded. Intervals recorded while signed out are uploaded only after
-you claim them in Settings › Sync. The uploaded fields are listed in the
+The **Team workspace** window loads the hosted site when you open it. It uses its own web
+session in WebView2. It cannot read the tracker database or the tracker's Windows credentials.
+On a shared computer, log out of the workspace and the desktop account separately.
+
+Tracking records stay local until you sign in and choose a workspace in **Settings › Profile**.
+From then on:
+
+- Each interval is uploaded to that workspace's Supabase project as soon as it ends.
+- While one is open, the workspace also holds what you are working in **right now**: the
+  application's name, when you switched to it and whether you are idle. It is one row per computer,
+  replaced on every switch and emptied when you pause, sign out or quit. Nobody can read it once your
+  computer has been silent for 90 seconds.
+- The same people see both. That is only you, unless the workspace's owner lets owners and admins see
+  tracked time.
+
+Intervals recorded while signed out are uploaded only after you agree to it on the same page, and one
+that began while signed out is never shown live. The uploaded fields are listed in the
 [Supabase guide](supabase.md#8-what-is-uploaded); nothing under "Never recorded" is among them.
 
 **No telemetry.** Studio Pulse sends no usage statistics, crash reports or other data about how
@@ -100,9 +113,8 @@ you want it gone.
 | Choose which applications are tracked | Onboarding, Settings › Applications |
 | Credit AI coding tools running in a terminal, or stop reading the running-program list | Settings › Applications › Detect AI coding tools in terminals (off by default) |
 | Hide an application from reports without deleting it | Settings › Applications › "In reports". This device's reports only. Synced time still appears in web Analytics (yours, and owners/admins under 'admins' visibility). To keep an application's time off the server, stop tracking it. |
-| See every stored field, row counts and the database location | Settings › Privacy |
-| Export your records (JSON or CSV) | Settings › Privacy › Export |
-| Delete history older than 30 or 90 days, or everything | Settings › Privacy › Delete history. Deleted rows are overwritten in the database file and purged from its write-ahead log, so they can't be recovered with file tools. This deletes the copy on this computer: time already synced to a workspace stays there. |
+| See how much is recorded, and export it (JSON or CSV) | Settings › Export |
+| Delete history older than 30 or 90 days, or everything | Settings › General › Delete history. Deleted rows are overwritten in the database file and purged from its write-ahead log, so they can't be recovered with file tools. This deletes the copy on this computer: time already synced to a workspace stays there. |
 
 Tracking never starts until you finish onboarding, where these points are explained.
 

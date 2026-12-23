@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { RangePreset } from '@studio-pulse/time-engine';
 
 import {
   assignApplicationColors,
@@ -8,7 +9,7 @@ import {
   SERIES_SLOT_COUNT,
 } from '../../../apps/desktop/src/lib/colors';
 import type { ColorCandidate } from '../../../apps/desktop/src/lib/colors';
-import { addDaysToKey, dayAxisLabel, parseDayKeyUtc } from '../../../apps/desktop/src/lib/days';
+import { addDaysToKey, dayAxisLabel, parseDayKeyUtc, rangeDates } from '../../../apps/desktop/src/lib/days';
 
 const candidate = (applicationId: string, activeMs: number): ColorCandidate => ({
   applicationId,
@@ -76,6 +77,14 @@ describe('day keys', () => {
   it('is independent of DST (a key is a calendar day, not an instant)', () => {
     expect(addDaysToKey('2026-03-28', 1)).toBe('2026-03-29');
     expect(addDaysToKey('2026-10-25', 1)).toBe('2026-10-26');
+  });
+
+  it('spells out the dates of a range, unless its name already says them', () => {
+    const dates = (preset: RangePreset, ...days: string[]) => rangeDates({ preset, days }, (day) => day.slice(5));
+    expect(dates('last7', '2026-12-16', '2026-12-21', '2026-12-22')).toBe('12-16 – 12-22');
+    expect(dates('custom', '2026-12-03')).toBe('12-03');
+    expect(dates('today', '2026-12-22')).toBeNull();
+    expect(rangeDates(null, String)).toBeNull();
   });
 
   it('labels columns with weekdays up to a week, day numbers beyond', () => {

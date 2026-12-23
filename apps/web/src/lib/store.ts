@@ -59,6 +59,11 @@ class Query<T> {
     }
   }
 
+  /** New data without counting as a load: a stale query stays stale. */
+  patch(data: T): void {
+    this.emit({ ...this.state, data });
+  }
+
   set(data: T): void {
     this.seq += 1; // a load in flight is now older than this value
     this.stale = false;
@@ -110,12 +115,29 @@ function getEmpty(): QueryState<never> {
   return EMPTY;
 }
 
-/** Mark every query whose key starts with `prefix` stale; refetch the ones on screen. */
-export function invalidate(prefix: string): void {
+/**
+ * Change every loaded value under `prefix`. One that needs a refetch still gets it, and a load in
+ * flight starts again: its answer may be from before this change, and would undo it.
+ */
+export function updateQueries<T>(prefix: string, update: (current: T, key: string) => T): void {
+  for (const [key, query] of queries as Map<string, Query<T>>) {
+    if (!key.startsWith(prefix)) continue;
+    const current = query.state.data;
+    const next = current === undefined ? undefined : update(current, key);
+    if (next !== undefined && next !== current) query.patch(next);
+    if (query.state.loading) void query.load();
+  }
+}
+
+/**
+ * Mark every query whose key starts with `prefix` stale; refetch the ones on screen. One that
+ * `refetch` turns down stays as it is until it is next opened.
+ */
+export function invalidate(prefix: string, refetch: (key: string) => boolean = () => true): void {
   for (const [key, query] of queries) {
     if (!key.startsWith(prefix)) continue;
     query.stale = true;
-    if (query.watched) void query.load();
+    if (query.watched && refetch(key)) void query.load();
   }
 }
 

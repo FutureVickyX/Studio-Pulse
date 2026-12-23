@@ -24,7 +24,7 @@ import {
   IconPencil,
   IconPlus,
   IconRefresh,
-  IconSearch,
+  SearchInput,
   IconSettings,
   IconTrash,
   Select,
@@ -69,14 +69,6 @@ async function saveApplication(input: ApplicationInput): Promise<ApplicationDefi
   return call('save_application', { input: checked.value });
 }
 
-function matcherSummary(matchers: readonly ProcessMatcher[]): string {
-  const first = matchers[0];
-  if (!first) return 'No matchers';
-  const named = first.pathIncludes ? `${first.exe} in …${first.pathIncludes}…` : first.exe;
-  const head = first.host === 'terminal' ? `${named} in a terminal` : named;
-  return matchers.length > 1 ? `${head} +${matchers.length - 1}` : head;
-}
-
 // ---------------------------------------------------------------------------------------------
 // Page
 // ---------------------------------------------------------------------------------------------
@@ -90,12 +82,12 @@ type DialogState =
 
 export function ApplicationsSettings() {
   const applications = useApplications();
+  const search = useRef<HTMLInputElement>(null);
   const settings = useSettings();
   const detectTerminalTools = settings.data?.tracking.detectTerminalTools ?? false;
   const [query, setQuery] = useState('');
   const [dialog, setDialog] = useState<DialogState>({ kind: 'none' });
   const [notice, setNotice] = useState<string | null>(null);
-  const searchId = useId();
 
   const groups = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -120,20 +112,16 @@ export function ApplicationsSettings() {
   return (
     <>
       <div className="app-toolbar">
-        <div className="app-search">
-          <IconSearch size={14} className="app-search__icon" />
-          <label htmlFor={searchId} className="sp-visually-hidden">
-            Search applications
-          </label>
-          <TextInput
-            id={searchId}
-            type="search"
-            inputSize="sm"
-            placeholder="Search applications or .exe names"
-            value={query}
-            onChange={(event) => setQuery(event.currentTarget.value)}
-          />
-        </div>
+        <SearchInput
+          inputRef={search}
+          className="app-search"
+          aria-label="Search applications"
+          size="sm"
+          placeholder="Search applications"
+          value={query}
+          onValueChange={setQuery}
+          loading={applications.loading}
+        />
         <div className="app-toolbar__actions">
           <Button size="sm" variant="ghost" icon={<IconRefresh size={14} />} onClick={() => setDialog({ kind: 'reset' })}>
             Reset to defaults
@@ -145,7 +133,10 @@ export function ApplicationsSettings() {
       </div>
 
       {notice ? (
-        <Banner tone="success" compact action={<Button size="sm" variant="ghost" onClick={() => setNotice(null)}>Dismiss</Button>}>
+        <Banner tone="success" compact onDismiss={() => {
+          setNotice(null);
+          search.current?.focus();
+        }}>
           {notice}
         </Banner>
       ) : null}
@@ -279,7 +270,7 @@ function TerminalDetectionCard() {
           the editor.
         </p>
         <p className="app-field-hint">
-          Limits: since 1.18 every Windows Terminal window and tab runs in one WindowsTerminal.exe, so the label means “some
+          Limits: since 1.18 every Windows Terminal window and tab runs in one program, so the label means “some
           Windows Terminal window was in front while Claude Code ran in any tab of any window”. Gemini CLI is missed. Consoles
           handed off to Windows Terminal as the default terminal may be missed. WSL is invisible, and so are elevated terminals
           while Studio Pulse runs unelevated.
@@ -358,9 +349,6 @@ function ApplicationRow({
                 className="app-apps__rename"
                 onClick={() => setRenaming(true)}
               />
-            </span>
-            <span className="app-apps__matchers sp-mono sp-truncate" title={app.matchers.map((m) => m.exe).join(', ')}>
-              {matcherSummary(app.matchers)}
             </span>
             {hint ? (
               <span id={hintId} className="app-apps__hint">
@@ -840,13 +828,13 @@ function AddApplicationDialog({
       {step === 'source' ? (
         <div className="app-running">
           <div className="app-running__toolbar">
-            <TextInput
-              type="search"
-              inputSize="sm"
+            <SearchInput
+              size="sm"
+              loading={loadingRunning}
               aria-label="Filter running applications"
               placeholder="Filter running apps"
               value={filter}
-              onChange={(event) => setFilter(event.currentTarget.value)}
+              onValueChange={setFilter}
             />
             <Button size="sm" variant="ghost" icon={<IconRefresh size={13} />} pending={loadingRunning} onClick={() => void loadRunning()}>
               Refresh

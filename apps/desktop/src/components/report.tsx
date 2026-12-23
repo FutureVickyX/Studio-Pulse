@@ -18,9 +18,11 @@ import {
 import type { BarListRow, ColumnDatum, LegendItem, TimelineItem } from '@studio-pulse/ui';
 import { useNow } from '../hooks/useLive';
 import { durationTicks, formatAxisDuration, timelineTicks, timelineWindow } from '../lib/chartScales';
-import { assignApplicationColors, colorFor, TOTAL_COLOR } from '../lib/colors';
+import { colorFor, TOTAL_COLOR } from '../lib/colors';
 import { addDaysToKey, dayAxisLabel } from '../lib/days';
 import { clockTime, timeRange, UI_LOCALE } from '../lib/format';
+import { pageApplicationColors } from '../lib/toolHistory';
+import type { ToolHistory } from '../lib/toolHistory';
 
 const long = (ms: number) => formatDuration(ms, 'long');
 const short = (ms: number) => formatDuration(ms, 'compact');
@@ -29,15 +31,16 @@ const short = (ms: number) => formatDuration(ms, 'compact');
 // Colour map
 // ---------------------------------------------------------------------------------------------
 
+/** The colour map of a page: from the 90-day history when there is one, else from the page's own summary. */
 export function useApplicationColors(
   summary: UsageSummary | null,
   applications: readonly ApplicationDefinition[] | undefined,
+  history: ToolHistory | null,
 ): Map<string, string> {
-  return useMemo(() => {
-    const order = new Map<string, number>();
-    (applications ?? []).forEach((app, index) => order.set(app.id, app.sortOrder * 10_000 + index));
-    return assignApplicationColors(summary?.byApplication ?? [], order);
-  }, [summary, applications]);
+  return useMemo(
+    () => pageApplicationColors(history, summary?.byApplication ?? [], applications ?? []),
+    [summary, applications, history],
+  );
 }
 
 export const ACTIVE_IDLE_LEGEND: LegendItem[] = [
@@ -101,7 +104,11 @@ export function UsageStats({
 // Time by application (bar list)
 // ---------------------------------------------------------------------------------------------
 
-function applicationTooltip(usage: ApplicationUsage, color: string) {
+/** One colour for every bar: each has its application's name beside it. */
+const BAR_COLOR = 'var(--sp-accent)';
+
+function applicationTooltip(usage: ApplicationUsage) {
+  const color = BAR_COLOR;
   return {
     title: usage.name,
     subtitle: APP_CATEGORY_LABELS[usage.category],
@@ -116,36 +123,31 @@ function applicationTooltip(usage: ApplicationUsage, color: string) {
 
 export function ApplicationBars({
   summary,
-  colors,
   limit,
   stale = false,
 }: {
   summary: UsageSummary;
-  colors: ReadonlyMap<string, string>;
   limit?: number;
   stale?: boolean;
 }) {
   const rows = useMemo<BarListRow[]>(() => {
     const list = limit ? summary.byApplication.slice(0, limit) : summary.byApplication;
-    return list.map((usage) => {
-      const color = colorFor(colors, usage.applicationId);
-      return {
-        id: usage.applicationId,
-        label: usage.name,
-        color,
-        segments: [
-          { value: usage.activeMs, variant: 'solid' },
-          { value: usage.idleMs, variant: 'hatched' },
-        ],
-        primary: short(usage.activeMs),
-        secondary: usage.idleMs > 0 ? `${short(usage.idleMs)} idle` : formatShare(usage.activeShare),
-        tooltip: applicationTooltip(usage, color),
-        ariaLabel: `${usage.name}: ${long(usage.activeMs)} active, ${long(usage.idleMs)} idle, ${formatShare(
-          usage.activeShare,
-        )} of active time`,
-      };
-    });
-  }, [summary, colors, limit]);
+    return list.map((usage) => ({
+      id: usage.applicationId,
+      label: usage.name,
+      color: BAR_COLOR,
+      segments: [
+        { value: usage.activeMs, variant: 'solid' },
+        { value: usage.idleMs, variant: 'hatched' },
+      ],
+      primary: short(usage.activeMs),
+      secondary: usage.idleMs > 0 ? `${short(usage.idleMs)} idle` : formatShare(usage.activeShare),
+      tooltip: applicationTooltip(usage),
+      ariaLabel: `${usage.name}: ${long(usage.activeMs)} active, ${long(usage.idleMs)} idle, ${formatShare(
+        usage.activeShare,
+      )} of active time`,
+    }));
+  }, [summary, limit]);
   const max = summary.byApplication.reduce((acc, usage) => Math.max(acc, usage.foregroundMs), 0);
   return <BarList rows={rows} max={max} stale={stale} aria-label="Time by application" />;
 }
@@ -259,12 +261,12 @@ export function DayTimeline({
     const entries = summary.byApplication
       .filter((usage) => seen.has(usage.applicationId))
       .map((usage) => ({ id: usage.applicationId, label: usage.name, color: colorFor(colors, usage.applicationId) }));
-    // One "Other" entry for folded applications.
+    // One "Other" entry for folded applications; one alone keeps its name.
     const folded = entries.filter((entry) => entry.color === 'var(--sp-series-other)');
     const named = entries.filter((entry) => entry.color !== 'var(--sp-series-other)');
     return [
       ...named,
-      ...(folded.length > 0 ? [{ id: 'other', label: `Other (${folded.length})`, color: 'var(--sp-series-other)' }] : []),
+      ...(folded.length > 1 ? [{ id: 'other', label: `Other (${folded.length})`, color: 'var(--sp-series-other)' }] : folded),
       { id: 'idle', label: 'Idle', color: TOTAL_COLOR, variant: 'hatched' as const },
     ];
   }, [summary, colors]);

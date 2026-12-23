@@ -26,6 +26,7 @@ const db = useDatabase();
 
 /** Every table in `public`; the privilege suite asserts this list is complete. */
 const TABLES = [
+  'live_activity',
   'notifications', 'notification_preferences', 'workspace_automation_settings',
   'notes',
   'profiles',
@@ -56,6 +57,7 @@ const RPC_CALLS: ReadonlyArray<[string, string, (world: World) => unknown[]]> = 
   ['authorize_automation_worker','select public.authorize_automation_worker($1)',()=>['untrusted']],
   ['finish_automation_job','select public.finish_automation_job(null,null,null)',()=>[]],
   ['fail_automation_job',"select public.fail_automation_job(null,null,'network')",()=>[]],
+  ['set_live_activity', 'select public.set_live_activity($1, gen_random_uuid(), null, false)', (w) => [w.wsA]],
   ['create_workspace', `select public.create_workspace($1)`, () => ['Anon studio']],
   [
     'create_invitation',
@@ -148,7 +150,7 @@ describe('anon key', () => {
     const column =
       table === 'workspace_members'
         ? 'role'
-        : table === 'notification_preferences' || table === 'workspace_automation_settings'
+        : table === 'live_activity' || table === 'notification_preferences' || table === 'workspace_automation_settings'
           ? 'workspace_id'
           : table === 'project_milestone_tasks' || table === 'project_deliverable_tasks'
             ? 'task_id'

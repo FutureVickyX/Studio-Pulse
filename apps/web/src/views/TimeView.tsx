@@ -3,15 +3,17 @@
  * tasks. Attribution is always an explicit choice: nothing is inferred from application names.
  */
 
-import { useMemo, useState } from 'react';
+import { memo, useCallback, useMemo, useState } from 'react';
 import { resolveRange } from '@studio-pulse/time-engine';
 import type { RangePreset } from '@studio-pulse/time-engine';
 import { Button, Card, Checkbox, EmptyState, IconClock, IconMonitor, IconPause, IconPulse, SegmentedControl, Select } from '@studio-pulse/ui';
 
+import { useMyLiveTime } from '../app/live';
 import { useToday } from '../app/useToday';
 import * as api from '../lib/api';
 import { applicationsIn, filterEntries, totals, totalsBy } from '../lib/time';
-import type { TimeEntry } from '../lib/time';
+import type { TimeEntry, TimeFilter } from '../lib/time';
+import { LiveNow } from './LiveNow';
 import { TIME_ZONE, formatClock, formatDay, formatDuration } from '../lib/format';
 import { localDayKey } from '@studio-pulse/time-engine';
 import { LoadingRows, PageHeader, ProblemBanner, ProjectSelect, SummaryTile, useAction } from '../components/common';
@@ -42,13 +44,13 @@ export function TimeView() {
   const time = useMyTime(fromIso, toIso);
 
   const entries = time.data ?? [];
-  const shown = filterEntries(entries, {
+  const filter: TimeFilter = {
     startMs: range.startMs,
     endMs: range.endMs,
     applicationId: applicationId === ANY ? null : applicationId,
     projectId: attribution === ANY ? null : attribution === UNATTRIBUTED ? 'unattributed' : attribution,
-  });
-  const sum = totals(shown);
+  };
+  const shown = filterEntries(entries, filter);
   const byProject = totalsBy(shown, (e) => e.project_id);
   const projectName = (id: string | null) => (id ? ((projects.data ?? []).find((p) => p.id === id)?.name ?? 'Another project') : 'Unattributed');
   const taskTitle = (id: string | null) => (id ? (tasks.data ?? []).find((t) => t.id === id)?.title : undefined);
@@ -56,14 +58,14 @@ export function TimeView() {
   const selectedShown = shown.filter((e) => selected.has(e.id));
   const projectTasks = (tasks.data ?? []).filter((t) => t.project_id === targetProject && t.status !== 'archived');
 
-  function toggle(id: string, on: boolean) {
+  const toggle = useCallback((id: string, on: boolean) => {
     setSelected((current) => {
       const next = new Set(current);
       if (on) next.add(id);
       else next.delete(id);
       return next;
     });
-  }
+  }, []);
 
   async function apply(target: { projectId: string | null; taskId: string | null }) {
     const ids = selectedShown.map((e) => e.id);
@@ -125,15 +127,11 @@ export function TimeView() {
 
       {time.problem ? <ProblemBanner problem={time.problem} onRetry={() => void time.reload()} /> : null}
 
-      <section className="web-summary" aria-label="Totals for the shown sessions">
-        <SummaryTile icon={IconPulse} label="Active" value={formatDuration(sum.activeMs)} />
-        <SummaryTile icon={IconPause} label="Idle" value={formatDuration(sum.idleMs)} />
-        <SummaryTile icon={IconMonitor} label="In foreground" value={formatDuration(sum.foregroundMs)} />
-        <SummaryTile icon={IconClock} label="Sessions" value={sum.entries} />
-      </section>
+      <LiveNow />
+      <Totals shown={shown} filter={filter} />
       <p className="web-footnote">
         Foreground is the time an app was in front; active excludes idle periods. Both are measured automatically and are not billable
-        time. Sessions recorded on the desktop appear here once they have synced.
+        time. What you’re in now counts as it happens, and joins the list when it ends.
       </p>
       <p className="web-footnote">Days here group sessions by the day they started. Analytics splits sessions at midnight and counts overlapping time once, so totals can differ slightly.</p>
 
@@ -204,14 +202,15 @@ export function TimeView() {
         <Card>
           <EmptyState icon={<IconClock size={22} />} title={entries.length === 0 ? 'No synced sessions in this period' : 'No sessions match'}>
             {entries.length === 0
-              ? 'Sign in to Studio Pulse on your Windows computer and choose this workspace under Settings › Sync. Tracked sessions appear here after they upload.'
+              ? 'Sign in to Studio Pulse on your Windows computer and choose this workspace on your profile, or under Settings › Sync in older versions. Your time then appears here after it uploads.'
               : 'Try another application or attribution filter.'}
           </EmptyState>
         </Card>
       ) : (
         days.map(([day, list]) => {
           const daySum = totals(list);
-          const allSelected = list.every((e) => selected.has(e.id));
+          const selectedCount = list.reduce((count, entry) => count + Number(selected.has(entry.id)), 0);
+          const dayChecked = selectedCount === list.length ? true : selectedCount > 0 ? 'mixed' : false;
           return (
             <Card
               key={day}
@@ -220,7 +219,7 @@ export function TimeView() {
               description={`${formatDuration(daySum.activeMs)} active · ${formatDuration(daySum.foregroundMs)} foreground`}
               actions={
                 <Checkbox
-                  checked={allSelected}
+                  checked={dayChecked}
                   label="Select day"
                   onChange={(on) =>
                     setSelected((current) => {
@@ -237,29 +236,8 @@ export function TimeView() {
             >
               <ul className="web-sessions">
                 {list.map((entry) => (
-                  <li key={entry.id} className="web-session">
-                    <Checkbox
-                      checked={selected.has(entry.id)}
-                      label={<span className="sp-visually-hidden">Select {entry.application_name} at {formatClock(entry.started_at)}</span>}
-                      onChange={(on) => toggle(entry.id, on)}
-                    />
-                    <span className="web-session__app">{entry.application_name}</span>
-                    <span className="web-session__time">
-                      {formatClock(entry.started_at)}–{formatClock(entry.ended_at)}
-                    </span>
-                    <span className={`web-session__kind web-session__kind--${entry.kind}`}>{entry.kind === 'active' ? 'Active' : 'Idle'}</span>
-                    <span className="web-session__duration">{formatDuration(entry.active_ms + entry.idle_ms)}</span>
-                    <span className="web-session__work">
-                      {entry.project_id ? (
-                        <>
-                          {projectName(entry.project_id)}
-                          {taskTitle(entry.task_id) ? ` › ${taskTitle(entry.task_id)}` : ''}
-                        </>
-                      ) : (
-                        <span className="web-muted">Unattributed</span>
-                      )}
-                    </span>
-                  </li>
+                  <SessionRow key={entry.id} entry={entry} selected={selected.has(entry.id)} onToggle={toggle}
+                    work={entry.project_id ? [projectName(entry.project_id), taskTitle(entry.task_id)].filter(Boolean).join(' › ') : null} />
                 ))}
               </ul>
             </Card>
@@ -269,6 +247,48 @@ export function TimeView() {
     </div>
   );
 }
+
+/** The shown sessions and the one being recorded now, which moves these figures every second. */
+function Totals({ shown, filter }: { shown: readonly TimeEntry[]; filter: TimeFilter }) {
+  const live = filterEntries(useMyLiveTime(), filter);
+  // Seconds would be noise unless they are moving.
+  const format = (ms: number) => formatDuration(ms, live.length > 0 ? 'clock' : 'compact');
+  const sum = totals([...shown, ...live]);
+  return (
+    <section className="web-summary" aria-label="Totals for the shown sessions">
+      <SummaryTile icon={IconPulse} label="Active" value={format(sum.activeMs)} />
+      <SummaryTile icon={IconPause} label="Idle" value={format(sum.idleMs)} />
+      <SummaryTile icon={IconMonitor} label="In foreground" value={format(sum.foregroundMs)} />
+      <SummaryTile icon={IconClock} label="Sessions" value={sum.entries} />
+    </section>
+  );
+}
+
+/** Kept while its session is unchanged: each upload adds one to what can be thousands. */
+const SessionRow = memo(function SessionRow({ entry, selected, work, onToggle }: {
+  entry: TimeEntry;
+  selected: boolean;
+  /** The project and task it is attributed to. */
+  work: string | null;
+  onToggle: (id: string, on: boolean) => void;
+}) {
+  return (
+    <li className="web-session">
+      <Checkbox
+        checked={selected}
+        label={<span className="sp-visually-hidden">Select {entry.application_name} at {formatClock(entry.started_at)}</span>}
+        onChange={(on) => onToggle(entry.id, on)}
+      />
+      <span className="web-session__app">{entry.application_name}</span>
+      <span className="web-session__time">
+        {formatClock(entry.started_at)}–{formatClock(entry.ended_at)}
+      </span>
+      <span className={`web-session__kind web-session__kind--${entry.kind}`}>{entry.kind === 'active' ? 'Active' : 'Idle'}</span>
+      <span className="web-session__duration">{formatDuration(entry.active_ms + entry.idle_ms)}</span>
+      <span className="web-session__work">{work ?? <span className="web-muted">Unattributed</span>}</span>
+    </li>
+  );
+});
 
 /** Entries by local day, newest day first (entries are already newest first). */
 function groupByDay(entries: readonly TimeEntry[]): [string, TimeEntry[]][] {

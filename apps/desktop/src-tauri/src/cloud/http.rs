@@ -22,8 +22,9 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 
 use super::api::{
-    AuthSession, AuthUser, EntryOutcome, EntryResult, InvitationCreated, RemoteApi, RemoteError,
-    RemoteTimeEntry, SignUpOutcome, TimeEntryVisibility, WorkspaceRole, WorkspaceSummary,
+    AuthSession, AuthUser, EntryOutcome, EntryResult, InvitationCreated, LiveInterval, RemoteApi,
+    RemoteError, RemoteTimeEntry, SignUpOutcome, TimeEntryVisibility, WorkspaceRole,
+    WorkspaceSummary,
 };
 use super::config::SupabaseConfig;
 
@@ -714,6 +715,27 @@ impl RemoteApi for SupabaseHttp {
             &json!({ "p_workspace_id": workspace_id, "p_entries": entries }),
         )?;
         parse_sync_results(value)
+    }
+
+    fn set_live_activity(
+        &self,
+        access_token: &str,
+        workspace_id: &str,
+        device_id: &str,
+        interval: Option<&LiveInterval>,
+        uploaded: bool,
+    ) -> Result<(), RemoteError> {
+        self.rpc(
+            "set_live_activity",
+            access_token,
+            &json!({
+                "p_workspace_id": workspace_id,
+                "p_device_id": device_id,
+                "p_interval": interval,
+                "p_uploaded": uploaded,
+            }),
+        )
+        .map(|_| ())
     }
 
     fn delete_time_entries(&self, access_token: &str, ids: &[String]) -> Result<(), RemoteError> {

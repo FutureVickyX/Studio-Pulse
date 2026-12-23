@@ -1,5 +1,11 @@
 import type { ComponentPropsWithRef, ReactNode } from 'react';
+import { motion } from 'motion/react';
 import { cx } from './cx';
+import { useReduce } from './uistacks/useReduce';
+
+// UI Stacks Button and Icon Button, adapted to Studio Pulse's shared sizes and colours.
+// https://uistacks.dev/components/button · /icon-button (MIT, see uistacks/LICENSE)
+const spring = { type: 'spring', stiffness: 420, damping: 34 } as const;
 
 export function Spinner({ size = 12, label }: { size?: number; label?: string }) {
   return (
@@ -16,7 +22,11 @@ export function Spinner({ size = 12, label }: { size?: number; label?: string })
 export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
-export interface ButtonProps extends ComponentPropsWithRef<'button'> {
+type NativeButton = Omit<ComponentPropsWithRef<'button'>,
+  'onAnimationStart' | 'onAnimationEnd' | 'onDrag' | 'onDragStart' | 'onDragEnd'
+>;
+
+export interface ButtonProps extends NativeButton {
   variant?: ButtonVariant;
   size?: ButtonSize;
   icon?: ReactNode;
@@ -43,13 +53,19 @@ export function Button({
   ...rest
 }: ButtonProps) {
   const busy = pending && !disabled;
+  const reduce = useReduce();
+  const hasLabel = children != null && children !== false && children !== '';
+  const pressed = disabled || pending ? 1 : hasLabel ? 0.97 : 0.92;
   return (
-    <button
+    <motion.button
+      whileTap={reduce ? undefined : { scale: pressed }}
+      transition={spring}
       type={type}
       className={cx('sp-btn', `sp-btn--${variant}`, size !== 'md' && `sp-btn--${size}`, className)}
       disabled={disabled}
       aria-disabled={busy || undefined}
       aria-busy={pending || undefined}
+      data-busy-cover={(pending && !icon) || undefined}
       {...rest}
       onClick={(event) => {
         if (busy) {
@@ -60,10 +76,31 @@ export function Button({
         onClick?.(event);
       }}
     >
-      {pending ? <Spinner size={size === 'sm' ? 11 : 12} /> : icon}
-      {children != null && children !== false ? <span>{children}</span> : null}
+      {/* Keep the existing content in flow so starting a request never shifts adjacent actions. */}
+      {icon && (
+        <span className="sp-btn__leading">
+          <span className="sp-btn__glyph">{icon}</span>
+          {pending && <ButtonSpinner compact={size === 'sm'} reduce={reduce} />}
+        </span>
+      )}
+      {hasLabel ? <span>{children}</span> : null}
       {iconAfter}
-    </button>
+      {pending && !icon && <ButtonSpinner compact={size === 'sm'} reduce={reduce} />}
+    </motion.button>
+  );
+}
+
+function ButtonSpinner({ compact, reduce }: { compact: boolean; reduce: boolean }) {
+  return (
+    <motion.span
+      aria-hidden
+      className="sp-btn__pending"
+      initial={reduce ? false : { opacity: 0, scale: 0.5 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={spring}
+    >
+      <Spinner size={compact ? 12 : 14} />
+    </motion.span>
   );
 }
 

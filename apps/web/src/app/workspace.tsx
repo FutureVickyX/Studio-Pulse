@@ -49,6 +49,8 @@ export function useWorkspace(): WorkspaceContextValue {
 
 export const keys = {
   members: (ws: string) => `ws:${ws}:members`,
+  invitations: (ws: string) => `ws:${ws}:invitations`,
+  created: (ws: string) => `ws:${ws}:created`,
   projects: (ws: string) => `ws:${ws}:projects`,
   tasks: (ws: string) => `ws:${ws}:tasks`,
   notes: (ws: string) => `ws:${ws}:notes`,
@@ -57,6 +59,7 @@ export const keys = {
   myTime: (ws: string, from: string, to: string) => `ws:${ws}:time:mine:${from}:${to}`,
   projectTime: (ws: string, projectId: string) => `ws:${ws}:time:project:${projectId}`,
   taskTime: (ws: string, taskId: string) => `ws:${ws}:time:task:${taskId}`,
+  live: (ws: string) => `ws:${ws}:live`,
   profiles: (ws: string, ids: string) => `ws:${ws}:profiles:${ids}`,
   // Project operations (Phase 4A): all under `ops:`, one prefix per table family.
   milestonePlan: (ws: string, projectId: string) => `ws:${ws}:ops:milestones:${projectId}`,

@@ -25,6 +25,7 @@ import { parseReportSnapshot } from '../../../apps/web/src/lib/projectModel';
 import type { Deliverable, DeliverableItem, Milestone, ProjectActivity, ReportSnapshot, Resource } from '../../../apps/web/src/lib/projectModel';
 import { clearQueries, seedQueryData } from '../../../apps/web/src/lib/store';
 import type { QueryResult } from '../../../apps/web/src/lib/store';
+import { ProjectsView } from '../../../apps/web/src/views/ProjectsView';
 import { ActivityList } from '../../../apps/web/src/views/project/ActivityTab';
 import { ExternalLink, ProjectTabs, TaskPicker, safeHref } from '../../../apps/web/src/views/project/common';
 import { DeliverableDialog } from '../../../apps/web/src/views/project/DeliverablesTab';
@@ -264,6 +265,33 @@ function resource(id: string, over: Partial<Resource> = {}): Resource {
 }
 
 afterEach(() => clearQueries());
+
+describe('Project list controls', () => {
+  it('uses the selected project’s non-archived tasks for the accessible count and segments', () => {
+    seedQueryData(keys.projects('ws'), [project()]);
+    seedQueryData(keys.tasks('ws'), [
+      task('done', { status: 'done' }), task('open'), task('archive', { status: 'archived' }),
+      task('other', { project_id: 'p2', status: 'done' }),
+    ]);
+    const html = renderIn(createElement(ProjectsView));
+    expect(html).toContain('aria-label="Search projects"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('aria-valuetext="1 of 2"');
+    expect(html).toContain('1/2');
+    expect(html.match(/class="sp-progress__track"/g)).toHaveLength(2);
+  });
+
+  it('distinguishes unavailable task counts from a loaded, empty project', () => {
+    seedQueryData(keys.projects('ws'), [project()]);
+    const loading = renderIn(createElement(ProjectsView));
+    expect(loading).toContain('Task counts unavailable');
+    expect(loading).not.toContain('role="progressbar"');
+    seedQueryData(keys.tasks('ws'), []);
+    const empty = renderIn(createElement(ProjectsView));
+    expect(empty).toContain('No tasks yet');
+    expect(empty).not.toContain('role="progressbar"');
+  });
+});
 
 describe('ProjectTabs', () => {
   it('links every tab to its own address and marks the open one', () => {

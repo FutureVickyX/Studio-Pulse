@@ -1,7 +1,7 @@
 import { useId, useRef, useState } from 'react';
-import type { FormEvent, ReactNode, RefObject } from 'react';
+import type { FormEvent, ReactNode } from 'react';
 import type { SignInInput, SignUpInput } from '@studio-pulse/shared-types';
-import { Banner, Button, Card, Dialog, Field, IconButton, IconEye, IconEyeOff, IconSignOut, TextInput } from '@studio-pulse/ui';
+import { Banner, Button, Card, Dialog, Field, IconSignOut, PasswordInput, TextInput } from '@studio-pulse/ui';
 import { InlineError } from '../../components/common';
 import { storeAccount, useCommandAction } from '../../hooks/useCloud';
 import {
@@ -14,69 +14,6 @@ import {
   passwordError,
 } from '../../lib/account';
 import { call } from '../../lib/api';
-
-// ---------------------------------------------------------------------------------------------
-// Password field with show / hide
-// ---------------------------------------------------------------------------------------------
-
-function PasswordField({
-  id,
-  label,
-  value,
-  onChange,
-  visible,
-  onToggleVisible,
-  autoComplete,
-  error,
-  hint,
-  readOnly,
-  inputRef,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  visible: boolean;
-  onToggleVisible: () => void;
-  autoComplete: 'current-password' | 'new-password';
-  error: string | null;
-  hint?: ReactNode;
-  readOnly: boolean;
-  inputRef: RefObject<HTMLInputElement | null>;
-}) {
-  const errorId = `${id}-error`;
-  return (
-    <Field label={label} htmlFor={id} error={error ?? undefined} errorId={errorId} hint={hint}>
-      <span className="app-password">
-        <TextInput
-          ref={inputRef}
-          id={id}
-          name="password"
-          type={visible ? 'text' : 'password'}
-          value={value}
-          autoComplete={autoComplete}
-          autoCapitalize="off"
-          spellCheck={false}
-          readOnly={readOnly}
-          invalid={error !== null}
-          aria-describedby={error ? errorId : undefined}
-          className="app-password__input"
-          onChange={(event) => onChange(event.currentTarget.value)}
-        />
-        {/* A toggle button: the accessible name stays constant and `aria-pressed` carries the state. */}
-        <IconButton
-          size="sm"
-          label="Show password"
-          title={visible ? 'Hide password' : 'Show password'}
-          aria-pressed={visible}
-          aria-controls={id}
-          icon={visible ? <IconEyeOff size={14} /> : <IconEye size={14} />}
-          onClick={onToggleVisible}
-        />
-      </span>
-    </Field>
-  );
-}
 
 // ---------------------------------------------------------------------------------------------
 // Sign in / create an account
@@ -217,19 +154,27 @@ export function AuthCard({
             />
           </Field>
         ) : null}
-        <PasswordField
-          id={ids.password}
+        <Field
           label="Password"
-          value={password}
-          onChange={setPassword}
-          visible={passwordVisible}
-          onToggleVisible={() => setPasswordVisible((value) => !value)}
-          autoComplete={signingUp ? 'new-password' : 'current-password'}
-          error={showErrors ? errors.password : null}
+          htmlFor={ids.password}
+          error={showErrors ? errors.password ?? undefined : undefined}
+          errorId={`${ids.password}-error`}
           hint={signingUp ? `At least ${PASSWORD_MIN_LENGTH} characters.` : undefined}
-          readOnly={pending}
-          inputRef={passwordRef}
-        />
+        >
+          <PasswordInput
+            ref={passwordRef}
+            id={ids.password}
+            name="password"
+            value={password}
+            onValueChange={setPassword}
+            visible={passwordVisible}
+            onToggleVisible={() => setPasswordVisible((value) => !value)}
+            autoComplete={signingUp ? 'new-password' : 'current-password'}
+            invalid={showErrors && !!errors.password}
+            aria-describedby={showErrors && errors.password ? `${ids.password}-error` : undefined}
+            readOnly={pending}
+          />
+        </Field>
         <InlineError error={serverError} />
         <div className="app-auth__actions">
           <Button type="submit" variant="primary" pending={pending}>
@@ -258,59 +203,58 @@ export function AuthCard({
 }
 
 // ---------------------------------------------------------------------------------------------
-// Sign out (always confirmed)
+// Log out (always confirmed: every way to log out opens this dialog)
 // ---------------------------------------------------------------------------------------------
 
-export function SignOutButton({ label = 'Sign out', variant = 'secondary' }: { label?: string; variant?: 'secondary' | 'ghost' }) {
-  const [open, setOpen] = useState(false);
+/** Mount it to ask; it calls `onClose` when cancelled and once the account is signed out. */
+export function SignOutDialog({ onClose }: { onClose: () => void }) {
   const signOut = useCommandAction(() => call('sign_out'));
 
   async function confirm() {
     const result = await signOut.run();
     if (!result) return;
-    setOpen(false);
+    onClose();
     storeAccount(result);
   }
 
   return (
+    <Dialog
+      open
+      onClose={onClose}
+      dismissible={!signOut.pending}
+      title="Log out on this device?"
+      description="Your tracking history stays on this device, and tracking carries on as before."
+      footerStart={<InlineError error={signOut.error} />}
+      footer={
+        <>
+          <Button onClick={onClose} disabled={signOut.pending}>
+            Cancel
+          </Button>
+          <Button variant="primary" icon={<IconSignOut size={14} />} pending={signOut.pending} onClick={() => void confirm()}>
+            Log out
+          </Button>
+        </>
+      }
+    >
+      <p className="app-dialog-text">
+        Intervals that haven’t uploaded yet stay here and upload the next time you sign in with this account.
+      </p>
+      <p className="app-dialog-text">
+        While you’re logged out, new intervals are kept on this device only. Nothing is deleted locally or in your
+        workspaces.
+      </p>
+    </Dialog>
+  );
+}
+
+export function SignOutButton({ label = 'Log out', variant = 'secondary' }: { label?: string; variant?: 'secondary' | 'ghost' }) {
+  const [open, setOpen] = useState(false);
+  return (
     <>
-      <Button
-        size="sm"
-        variant={variant}
-        icon={<IconSignOut size={14} />}
-        onClick={() => {
-          signOut.clearError();
-          setOpen(true);
-        }}
-      >
+      <Button size="sm" variant={variant} icon={<IconSignOut size={14} />} onClick={() => setOpen(true)}>
         {label}
       </Button>
-      <Dialog
-        open={open}
-        onClose={() => setOpen(false)}
-        dismissible={!signOut.pending}
-        title="Sign out on this device?"
-        description="Your tracking history stays on this device, and tracking carries on as before."
-        footerStart={<InlineError error={signOut.error} />}
-        footer={
-          <>
-            <Button onClick={() => setOpen(false)} disabled={signOut.pending}>
-              Cancel
-            </Button>
-            <Button variant="primary" icon={<IconSignOut size={14} />} pending={signOut.pending} onClick={() => void confirm()}>
-              Sign out
-            </Button>
-          </>
-        }
-      >
-        <p className="app-dialog-text">
-          Intervals that haven’t uploaded yet stay here and upload the next time you sign in with this account.
-        </p>
-        <p className="app-dialog-text">
-          While you’re signed out, new intervals are kept on this device only. Nothing is deleted locally or in your
-          workspaces.
-        </p>
-      </Dialog>
+      {open ? <SignOutDialog onClose={() => setOpen(false)} /> : null}
     </>
   );
 }

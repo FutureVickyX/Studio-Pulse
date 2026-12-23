@@ -105,6 +105,7 @@ export const IconChevronDown = createIcon('ChevronDown', <path d="M5.5 8 10 12.5
 export const IconChevronUp = createIcon('ChevronUp', <path d="M5.5 12 10 7.5l4.5 4.5" />);
 export const IconChevronRight = createIcon('ChevronRight', <path d="M8 5.5 12.5 10 8 14.5" />);
 export const IconChevronLeft = createIcon('ChevronLeft', <path d="M12 5.5 7.5 10l4.5 4.5" />);
+export const IconChevronsUpDown = createIcon('ChevronsUpDown', <path d="M6.75 7.5 10 4.25l3.25 3.25M6.75 12.5 10 15.75l3.25-3.25" />);
 export const IconClose = createIcon('Close', <path d="m5.5 5.5 9 9m0-9-9 9" />);
 export const IconPlus = createIcon('Plus', <path d="M10 4.5v11M4.5 10h11" />);
 export const IconCheck = createIcon('Check', <path d="m4.75 10.25 3.5 3.5 7-7.5" />);
@@ -337,6 +338,23 @@ export const IconEyeOff = createIcon(
   <>
     <path d="M8.2 4.95A7.6 7.6 0 0 1 10 4.75c4.75 0 7.5 5.25 7.5 5.25a13.6 13.6 0 0 1-2.15 2.85M12.1 14.9a7.4 7.4 0 0 1-2.1.35c-4.75 0-7.5-5.25-7.5-5.25a13.4 13.4 0 0 1 3.1-3.65" />
     <path d="M8.4 8.4a2.25 2.25 0 0 0 3.2 3.2M3.25 3.25l13.5 13.5" />
+  </>,
+);
+
+/** The sidebar toggle: a window with its left panel. */
+export const IconSidebar = createIcon(
+  'Sidebar',
+  <>
+    <rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2.25" />
+    <path d="M7.75 3.75v12.5" />
+  </>,
+);
+
+export const IconUser = createIcon(
+  'User',
+  <>
+    <circle cx="10" cy="6.75" r="3" />
+    <path d="M4.25 16.5a5.75 5.75 0 0 1 11.5 0" />
   </>,
 );
 

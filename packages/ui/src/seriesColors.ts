@@ -18,6 +18,12 @@ export const SERIES_COLORS: readonly string[] = Array.from(
 
 export const OTHER_COLOR = 'var(--sp-series-other)';
 
+/**
+ * Shades of one hue for the parts of a stack, the largest first. They show the order, not which
+ * application it is, so a chart that uses them names its parts in a legend and a readout.
+ */
+export const STACK_SHADES: readonly string[] = Array.from({ length: 6 }, (_, index) => `var(--sp-stack-${index + 1})`);
+
 /** Neutral aggregate colours (all applications together). */
 export const TOTAL_COLOR = 'var(--sp-viz-total)';
 

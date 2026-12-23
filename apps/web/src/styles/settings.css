@@ -1,0 +1,72 @@
+/* Settings (views/settings). The shared panels are in packages/ui/src/settings.css. */
+
+.sp-tabs.web-settings-tabs { align-self: flex-start; }
+
+.web-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.web-settings > * { max-width: 960px; }
+
+.web-settings__form { gap: 18px; }
+.web-settings .sp-split__footer > .sp-panel-row { flex: 1; }
+
+/* A label and what it says, one under the other. */
+.web-facts { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.web-fact { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.web-fact dt, .web-preview__label { color: var(--sp-text-muted); font-size: var(--sp-text-sm); font-weight: 600; }
+.web-fact dd { overflow-wrap: anywhere; }
+.web-fact__note { color: var(--sp-text-faint); font-size: var(--sp-text-sm); }
+/* A long ID breaks over two lines, so the copy button stays beside it. */
+.web-fact .sp-copy code { flex: 1 1 0; max-width: max-content; }
+.web-fact__value { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+
+/* The initials beside the name they come from, level with its field. */
+.web-identity { display: flex; align-items: flex-start; gap: 16px; }
+.web-identity > :last-child { flex: 1; }
+.web-identity__tile {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 56px;
+  height: 56px;
+  border-radius: var(--sp-radius-lg);
+  background: var(--sp-accent-soft);
+  color: var(--sp-accent-text);
+  font-size: 22px;
+  font-weight: 600;
+}
+
+.web-save-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; width: 100%; }
+.web-save-actions > p { margin-right: auto; color: var(--sp-text-muted); }
+
+.web-preview { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.web-preview > .web-side-card { margin: 0; padding: 0; }
+.web-preview__person { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.web-preview__person > div { min-width: 0; }
+.web-preview__name { font-size: var(--web-text-row); font-weight: 600; overflow-wrap: anywhere; }
+
+.web-people-card .sp-card__body { display: flex; flex-direction: column; gap: 18px; }
+.web-people-card__group { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.web-people-card h3, .web-export h3 { margin: 0; font-size: var(--sp-text-md); font-weight: 600; }
+.web-people-card .web-people__name { min-width: 0; overflow-wrap: anywhere; }
+.web-people-card .web-people__role { margin-left: auto; color: var(--sp-text-muted); }
+.web-people-card .web-people__item > .sp-btn { flex: none; margin-left: auto; }
+
+.web-export__kinds { display: flex; flex-direction: column; gap: 16px; }
+.web-export__kinds > li { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.web-export__size { flex: none; color: var(--sp-text-muted); }
+.web-export__format { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; }
+.web-export__format > p { grid-column: 1 / -1; }
+.web-export__sizes { display: flex; flex-direction: column; gap: 8px; }
+.web-export__sizes > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.web-export__sizes dt { color: var(--sp-text-muted); }
+.web-export__total > div > * { color: var(--sp-text); font-weight: 600; }
+
+/* The sidebar takes its share of the width, so the two parts stack sooner than in the shared panel. */
+@media (max-width: 1000px) {
+  .web-settings .sp-split { grid-template-columns: minmax(0, 1fr); }
+  .web-settings .sp-split__side { border-top: var(--web-panel-border); border-left: 0; }
+}

@@ -6,6 +6,11 @@ modern browser; building and hosting it is covered in [workspace.md](workspace.m
 
 ## 1. Install a released build
 
+For an upgrade, right-click the Studio Pulse tray icon and select **Quit Studio Pulse** first.
+Run the new setup file over the existing installation. The app ID and local database location
+are unchanged. Find the installed version at the end of **Settings › General**. Settings is in the main navigation.
+Choose Light, Dark or System under **Settings › Appearance**.
+
 1. Run `Studio Pulse_<version>_x64-setup.exe`.
    - It installs **per user** into `%LOCALAPPDATA%\Studio Pulse` and needs no administrator rights.
    - WebView2 is preinstalled on Windows 11. On Windows 10 without it, the installer downloads the
@@ -23,7 +28,7 @@ modern browser; building and hosting it is covered in [workspace.md](workspace.m
 
 Uninstall with **Settings › Apps › Installed apps › Studio Pulse › Uninstall**. Your local data
 stays in `%APPDATA%\com.studiopulse.desktop` until you delete that folder. You can also use
-**Settings › Privacy › Delete history** before uninstalling.
+**Settings › General › Delete history** before uninstalling.
 
 ## 2. Launch at Windows sign-in
 
@@ -121,7 +126,7 @@ See [testing.md](testing.md) for the full manual checklist.
 
 Sync needs a Supabase project. Set `STUDIO_PULSE_SUPABASE_URL` and
 `STUDIO_PULSE_SUPABASE_PUBLISHABLE_KEY` before `npm run build`. Without them the app tracks
-locally and Settings › Sync explains that sync isn't configured. Setup, migrations and
+locally and Settings › Profile says that signing in isn't available. Setup, migrations and
 verification are in [supabase.md](supabase.md).
 
 ### Linking to the team workspace (Phase 2B)
@@ -132,10 +137,19 @@ Set `STUDIO_PULSE_WORKSPACE_URL` to the deployed workspace's address before `npm
 $env:STUDIO_PULSE_WORKSPACE_URL = "https://workspace.example.com"
 ```
 
-It must be `https://`, or `http://` on `localhost` / `127.0.0.1` for development. Tasks, Notes
-and Projects (Ctrl+2, 3, 4) then open that workspace in the default browser. Without it, those
-entries explain that the build doesn't link to a workspace. Debug builds also read the variable
-at runtime.
+Use HTTPS in a release. Local development can use HTTP on `localhost` or `127.0.0.1`.
+Debug builds can also read this address at runtime. A linked build shows a **Team workspace**
+section in the tracker. Select **Overview** to open the live workspace in its own Studio Pulse
+window. **Ctrl+2**, **Ctrl+3** and **Ctrl+4** go directly to Tasks, Notes and Projects.
+**Team** has links to open the site in your browser and to Automation. The profile at the bottom
+leads to notifications, the account and logging out.
+The heatmap and **Activities** (Ctrl+5) open device history. **Team workspace › Time**
+opens synced sessions for the workspace. Ctrl+K still finds pages and settings.
+The desktop account controls tracker sync. The workspace has its own sign-in.
+
+A website deployment updates the content in the workspace window. Changes to the tracker,
+native sidebar or shared controls bundled with Windows require a new installer. Build it from
+the intended Git revision with `npm run build`, then run `npm run check:secrets`.
 
 ### Building the team workspace
 

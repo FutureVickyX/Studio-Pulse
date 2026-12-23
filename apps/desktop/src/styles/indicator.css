@@ -3,9 +3,14 @@
  * scrolling; the header is the drag region.
  *
  * On the plum card surface: the status pill (dot + state as text) in the header, the app name and
- * the session clock in cream, small uppercase labels in faint (#a39399 on #200925, 6.4:1).
+ * the session clock in cream, small labels in faint (#a39399 on #200925, 6.4:1).
  * Height budget: header 36 + body 117 + footer 49 + the 2 hairline edges = 204.
  */
+
+:root[data-window='indicator'] {
+  /* Preserve the compact indicator's 204 px height budget. */
+  --web-control-compact: 26px;
+}
 
 :root[data-window='indicator'] body {
   background: var(--sp-surface-1);
@@ -50,7 +55,6 @@
   font-size: var(--sp-text-sm);
   font-weight: 500;
   letter-spacing: var(--sp-caps-tracking);
-  text-transform: uppercase;
   color: var(--sp-text-faint);
 }
 
@@ -93,7 +97,6 @@
   font-size: var(--sp-text-xs);
   font-weight: 500;
   letter-spacing: var(--sp-caps-tracking);
-  text-transform: uppercase;
   color: var(--sp-text-faint);
 }
 

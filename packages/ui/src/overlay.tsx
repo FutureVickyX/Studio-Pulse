@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, ReactNode, RefObject } from 'react';
 import { cx } from './cx';
-import { IconClose } from './icons';
+import { IconButton } from './Button';
+import { IconCheck, IconClose } from './icons';
+import { Separator } from './Separator';
 
 // ---------------------------------------------------------------------------------------------
 // Positioning helper
@@ -113,7 +115,8 @@ export function Dialog({
     if (!open && element.open) element.close();
   }, [open]);
 
-  useEffect(() => {
+  // Unmounted while open: closed before the element leaves the page, so focus goes back to where it was.
+  useLayoutEffect(() => {
     const element = ref.current;
     return () => {
       if (element?.open) element.close();
@@ -149,16 +152,13 @@ export function Dialog({
                 </p>
               ) : null}
             </div>
-            <button
-              type="button"
-              className="sp-btn sp-btn--ghost sp-btn--icon sp-btn--sm"
-              aria-label="Close"
-              title="Close"
+            <IconButton
+              label="Close"
+              size="sm"
               disabled={!dismissible}
               onClick={onClose}
-            >
-              <IconClose size={14} />
-            </button>
+              icon={<IconClose size={14} />}
+            />
           </header>
           {children != null ? <div className="sp-dialog__body">{children}</div> : null}
           {footer || footerStart ? (
@@ -184,6 +184,12 @@ export interface MenuItem {
   icon?: ReactNode;
   disabled?: boolean;
   danger?: boolean;
+  /** A line above it sets it apart from the items before. */
+  separated?: boolean;
+  /** One choice of several: true ticks the current one. Omit for a plain action. */
+  checked?: boolean;
+  /** It leads to the page that is open now. */
+  current?: boolean;
   onSelect: () => void;
 }
 
@@ -200,6 +206,8 @@ export interface MenuProps {
   /** Render the trigger button and spread `props` onto it. */
   trigger: (props: MenuTriggerProps) => ReactNode;
   items: ReadonlyArray<MenuItem>;
+  /** Who or what the menu is about, above the items. Never focused; read as the menu's description. */
+  header?: ReactNode;
   /** Small heading inside the menu. */
   label?: ReactNode;
   /** Accessible name for the menu. */
@@ -207,7 +215,7 @@ export interface MenuProps {
   placement?: Placement;
 }
 
-export function Menu({ trigger, items, label, placement = 'bottom-start', 'aria-label': ariaLabel }: MenuProps) {
+export function Menu({ trigger, items, header, label, placement = 'bottom-start', 'aria-label': ariaLabel }: MenuProps) {
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<{ top: number; left: number } | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -317,35 +325,48 @@ export function Menu({ trigger, items, label, placement = 'bottom-start', 'aria-
               id={menuId}
               role="menu"
               aria-label={ariaLabel}
-              className="sp-menu"
+              aria-describedby={header ? `${menuId}-header` : undefined}
+              className={cx('sp-menu', header != null && 'sp-menu--headed')}
               style={position ? { top: position.top, left: position.left } : { top: 0, left: 0, visibility: 'hidden' }}
               onKeyDown={onMenuKeyDown}
             >
+              {header ? (
+                <div className="sp-menu__header" id={`${menuId}-header`}>
+                  {header}
+                </div>
+              ) : null}
               {label ? (
                 <div className="sp-menu__label" aria-hidden="true">
                   {label}
                 </div>
               ) : null}
               {items.map((item, index) => (
-                <button
-                  key={item.id}
-                  ref={(node) => {
-                    itemRefs.current[index] = node;
-                  }}
-                  type="button"
-                  role="menuitem"
-                  tabIndex={-1}
-                  disabled={item.disabled}
-                  className={cx('sp-menu__item', item.danger && 'sp-menu__item--danger')}
-                  onClick={() => {
-                    close(true);
-                    item.onSelect();
-                  }}
-                >
-                  {item.icon ? <span className="sp-menu__item-icon">{item.icon}</span> : null}
-                  <span className="sp-menu__item-label">{item.label}</span>
-                  {item.hint ? <span className="sp-menu__item-hint">{item.hint}</span> : null}
-                </button>
+                <Fragment key={item.id}>
+                  {item.separated && index > 0 ? <Separator /> : null}
+                  <button
+                    ref={(node) => {
+                      itemRefs.current[index] = node;
+                    }}
+                    type="button"
+                    role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
+                    aria-checked={item.checked}
+                    aria-current={item.current ? 'page' : undefined}
+                    tabIndex={-1}
+                    disabled={item.disabled}
+                    className={cx('sp-menu__item', item.danger && 'sp-menu__item--danger')}
+                    onClick={() => {
+                      close(true);
+                      item.onSelect();
+                    }}
+                  >
+                    {item.checked !== undefined ? (
+                      <span className="sp-menu__item-icon sp-menu__item-check">{item.checked ? <IconCheck size={16} /> : null}</span>
+                    ) : null}
+                    {item.icon ? <span className="sp-menu__item-icon">{item.icon}</span> : null}
+                    <span className="sp-menu__item-label">{item.label}</span>
+                    {item.hint ? <span className="sp-menu__item-hint">{item.hint}</span> : null}
+                  </button>
+                </Fragment>
               ))}
             </div>
           )
@@ -359,6 +380,7 @@ export function Menu({ trigger, items, label, placement = 'bottom-start', 'aria-
 // ---------------------------------------------------------------------------------------------
 
 export interface TooltipProps {
+  /** Nothing is shown while this is empty. */
   content: ReactNode;
   children: ReactNode;
   placement?: Placement;
@@ -386,8 +408,10 @@ export function Tooltip({ content, children, placement = 'top', delay = 350 }: T
 
   useEffect(() => () => window.clearTimeout(timer.current), []);
 
+  // Content can also arrive while the control already has the pointer or the focus.
+  const shown = visible && Boolean(content);
   useLayoutEffect(() => {
-    if (!visible) return;
+    if (!shown) return;
     const target = anchorRef.current?.firstElementChild ?? anchorRef.current;
     const tip = tipRef.current;
     if (!target || !tip) return;
@@ -400,7 +424,7 @@ export function Tooltip({ content, children, placement = 'top', delay = 350 }: T
         6,
       ),
     );
-  }, [visible, placement]);
+  }, [shown, placement]);
 
   return (
     <span
@@ -415,7 +439,7 @@ export function Tooltip({ content, children, placement = 'top', delay = 350 }: T
       }}
     >
       {children}
-      {visible
+      {shown
         ? (
             <div
               ref={tipRef}

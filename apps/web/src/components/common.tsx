@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Badge, Banner, Button, Dialog, IconCalendar, IconSearch, Select, Skeleton, TextInput, cx } from '@studio-pulse/ui';
+import { Badge, Banner, Button, Dialog, IconCalendar, PriorityIcon, SearchInput, Select, Skeleton, TextInput, cx } from '@studio-pulse/ui';
 
 import { newId } from '../lib/api';
 import { asProblem } from '../lib/errors';
@@ -89,9 +89,9 @@ export function LoadingRows({ rows = 4, label = 'Loading' }: { rows?: number; la
     <div className="web-loading" role="status" aria-label={label}>
       {Array.from({ length: rows }, (_, i) => (
         <div className="web-loading__row" key={i}>
-          <Skeleton width={14} height={14} radius={7} />
-          <Skeleton width={`${60 - (i % 3) * 12}%`} height={12} />
-          <Skeleton width={64} height={12} />
+          <Skeleton width={14} height={14} radius={7} delay={(i % 6) * 0.06} />
+          <Skeleton width={`${60 - (i % 3) * 12}%`} height={12} delay={(i % 6) * 0.06} />
+          <Skeleton width={64} height={12} delay={(i % 6) * 0.06} />
         </div>
       ))}
     </div>
@@ -122,7 +122,7 @@ export function PriorityTag({ priority }: { priority: TaskPriority }) {
   if (priority === 'normal') return null;
   return (
     <span className={cx('web-priority', `web-priority--${priority}`)}>
-      <span className="web-priority__bars" aria-hidden="true" />
+      <PriorityIcon priority={priority} size={14} />
       {TASK_PRIORITY_LABEL[priority]}
     </span>
   );
@@ -147,24 +147,23 @@ export function SearchField({
   value,
   onChange,
   label,
-  placeholder,
+  loading,
 }: {
   value: string;
   onChange: (value: string) => void;
   label: string;
-  placeholder?: string;
+  loading: boolean;
 }) {
   return (
-    <label className="web-search">
-      <IconSearch size={16} className="web-search__icon" />
-      <span className="sp-visually-hidden">{label}</span>
-      <TextInput
-        type="search"
-        value={value}
-        placeholder={placeholder ?? label}
-        onChange={(event) => onChange(event.currentTarget.value)}
-      />
-    </label>
+    <SearchInput
+      className="web-search"
+      aria-label={label}
+      placeholder={label}
+      value={value}
+      onValueChange={onChange}
+      loading={loading}
+      remember
+    />
   );
 }
 
@@ -434,6 +433,7 @@ export function PrioritySelect({
       value={value}
       options={TASK_PRIORITIES.map((p) => ({ value: p, label: TASK_PRIORITY_LABEL[p] }))}
       selectSize={size}
+      leadingIcon={<PriorityIcon priority={value} size={size === 'sm' ? 14 : 16} />}
       aria-label="Priority"
       aria-busy={busy || undefined}
       disabled={disabled}
