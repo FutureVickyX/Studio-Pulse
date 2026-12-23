@@ -172,6 +172,17 @@ through the publishable key, as those users.
   "unused index".
 - Every throwaway user, workspace and row was deleted afterwards; the project was left empty.
 
+### Results after the live-activity migration (23 December 2026)
+
+- `20261222190000_live_activity.sql` applied with exactly the file's contents (a checksum of the
+  text was checked before anything ran) and recorded under that version. It is frozen now.
+- Rolled-back check with three throwaway users: a member reads their own row; the owner reads it only
+  under 'admins' visibility; members don't read the owner's; outsiders and `anon` read nothing and
+  can't write; nobody writes the table directly; a row is gone 91 seconds after its last write.
+- `live_activity` is in the Realtime publication and `time_entries` isn't. Delivery to open pages has
+  not been tested against the hosted project.
+- Security advisor: `set_live_activity` joins the RPCs listed under lint 0029, as intended.
+
 ## 4. Build the desktop app against the project
 
 The desktop app needs only the two public values, embedded at build time:
