@@ -11,7 +11,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { parseShareLink } from './projectModel';
 import type { ShareLink } from './projectModel';
 
-export type Section = 'overview' | 'projects' | 'tasks' | 'notes' | 'time' | 'analytics' | 'notifications' | 'automation' | 'settings';
+export type Section = 'overview' | 'projects' | 'tasks' | 'notes' | 'time' | 'analytics' | 'automation' | 'settings';
 
 /** A project's sections, in the order of its tabs. */
 export const PROJECT_TABS = ['overview', 'tasks', 'milestones', 'resources', 'deliverables', 'time', 'activity', 'reports'] as const;
@@ -53,7 +53,6 @@ export type Route =
   | { readonly name: 'notes'; readonly id: string | null }
   | { readonly name: 'time' }
   | { readonly name: 'analytics' }
-  | { readonly name: 'notifications' }
   | { readonly name: 'automation' }
   | { readonly name: 'settings'; readonly tab: SettingsTab };
 
@@ -61,6 +60,8 @@ export interface Location {
   readonly route: Route;
   /** A task shown as a panel over the page. */
   readonly taskId: string | null;
+  /** The notifications panel is open over the page. */
+  readonly notifications: boolean;
 }
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -80,7 +81,6 @@ export function sectionOf(route: Route): Section {
       return 'time';
     case 'analytics':
       return 'analytics';
-    case 'notifications': return 'notifications';
     case 'automation': return 'automation';
     case 'settings': return 'settings';
   }
@@ -102,9 +102,12 @@ export function parseLocation(hash: string): Location {
   const raw = hash.replace(/^#/, '');
   const [path = '', query = ''] = raw.split('?', 2);
   const parts = path.split('/').filter(Boolean).map(decodeSegment);
-  const task = new URLSearchParams(query).get('task');
+  const params = new URLSearchParams(query);
+  const task = params.get('task');
   const taskId = task && ID.test(task) ? task.toLowerCase() : null;
-  return { route: parseParts(parts), taskId };
+  // Notifications was a page: its address, which the desktop app opens, shows the panel over the overview.
+  const notifications = params.get('panel') === 'notifications' || parts[0] === 'notifications';
+  return { route: parseParts(parts), taskId, notifications };
 }
 
 function parseParts(parts: string[]): Route {
@@ -126,7 +129,6 @@ function parseParts(parts: string[]): Route {
       return { name: 'time' };
     case 'analytics':
       return { name: 'analytics' };
-    case 'notifications': return {name:'notifications'};
     case 'automation': return {name:'automation'};
     case 'settings':
       return { name: 'settings', tab: SETTINGS_TABS.find((tab) => tab === second) ?? 'profile' };
@@ -151,7 +153,6 @@ export function formatRoute(route: Route): string {
       return '#/time';
     case 'analytics':
       return '#/analytics';
-    case 'notifications': return '#/notifications';
     case 'automation': return '#/automation';
     case 'settings': return `#/settings/${route.tab}`;
   }
@@ -167,15 +168,20 @@ export function pageKey(route: Route): string {
   return route.name === 'settings' ? '#/settings' : formatRoute(route);
 }
 
-export function formatLocation(location: Location): string {
-  const base = formatRoute(location.route);
-  return location.taskId ? `${base}?task=${encodeURIComponent(location.taskId)}` : base;
+export function formatLocation(location: Pick<Location, 'route' | 'taskId'> & Partial<Location>): string {
+  const params = new URLSearchParams();
+  if (location.notifications) params.set('panel', 'notifications');
+  if (location.taskId) params.set('task', location.taskId);
+  const query = params.toString();
+  return formatRoute(location.route) + (query && `?${query}`);
 }
 
 export interface Navigation {
   readonly location: Location;
   navigate: (route: Route) => void;
   openTask: (taskId: string | null) => void;
+  /** Open or close the notifications panel. A task opened from it shows over it. */
+  showNotifications: (open: boolean) => void;
 }
 
 export function useNavigation(): Navigation {
@@ -193,12 +199,16 @@ export function useNavigation(): Navigation {
     else setLocation(next);
   }, []);
 
-  const navigate = useCallback((route: Route) => go({ route, taskId: null }), [go]);
+  const navigate = useCallback((route: Route) => go({ route, taskId: null, notifications: false }), [go]);
   const openTask = useCallback(
-    (taskId: string | null) => go({ route: parseLocation(window.location.hash).route, taskId }),
+    (taskId: string | null) => go({ ...parseLocation(window.location.hash), taskId }),
     [go],
   );
-  return { location, navigate, openTask };
+  const showNotifications = useCallback(
+    (notifications: boolean) => go({ ...parseLocation(window.location.hash), notifications }),
+    [go],
+  );
+  return { location, navigate, openTask, showNotifications };
 }
 
 /** The share link this tab shows (`#/r/…`, see `parseShareLink`), following hash changes; null otherwise. */

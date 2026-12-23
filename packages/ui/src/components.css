@@ -629,6 +629,12 @@
   background: var(--sp-accent-soft);
 }
 
+.sp-badge--info {
+  color: var(--sp-status-away);
+  border-color: var(--sp-info-border);
+  background: var(--sp-info-soft);
+}
+
 .sp-badge--warning {
   color: var(--sp-warning-text);
   border-color: var(--sp-warning-border);
@@ -1000,6 +1006,70 @@
   min-width: 0;
 }
 
+/* A panel on the right edge. It leaves faster than it arrives, and reopening it on its way out
+   turns it round. Twice the class: the workspace styles set a dialog's border and corners later. */
+.sp-dialog.sp-dialog--side {
+  inset: 0 0 0 auto;
+  width: min(420px, 100vw);
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border-width: 0 0 0 var(--sp-hairline);
+  border-radius: 0;
+  translate: 100% 0;
+  transition: 200ms cubic-bezier(0.32, 0.72, 0, 1) allow-discrete;
+  transition-property: translate, display, overlay;
+}
+
+.sp-dialog.sp-dialog--side[open] {
+  translate: none;
+  transition-duration: 320ms;
+}
+
+.sp-dialog--side::backdrop {
+  opacity: 0;
+  transition: 200ms ease allow-discrete;
+  transition-property: opacity, display, overlay;
+}
+
+.sp-dialog--side[open]::backdrop {
+  opacity: 1;
+}
+
+@starting-style {
+  .sp-dialog.sp-dialog--side[open] {
+    translate: 100% 0;
+  }
+
+  .sp-dialog--side[open]::backdrop {
+    opacity: 0;
+  }
+}
+
+/* It takes the focus itself when it opens. */
+.sp-dialog--side:focus-visible {
+  outline: none;
+}
+
+.sp-dialog--side > .sp-dialog__inner {
+  height: 100%;
+  max-height: none;
+}
+
+.sp-dialog--side > .sp-dialog__inner > .sp-dialog__header {
+  align-items: center;
+}
+
+.sp-dialog--side > .sp-dialog__inner > .sp-dialog__header > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
+.sp-dialog--side > .sp-dialog__inner > .sp-dialog__body {
+  overscroll-behavior: contain;
+}
+
 /* ------------------------------------------------------------------------------------------ */
 /* Menu & tooltip                                                                             */
 /* ------------------------------------------------------------------------------------------ */
@@ -1082,16 +1152,6 @@
 
 .sp-menu__item:disabled {
   opacity: 0.45;
-}
-
-/* The page the window is on keeps its fill under the pointer. */
-.sp-menu__item[aria-current='page']:not(:disabled) {
-  background: var(--sp-selected);
-  color: var(--sp-on-selected);
-}
-
-.sp-menu__item[aria-current='page'] :is(.sp-menu__item-icon, .sp-menu__item-hint) {
-  color: inherit;
 }
 
 .sp-menu__item--danger {

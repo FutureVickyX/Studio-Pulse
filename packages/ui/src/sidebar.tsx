@@ -459,7 +459,6 @@ export function SidebarProfile({ avatar, name, email, detail, detailText, attent
       trigger={(props) => (
         <SidebarTip text={full}>
           <button {...props} type="button" className="web-side-card" title={collapsed ? undefined : full}
-            data-current={items.some((item) => item.current) || undefined}
             aria-label={`Account: ${[name, words, unread?.label].filter(Boolean).join('. ')}`}>
             <span className="web-side-avatar" aria-hidden="true">
               {avatar}

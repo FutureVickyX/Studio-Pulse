@@ -107,7 +107,7 @@
   border-radius: var(--sp-radius-md);
 }
 .web-side-card svg { flex: none; color: var(--sp-text-muted); }
-button.web-side-card:is(:hover, [aria-expanded='true'], [data-current]) { background: var(--sp-hover); }
+button.web-side-card:is(:hover, [aria-expanded='true']) { background: var(--sp-hover); }
 
 .web-side-logo, .web-side-avatar {
   display: grid;

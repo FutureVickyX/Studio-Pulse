@@ -26,7 +26,7 @@ the desktop build links to a workspace (§3.3).
 | **Settings** (`#/settings/<tab>`) | **Profile** (your name, and joining another workspace with a code), **Workspace** (name, people, invitations, who can see tracked time, delete), **Appearance**, **Export** (projects, tasks, notes and your own time as CSV or JSON) and **Security** (password, signing out other devices). |
 | **Time** | *Right now*: what you are working in, counting every second, and what teammates are working in where the workspace lets you see their time (also on the Overview). Your synced desktop sessions for Today, Yesterday, 7 days or 30 days, with active and foreground totals overall and by project; filter by application to see one application's totals. Select sessions and attribute them to a project and optionally a task, or clear the attribution. Days here group sessions by the day they started; Analytics splits sessions at midnight and counts overlapping time once, so totals can differ slightly. |
 | **Analytics** (`#/analytics`) | Recorded time and task progress for a range, for your own work or the workspace (§8). |
-| **Notifications** (`#/notifications`) | Your private in-app notices for this workspace: task events, reminders and opted-in daily/weekly summaries (a summary opens in a dialog). Mark read or unread, mark all read, load older notices. It opens from the profile menu. The profile, and at 760 px and below a bell in the top bar, show the unread count. |
+| **Notifications** (`?panel=notifications` on any page) | A panel that slides in from the right over the page you are on, with your private in-app notices for this workspace: task events, reminders and opted-in daily/weekly summaries. The tabs (All, Deadlines, Updates, Summaries) count what is unread. Opening a notice marks it read and shows its task over the panel, its project, or its summary in a dialog; the dot marks one read or unread, *Mark all read* marks the tab you are on, and *Load older* fetches earlier ones. It opens from the profile menu, the search and the Automation page. The profile, and at 760 px and below a bell in the top bar, show the unread count. `#/notifications` opens it over the Overview. |
 | **Automation** (`#/automation`) | Your personal notification preferences: rules, time zone, reminder timing, quiet hours and summary schedule. Owners and admins also switch workspace rules and see recent job outcomes without recipients or private timing. See [automation.md](automation.md). |
 
 The layout is a sidebar on desktop widths and a top bar with a slide-over menu at 760 px and below. It uses
@@ -391,7 +391,7 @@ Use two accounts in two browsers, or one normal and one private window:
    no longer offers itself for new time, then restore it.
 9. Narrow the window to 760 px or less: navigation moves into the menu and every page stays
    usable. With an unread notification, the top bar shows a bell with the unread count, and it
-   opens Notifications.
+   opens the Notifications panel.
 10. Open **Analytics** as **B** (a member): *My work* shows only **B**'s time, and *Workspace*
     shows task progress with no time. As **A** (owner), set who can see tracked time to
     "Owners and admins" in **Settings › Workspace**. Then press Refresh in Analytics: *Workspace* now shows everyone's time and

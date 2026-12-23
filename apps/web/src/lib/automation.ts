@@ -1,6 +1,8 @@
 import { readAutomationPreferences } from '@studio-pulse/database';
 import type { AutomationPreferences, Json, StudioPulseClient, Tables } from '@studio-pulse/database';
+import type { AutomationDigest } from '../../../../server/automation/digest';
 import { ProblemError, toProblem } from './errors';
+import { formatDay, formatDuration } from './format';
 
 export type Notification = Tables<'notifications'>;
 export type WorkspaceAutomation = Pick<Tables<'workspace_automation_settings'>,'enabled'|'events_enabled'|'reminders_enabled'|'digests_enabled'>;
@@ -16,15 +18,71 @@ export const NOTICE_LABELS: Record<Notification['kind'],string> = {
   assigned:'Task assigned',review:'Ready for review',completed:'Task completed',due_soon:'Due soon',due_today:'Due today',
   overdue:'Overdue task',awaiting_review:'Awaiting review',inactive:'Needs attention',daily:'Daily summary',weekly:'Weekly summary',
 };
+
+type NoticeKind = Notification['kind'];
+/** The panel's tabs and the kinds each one lists. */
+export const NOTICE_TABS = {
+  all: { label: 'All', kinds: null },
+  deadlines: { label: 'Deadlines', kinds: ['due_soon', 'due_today', 'overdue'] },
+  updates: { label: 'Updates', kinds: ['assigned', 'review', 'completed', 'awaiting_review', 'inactive'] },
+  summaries: { label: 'Summaries', kinds: ['daily', 'weekly'] },
+} as const satisfies Record<string, { label: string; kinds: readonly NoticeKind[] | null }>;
+export type NoticeTab = keyof typeof NOTICE_TABS;
+
+export interface NoticePage { items: Notification[]; hasMore: boolean }
+export interface NoticeFeed extends NoticePage {
+  /** Every unread notice, on this page or not. */
+  unread: number;
+  unreadByKind: Partial<Record<NoticeKind, number>>;
+}
+
+export function unreadIn(feed: NoticeFeed | undefined, tab: NoticeTab): number {
+  const kinds: readonly NoticeKind[] | null = NOTICE_TABS[tab].kinds;
+  if (!feed || !kinds) return feed?.unread ?? 0;
+  return kinds.reduce((sum, kind) => sum + (feed.unreadByKind[kind] ?? 0), 0);
+}
+
+/** What a tab can show before its own page arrives; undefined when the feed can't tell. */
+export function noticePreview(feed: NoticePage | undefined, tab: NoticeTab): NoticePage | undefined {
+  const kinds: readonly NoticeKind[] | null = NOTICE_TABS[tab].kinds;
+  if (!feed || !kinds) return feed;
+  const items = feed.items.filter((item) => kinds.includes(item.kind));
+  return items.length > 0 || !feed.hasMore ? { items, hasMore: false } : undefined;
+}
+
+/** A summary this version can read. */
+export function noticeDigest(item: Notification): AutomationDigest | null {
+  const raw = notificationData(item);
+  return raw.formatVersion === 1 && raw.time && Array.isArray(raw.applications) && Array.isArray(raw.projects)
+    ? raw as unknown as AutomationDigest : null;
+}
+
+/** The day a summary covers, or its first and last. */
+export function digestDays({ fromDay, toDay }: Pick<AutomationDigest, 'fromDay' | 'toDay'>): string {
+  return [...new Set([fromDay, toDay])].map((day) => formatDay(day)).join(' – ');
+}
+
+/** The line under a notice's title: its project, or what a summary covers. */
+export function noticeDetail(item: Notification): string | null {
+  if (item.kind !== 'daily' && item.kind !== 'weekly') {
+    const { projectName } = notificationData(item);
+    return typeof projectName === 'string' ? projectName : null;
+  }
+  const digest = noticeDigest(item);
+  if (!digest) return null;
+  return `${digestDays(digest)} · ${formatDuration(digest.time.activeMs)} active`;
+}
 function fail(error: unknown): never {
   const code=(error as {code?:string}|null)?.code;
   if(code==='PGRST205'||code==='42P01'||code==='PGRST202')throw new ProblemError({kind:'blocked',message:'Notifications need the latest database migrations. Ask the workspace administrator to deploy Phase 3B.'});
   throw new ProblemError(toProblem(error));
 }
 
-export async function notificationPage(client: StudioPulseClient, workspace: string, user: string, before?: Pick<Notification,'created_at'|'id'>) {
+export async function notificationPage(client: StudioPulseClient, workspace: string, user: string, before?: Pick<Notification,'created_at'|'id'>, tab: NoticeTab='all'): Promise<NoticePage> {
   let query=client.from('notifications').select('*').eq('workspace_id',workspace).eq('recipient_id',user)
     .order('created_at',{ascending:false}).order('id',{ascending:false}).limit(51);
+  const {kinds}=NOTICE_TABS[tab];
+  if(kinds)query=query.in('kind',kinds);
   if(before){
     // Sent verbatim: the format check excludes quotes, commas and parentheses, so the value is safe in the quoted or() filter.
     const date=before.created_at;
@@ -35,13 +93,16 @@ export async function notificationPage(client: StudioPulseClient, workspace: str
   if(error)fail(error);
   return {items:(data??[]).slice(0,50),hasMore:(data?.length??0)>50};
 }
-export async function notificationFeed(client: StudioPulseClient, workspace: string, user: string) {
-  const [page,count]=await Promise.all([
+export async function notificationFeed(client: StudioPulseClient, workspace: string, user: string): Promise<NoticeFeed> {
+  const [page,unread]=await Promise.all([
     notificationPage(client,workspace,user),
-    client.from('notifications').select('id',{count:'exact',head:true}).eq('workspace_id',workspace).eq('recipient_id',user).is('read_at',null),
+    // The total is exact; the kinds come from the rows, of which the server sends at most 1,000.
+    client.from('notifications').select('kind',{count:'exact'}).eq('workspace_id',workspace).eq('recipient_id',user).is('read_at',null).limit(1000),
   ]);
-  if(count.error)fail(count.error);
-  return {...page,unread:count.count??0};
+  if(unread.error)fail(unread.error);
+  const unreadByKind:NoticeFeed['unreadByKind']={};
+  for(const {kind} of unread.data??[])unreadByKind[kind]=(unreadByKind[kind]??0)+1;
+  return {...page,unread:unread.count??0,unreadByKind};
 }
 export async function markNotificationRead(client: StudioPulseClient,workspace:string,user:string,id:string,read:boolean) {
   const result=await client.from('notifications').update({read_at:read?new Date().toISOString():null})
@@ -50,9 +111,12 @@ export async function markNotificationRead(client: StudioPulseClient,workspace:s
   if(!result.data)fail({code:'42501'});
   return true;
 }
-export async function markAllNotificationsRead(client:StudioPulseClient,workspace:string,user:string) {
-  const result=await client.from('notifications').update({read_at:new Date().toISOString()})
+export async function markAllNotificationsRead(client:StudioPulseClient,workspace:string,user:string,tab:NoticeTab='all') {
+  let query=client.from('notifications').update({read_at:new Date().toISOString()})
     .eq('workspace_id',workspace).eq('recipient_id',user).is('read_at',null);
+  const {kinds}=NOTICE_TABS[tab];
+  if(kinds)query=query.in('kind',kinds);
+  const result=await query;
   if(result.error)fail(result.error);
   return true;
 }

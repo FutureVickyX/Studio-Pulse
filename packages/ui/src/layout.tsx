@@ -55,7 +55,7 @@ export function Card({
 // Badge, Kbd, StatusDot
 // ---------------------------------------------------------------------------------------------
 
-export type BadgeTone = 'neutral' | 'subtle' | 'accent' | 'warning' | 'danger' | 'success';
+export type BadgeTone = 'neutral' | 'subtle' | 'accent' | 'info' | 'warning' | 'danger' | 'success';
 
 export function Badge({
   tone = 'neutral',

@@ -2,7 +2,7 @@
 
 ## What runs
 
-The workspace has **Notifications** and **Automation settings**. Delivery is in-app only. No
+The workspace has a **Notifications** panel and **Automation settings**. Delivery is in-app only. No
 email provider, desktop notification permission, Windows service or running browser is required.
 The scheduler must be deployed separately; saving preferences does not activate hosting.
 

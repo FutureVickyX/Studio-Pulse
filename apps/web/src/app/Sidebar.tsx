@@ -18,7 +18,7 @@ import { useNotes, useProjects, useTasks, useWorkspace } from './workspace';
 import { SidebarActivity } from './SidebarActivity';
 import { WorkspaceSearch } from './WorkspaceSearch';
 
-/** Every page. Notifications is listed in the profile menu instead of the navigation. */
+/** Every page. Notifications is a panel, opened from the profile menu and the search. */
 const pages = [
   { label: 'Overview', icon: IconApps, route: { name: 'overview' } },
   { label: 'Projects', icon: IconProjects, route: { name: 'projects' } },
@@ -26,7 +26,6 @@ const pages = [
   { label: 'Notes', icon: IconNotes, route: { name: 'notes', id: null } },
   { label: 'Time', icon: IconClock, route: { name: 'time' } },
   { label: 'Analytics', icon: IconChart, route: { name: 'analytics' } },
-  { label: 'Notifications', icon: IconBell, route: { name: 'notifications' } },
   { label: 'Automation', icon: IconRefresh, route: { name: 'automation' } },
   { label: 'Settings', icon: IconSettings, route: { name: 'settings', tab: 'profile' } },
 ] as const;
@@ -48,17 +47,15 @@ export function pinnedNotes(notes: readonly Note[] = []): Note[] {
   return notes.filter((n) => n.pinned && !n.archived_at).sort(compareNotes).slice(0, MAX_LISTED);
 }
 
-export function profileItems({ unread, current, onNotifications, onAccount, onLogOut }: {
+export function profileItems({ unread, onNotifications, onAccount, onLogOut }: {
   unread: number | undefined;
-  /** The notifications page is open. */
-  current: boolean;
   onNotifications: () => void;
   onAccount: () => void;
   onLogOut: () => void;
 }): MenuItem[] {
   return [
     {
-      id: 'notifications', label: 'Notifications', icon: <IconBell />, current,
+      id: 'notifications', label: 'Notifications', icon: <IconBell />,
       hint: unread ? `${unread} unread` : undefined, onSelect: onNotifications,
     },
     { id: 'account', label: 'Account', icon: <IconUser />, onSelect: onAccount },
@@ -129,7 +126,7 @@ export function Sidebar({ controls, connection, unread, reports, openReport }: S
       })),
     },
   };
-  const main = pages.filter((page) => page.route.name !== 'notifications').map(({ route: to, label, icon: Icon }): NavItem => ({
+  const main = pages.map(({ route: to, label, icon: Icon }): NavItem => ({
     id: to.name, label, ...link(to), ...subItems[to.name], count: counts[to.name],
     icon: <Icon size={18} />,
     current: to.name === section && !(to.name === 'projects' && listed),
@@ -196,8 +193,7 @@ export function Sidebar({ controls, connection, unread, reports, openReport }: S
               unread={count(unread, 'unread notification', 'unread notifications')}
               items={profileItems({
                 unread,
-                current: section === 'notifications',
-                onNotifications: () => nav.navigate({ name: 'notifications' }),
+                onNotifications: () => nav.showNotifications(true),
                 onAccount: () => nav.navigate({ name: 'settings', tab: 'profile' }),
                 onLogOut: () => void signOut(),
               })}
@@ -221,7 +217,10 @@ export function Sidebar({ controls, connection, unread, reports, openReport }: S
           </>
         )}
       </SidebarFrame>
-      {dialog === 'search' && <WorkspaceSearch pages={searchPages} reports={reports} openReport={openReport} onClose={close} />}
+      {dialog === 'search' && <WorkspaceSearch pages={[
+        ...searchPages.map(({ route: to, ...page }) => ({ ...page, open: () => nav.navigate(to) })),
+        { label: 'Notifications', icon: IconBell, open: () => nav.showNotifications(true) },
+      ]} reports={reports} openReport={openReport} onClose={close} />}
       {dialog === 'task' && <NewTaskDialog open onClose={close} projects={projects.data ?? []} />}
       {dialog === 'project' && <ProjectDialog open onClose={close} onSaved={(p) => nav.navigate({ name: 'project', id: p.id })} />}
     </>

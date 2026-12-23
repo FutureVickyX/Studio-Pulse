@@ -1,12 +1,19 @@
 import { useEffect } from 'react';
 import { invalidate, useQuery } from '../lib/store';
-import { notificationFeed } from '../lib/automation';
+import { notificationFeed, notificationPage, NOTICE_TABS } from '../lib/automation';
+import type { NoticeTab } from '../lib/automation';
 import { useWorkspace } from './workspace';
 
 export const automationKey=(workspace:string,user:string)=>`ws:${workspace}:automation:${user}:`;
 export function useNotificationFeed(){
   const {client,workspace,user}=useWorkspace();
   return useQuery(`${automationKey(workspace.id,user.id)}feed`,()=>notificationFeed(client,workspace.id,user.id));
+}
+/** A tab's own first page. All has none: it shows the feed. */
+export function useNoticeTab(tab: NoticeTab) {
+  const { client, workspace, user } = useWorkspace();
+  return useQuery(NOTICE_TABS[tab].kinds ? `${automationKey(workspace.id, user.id)}feed:${tab}` : null,
+    () => notificationPage(client, workspace.id, user.id, undefined, tab));
 }
 /** This only refreshes already-delivered notices; scheduled jobs never run in the browser. */
 export function useAutomationRefresh(){

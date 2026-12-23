@@ -927,10 +927,26 @@ describe('project tab routes', () => {
     expect(parseLocation(`#/projects/${PROJECT_ID}/deliverables?task=${TASK_ID}`)).toStrictEqual({
       route: { name: 'project', id: PROJECT_ID, tab: 'deliverables' },
       taskId: TASK_ID,
+      notifications: false,
     });
     expect(formatLocation({ route: { name: 'project', id: PROJECT_ID, tab: 'activity' }, taskId: TASK_ID })).toBe(
       `#/projects/${PROJECT_ID}/activity?task=${TASK_ID}`,
     );
+  });
+
+  it('carry the notifications panel, alone or under a task', () => {
+    const route = { name: 'project', id: PROJECT_ID, tab: 'activity' } as const;
+    for (const taskId of [null, TASK_ID]) {
+      const location = { route, taskId, notifications: true };
+      const hash = formatLocation(location);
+      expect(hash).toBe(`#/projects/${PROJECT_ID}/activity?panel=notifications${taskId ? `&task=${TASK_ID}` : ''}`);
+      expect(parseLocation(hash)).toStrictEqual(location);
+    }
+    expect(parseLocation('#/tasks?panel=other').notifications).toBe(false);
+  });
+
+  it('the old notifications page address, which the desktop app opens, shows the panel over the overview', () => {
+    expect(parseLocation('#/notifications')).toStrictEqual({ route: { name: 'overview' }, taskId: null, notifications: true });
   });
 
   it('a share-link address is not a workspace route', () => {

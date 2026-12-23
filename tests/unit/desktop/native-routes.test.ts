@@ -30,6 +30,8 @@ describe('workspace pages the native side opens', () => {
   it('all exist in the web app', () => {
     expect(opened).toContain('#/settings/workspace');
     // An address the web app doesn't know falls back to another page, so it wouldn't come back unchanged.
-    expect(opened.map((hash) => formatLocation(parseLocation(hash)))).toEqual(opened);
+    // Notifications is a panel over a page, so its own address does change.
+    const unknown = opened.filter((hash) => !parseLocation(hash).notifications && formatLocation(parseLocation(hash)) !== hash);
+    expect(unknown).toEqual([]);
   });
 });

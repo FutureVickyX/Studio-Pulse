@@ -87,6 +87,10 @@ export interface DialogProps {
   /** Left-aligned footer content (status text, secondary actions). */
   footerStart?: ReactNode;
   size?: 'sm' | 'md' | 'lg';
+  /** `side` slides in from the right edge, as tall as the window; `size` doesn't apply. */
+  placement?: 'center' | 'side';
+  /** Controls beside the close button. */
+  actions?: ReactNode;
   /** False while an action runs: Escape and backdrop clicks are ignored. */
   dismissible?: boolean;
   className?: string;
@@ -101,19 +105,37 @@ export function Dialog({
   footer,
   footerStart,
   size = 'sm',
+  placement = 'center',
+  actions,
   dismissible = true,
   className,
 }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const side = placement === 'side';
+  // A side panel keeps its content while it slides out.
+  const [kept, setKept] = useState(false);
+  if (side && open && !kept) setKept(true);
   const titleId = useId();
   const descriptionId = useId();
 
   useEffect(() => {
     const element = ref.current;
     if (!element) return;
-    if (open && !element.open) element.showModal();
+    if (open && !element.open) {
+      element.showModal();
+      // Not the first control, which could act on a stray Enter.
+      if (side) element.focus();
+    }
     if (!open && element.open) element.close();
-  }, [open]);
+    if (open || !side) return;
+    let current = true;
+    void Promise.allSettled(element.getAnimations().map((slide) => slide.finished)).then(() => {
+      if (current) setKept(false);
+    });
+    return () => {
+      current = false;
+    };
+  }, [open, side]);
 
   // Unmounted while open: closed before the element leaves the page, so focus goes back to where it was.
   useLayoutEffect(() => {
@@ -126,7 +148,8 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className={cx('sp-dialog', size !== 'sm' && `sp-dialog--${size}`, className)}
+      className={cx('sp-dialog', side ? 'sp-dialog--side' : size !== 'sm' && `sp-dialog--${size}`, className)}
+      tabIndex={side ? -1 : undefined}
       aria-labelledby={titleId}
       aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {
@@ -139,7 +162,7 @@ export function Dialog({
         if (event.target === event.currentTarget && dismissible) onClose();
       }}
     >
-      {open ? (
+      {open || kept ? (
         <div className="sp-dialog__inner">
           <header className="sp-dialog__header">
             <div>
@@ -152,6 +175,7 @@ export function Dialog({
                 </p>
               ) : null}
             </div>
+            {actions}
             <IconButton
               label="Close"
               size="sm"
@@ -188,8 +212,6 @@ export interface MenuItem {
   separated?: boolean;
   /** One choice of several: true ticks the current one. Omit for a plain action. */
   checked?: boolean;
-  /** It leads to the page that is open now. */
-  current?: boolean;
   onSelect: () => void;
 }
 
@@ -350,7 +372,6 @@ export function Menu({ trigger, items, header, label, placement = 'bottom-start'
                     type="button"
                     role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
                     aria-checked={item.checked}
-                    aria-current={item.current ? 'page' : undefined}
                     tabIndex={-1}
                     disabled={item.disabled}
                     className={cx('sp-menu__item', item.danger && 'sp-menu__item--danger')}
