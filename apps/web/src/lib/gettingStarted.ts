@@ -82,7 +82,7 @@ export function setupTasks(facts: SetupFacts, actions: SetupActions): SetupTask[
       title: 'Connect the desktop app',
       detail: facts.hasTime
         ? 'Your tracked time is in this workspace.'
-        : `Sign in to it with this account, then choose ${workspace.name} on your profile.`,
+        : `Sign in to it with this account, then choose ${workspace.name} on your profile, or under Settings › Sync in older versions.`,
       done: facts.hasTime,
     },
   ];

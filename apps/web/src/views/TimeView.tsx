@@ -202,7 +202,7 @@ export function TimeView() {
         <Card>
           <EmptyState icon={<IconClock size={22} />} title={entries.length === 0 ? 'No synced sessions in this period' : 'No sessions match'}>
             {entries.length === 0
-              ? 'Sign in to Studio Pulse on your Windows computer and choose this workspace on your profile. Your time then appears here as it happens.'
+              ? 'Sign in to Studio Pulse on your Windows computer and choose this workspace on your profile, or under Settings › Sync in older versions. Your time then appears here after it uploads.'
               : 'Try another application or attribution filter.'}
           </EmptyState>
         </Card>
