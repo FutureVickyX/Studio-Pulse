@@ -74,12 +74,34 @@
 .web-sidebar__scroll > * { width: calc(var(--side-w) - 2 * var(--side-pad)); }
 
 .web-sidebar__footer {
+  /* After the shadow below. */
+  order: 1;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   flex: none;
   gap: 8px;
   padding: 10px var(--side-pad);
   border-top: var(--web-panel-border);
+}
+/*
+ * The footer's shadow, over the rows that scroll under it. Drawn beside the footer, not by it: on
+ * the footer it would cost its text the subpixel smoothing whenever the middle scrolls.
+ */
+.web-sidebar__inner::after {
+  content: '';
+  position: relative;
+  flex: none;
+  width: var(--side-w);
+  height: 110px;
+  margin-bottom: -110px;
+  box-shadow:
+    0 -7px 15px rgb(0 0 0 / 8%),
+    0 -28px 28px rgb(0 0 0 / 7%),
+    0 -63px 38px rgb(0 0 0 / 4%),
+    0 -111px 45px rgb(0 0 0 / 1%);
+  /* Only what lies above the footer. */
+  clip-path: inset(-160px 0 100%);
+  pointer-events: none;
 }
 
 :where(.web-sidebar, .web-search-results) :where(button) {
