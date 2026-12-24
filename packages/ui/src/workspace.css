@@ -19,10 +19,10 @@
   --web-sidebar-bg: #160619;
   --web-topbar-h: 48px;
   --web-page-max: 1180px;
-  /* Active-time heatmap, from a little to a lot. */
-  --web-heat-1: color-mix(in srgb, var(--sp-accent) 76%, var(--sp-surface-1));
-  --web-heat-2: var(--sp-accent);
-  --web-heat-3: var(--sp-accent-text);
+  /* Active-time heatmap, from a little to a lot: its own oranges, not the accent. */
+  --web-heat-1: #b05632;
+  --web-heat-2: #dd6e36;
+  --web-heat-3: #ec8a58;
   --web-heat-4: var(--sp-brand);
 }
 

@@ -2,13 +2,13 @@
  * Studio Pulse design tokens. The shared dark palette is the default. The desktop can override it in light mode.
  *
  * Visual direction (Figma "Studiopulse", sign in / create account): deep plum surfaces, warm cream
- * ink, an orange accent, a maroon selected state, 4 px corners, small uppercase labels in
+ * ink, a soft peach accent, a maroon selected state, 4 px corners, small uppercase labels in
  * Instrument Sans and a Redaction 35 serif for display accents. The fonts are bundled
  * (@fontsource, OFL), never fetched (CSP).
  *
  * Contrast (WCAG 2.1): body text >= 7:1 and muted text >= 4.5:1 on every surface. The design's
- * orange-on-cream button text (2.9:1) is deepened to --sp-primary-text (4.7:1); the brighter
- * --sp-accent stays for fills, focus and text on the plum surfaces (5.6:1).
+ * orange-on-cream button text (2.9:1) is deepened to --sp-primary-text (4.7:1). The accent and its
+ * text colour are for fills and links on the plum surfaces; focus rings stay orange.
  *
  * Data-viz slots (--sp-series-*) are the validated categorical palette (dataviz skill reference
  * palette). Against the card surface #200925 every slot is >= 3:1 (worst adjacent CVD dE 8.4,
@@ -73,12 +73,12 @@
   --sp-text-disabled: #6e5b67;
 
   /* Brand */
-  --sp-accent: #dd6e36;
-  --sp-accent-hover: #e8824f;
-  --sp-accent-text: #ec8a58;
+  --sp-accent: #f5d1bf;
+  --sp-accent-hover: #fbe3d7;
+  --sp-accent-text: #eca682;
   --sp-on-accent: #160803;
-  --sp-accent-soft: rgba(221, 110, 54, 0.14);
-  --sp-accent-border: rgba(221, 110, 54, 0.42);
+  --sp-accent-soft: color-mix(in srgb, var(--sp-accent) 14%, transparent);
+  --sp-accent-border: color-mix(in srgb, var(--sp-accent) 42%, transparent);
   --sp-focus: #ec8a58;
   /* Primary action: cream with orange text; hover inverts to orange with cream text */
   --sp-primary-bg: #fbefe6;

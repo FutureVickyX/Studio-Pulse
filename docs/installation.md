@@ -30,7 +30,7 @@ Choose Light, Dark or System under **Settings › Appearance**.
 
 Uninstall with **Settings › Apps › Installed apps › Studio Pulse › Uninstall**. Your local data
 stays in `%APPDATA%\com.studiopulse.desktop` until you delete that folder. You can also use
-**Settings › General › Delete history** before uninstalling.
+**Settings › General › Clear history** before uninstalling.
 
 ## 2. Launch at Windows sign-in
 

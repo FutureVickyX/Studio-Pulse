@@ -7,6 +7,7 @@ import { updateSettings } from '../../hooks/useLive';
 import type { StartupStatusHook } from '../../hooks/useStartupStatus';
 import { toCommandError } from '../../lib/api';
 import type { ApiError } from '../../lib/api';
+import { startupNote } from '../../lib/startup';
 
 // ---------------------------------------------------------------------------------------------
 // Settings patches with per-field pending and error state
@@ -209,12 +210,7 @@ export function NumberSetting({
 
 export function LaunchAtLoginSetting({ startup }: { startup: StartupStatusHook }) {
   const { status, pending, error, loading } = startup;
-  let summary: string;
-  if (pending) summary = 'Updating the Windows startup entry…';
-  else if (!status) summary = loading ? 'Checking Windows startup…' : 'Status unavailable.';
-  else if (status.enabled) summary = 'On. Windows starts Studio Pulse when you sign in.';
-  else if (status.registered) summary = 'Registered, but Windows will not start it. See below.';
-  else summary = 'Off. Studio Pulse starts only when you open it.';
+  const note = pending ? null : startupNote(status, loading);
 
   return (
     <SettingRow
@@ -232,9 +228,11 @@ export function LaunchAtLoginSetting({ startup }: { startup: StartupStatusHook }
         />
       )}
     >
-      <p className="app-setting__status" role="status" aria-live="polite">
-        {summary}
-      </p>
+      {note ? (
+        <p className="app-setting__status" role="status">
+          {note}
+        </p>
+      ) : null}
       {status && !pending && status.message ? (
         <Banner tone="warning" compact>
           {status.message}

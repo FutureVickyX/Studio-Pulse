@@ -1,6 +1,12 @@
 # Desktop installer: handoff to Codex
 
-Date: 23 December 2026. Written by Claude Code for Codex.
+Date: 23 December 2026, updated 24 December. Written by Claude Code for Codex.
+
+**Update, 24 December:** two commits came after this was written: the last tracked app (`eb5b4b1`) and the
+owner's Figma changes, on the branch `feat/figma-interface-updates`. If `origin/main` contains `eb5b4b1`
+(`git merge-base --is-ancestor eb5b4b1 origin/main`), build from `origin/main`. If not, build from that
+branch: it is `release/desktop-installer` plus those two. Where this document says `20ea9b5` or
+`release/desktop-installer`, use the one you build from.
 
 **Task:** build a new Windows installer from `origin/main`, prove it holds the current app, install it over
 0.2.1 and hand it to the owner. No new features.
@@ -21,9 +27,10 @@ What the new installer brings:
 | --- | --- |
 | Sidebar | Redesigned, heatmap kept. Settings opens to list its pages. The profile menu holds Notifications, Account and Log out |
 | Activities | "Tools over time" area chart in shades of one colour |
-| Settings | Rebuilt. Sync, About and Privacy are gone: signing in and choosing a workspace are on Profile, "Delete history" and the version number are on General |
-| Setup | New onboarding, and "Getting started" on Home |
-| Tracking | AI tools and Terminal can be tracked. Detecting AI tools inside a terminal is a separate switch, off by default |
+| Settings | Rebuilt. Sync, About and Privacy are gone: signing in and choosing a workspace are on Profile, "Clear history" and the version number are on General |
+| Setup | New onboarding, with "Show more" under the applications, and "Getting started" on Home |
+| Look | The accent is peach in the dark theme and brown in the light one. The heatmap stays orange |
+| Tracking | With Studio Pulse in front, it names the last tracked app instead of "An untracked app". AI tools and Terminal can be tracked. Detecting AI tools inside a terminal is a separate switch, off by default |
 | Team | The app reports what is being recorded now, so the web app's "Right now" can show it |
 | Local database | Schema 2 → 3 on first start. **0.2.1 cannot open the file afterwards** (§5) |
 
