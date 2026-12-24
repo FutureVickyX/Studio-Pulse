@@ -130,7 +130,10 @@ pub fn describe(status: &TrackerStatus) -> String {
     match status.state {
         TrackerState::Tracking => format!("Tracking {}", app.unwrap_or("an application")),
         TrackerState::Idle => format!("Idle in {}", app.unwrap_or("an application")),
-        TrackerState::Untracked => "Tracking on — no tracked app in focus".to_string(),
+        TrackerState::Untracked => match &status.last_tracked {
+            Some(last) => format!("Last tracked {}", last.application_name),
+            None => "Tracking on — no tracked app in focus".to_string(),
+        },
         TrackerState::Away => "Tracking on — session locked or away".to_string(),
         TrackerState::Paused => match &status.paused_until {
             Some(_) => "Paused for a while".to_string(),
@@ -184,4 +187,32 @@ pub fn update(app: &AppHandle, status: &TrackerStatus) {
         let _ = tray.pause_indefinitely.set_enabled(can_pause || paused);
         let _ = tray.resume.set_enabled(paused);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tracker::service::LastTracked;
+
+    #[test]
+    fn the_tooltip_names_the_last_tracked_app_while_studio_pulse_is_in_front() {
+        let mut status = TrackerStatus {
+            state: TrackerState::Untracked,
+            current: None,
+            paused_until: None,
+            last_sample_at: None,
+            idle_threshold_seconds: 300,
+            own_window_in_front: false,
+            last_tracked: None,
+        };
+        assert_eq!(describe(&status), "Tracking on — no tracked app in focus");
+        status.own_window_in_front = true;
+        status.last_tracked = Some(LastTracked {
+            application_id: "figma".to_string(),
+            application_name: "Figma".to_string(),
+            started_at: "2026-10-13T09:00:00.000Z".to_string(),
+            ended_at: "2026-10-13T09:14:02.000Z".to_string(),
+        });
+        assert_eq!(describe(&status), "Last tracked Figma");
+    }
 }

@@ -65,7 +65,7 @@ a {
   color: var(--sp-accent-text);
 }
 
-/* 40 % orange: visible on every plum surface; cream over it is >= 7.2:1 (on --sp-surface-3). */
+/* 40 % accent: visible on every plum surface; cream over it is >= 4.5:1 (on --sp-surface-3). */
 ::selection {
   background: color-mix(in srgb, var(--sp-accent) 40%, transparent);
   color: var(--sp-text);

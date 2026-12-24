@@ -114,7 +114,7 @@ you want it gone.
 | Credit AI coding tools running in a terminal, or stop reading the running-program list | Settings › Applications › Detect AI coding tools in terminals (off by default) |
 | Hide an application from reports without deleting it | Settings › Applications › "In reports". This device's reports only. Synced time still appears in web Analytics (yours, and owners/admins under 'admins' visibility). To keep an application's time off the server, stop tracking it. |
 | See how much is recorded, and export it (JSON or CSV) | Settings › Export |
-| Delete history older than 30 or 90 days, or everything | Settings › General › Delete history. Deleted rows are overwritten in the database file and purged from its write-ahead log, so they can't be recovered with file tools. This deletes the copy on this computer: time already synced to a workspace stays there. |
+| Delete history older than 30 or 90 days, or everything | Settings › General › Clear history, then choose which. Deleted rows are overwritten in the database file and purged from its write-ahead log, so they can't be recovered with file tools. This deletes the copy on this computer: time already synced to a workspace stays there. |
 
 Tracking never starts until you finish onboarding, where these points are explained.
 

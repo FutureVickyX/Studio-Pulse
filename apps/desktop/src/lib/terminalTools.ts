@@ -15,10 +15,6 @@ export function isTerminalTool(app: { readonly matchers: readonly ProcessMatcher
 /** Under a command-line tool in Settings › Applications, whose Terminal detection card is below. */
 export const TERMINAL_DETECTION_HINT = 'Counts only with “Detect AI coding tools in terminals” on (below).';
 
-/** Under a command-line tool in onboarding, where terminal detection is still off. */
-export const ONBOARDING_TERMINAL_HINT =
-  'Counts only once “Detect AI coding tools in terminals” is on (Settings › Applications, after setup).';
-
 /** The hint for `app` in Settings › Applications, or `null` when it needs none. */
 export function terminalDetectionHint(
   app: { readonly matchers: readonly ProcessMatcher[] },

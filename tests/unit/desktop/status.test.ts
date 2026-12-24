@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CurrentInterval, TrackerState, TrackerStatus } from '@studio-pulse/shared-types';
+import type { CurrentInterval, LastTracked, TrackerState, TrackerStatus } from '@studio-pulse/shared-types';
 
-import { describeStatus, hasLiveSession, pauseAction } from '../../../apps/desktop/src/lib/status';
+import { describeStatus, hasLiveSession, lastSessionMs, pauseAction } from '../../../apps/desktop/src/lib/status';
 import type { StatusToneName } from '../../../apps/desktop/src/lib/status';
 
 const ALL_STATES: readonly TrackerState[] = [
@@ -26,6 +26,13 @@ const FIGMA: CurrentInterval = {
   startedAt: '2026-10-13T09:00:00.000Z',
 };
 
+const LAST_FIGMA: LastTracked = {
+  applicationId: 'figma',
+  applicationName: 'Figma',
+  startedAt: '2026-10-13T09:00:00.000Z',
+  endedAt: '2026-10-13T09:14:02.000Z',
+};
+
 function status(state: TrackerState, overrides: Partial<TrackerStatus> = {}): TrackerStatus {
   return {
     state,
@@ -33,6 +40,8 @@ function status(state: TrackerState, overrides: Partial<TrackerStatus> = {}): Tr
     pausedUntil: null,
     lastSampleAt: '2026-10-13T09:30:00.000Z',
     idleThresholdSeconds: 300,
+    ownWindowInFront: false,
+    lastTracked: null,
     ...overrides,
   };
 }
@@ -65,6 +74,46 @@ describe('describeStatus: every TrackerState', () => {
     const presentation = describeStatus(status(state), options);
     expect(presentation.label).toBe(label);
     expect(presentation.explanation).toMatch(explanation);
+  });
+});
+
+describe('describeStatus: Studio Pulse itself in front', () => {
+  it('names the app tracked before, instead of an unknown untracked app', () => {
+    const presentation = describeStatus(status('untracked', { ownWindowInFront: true, lastTracked: LAST_FIGMA }), options);
+    expect(presentation.label).toBe('Last tracked');
+    expect(presentation.headline).toBe('Figma');
+    expect(presentation.explanation).toMatch(/while you look at Studio Pulse/);
+    expect(presentation.explanation).toMatch(/go back to Figma/);
+  });
+
+  it('does not look like tracking: nothing is being recorded', () => {
+    const own = status('untracked', { ownWindowInFront: true, lastTracked: LAST_FIGMA });
+    expect(describeStatus(own, options).tone).not.toBe('tracking');
+    expect(hasLiveSession(own)).toBe(false);
+  });
+
+  it('says so plainly when no app was tracked yet', () => {
+    const presentation = describeStatus(status('untracked', { ownWindowInFront: true }), options);
+    expect(presentation.label).toBe('Ready');
+    expect(presentation.headline).toBe('Ready to track');
+    expect(presentation.headline).not.toMatch(/untracked/i);
+    expect(presentation.explanation).toMatch(/Open one of your tracked applications/);
+  });
+
+  it('keeps the untracked message for any other app in front', () => {
+    expect(describeStatus(status('untracked'), options).headline).toBe('An untracked app is in front');
+  });
+
+  it('measures the finished session, and nothing without one', () => {
+    const own = status('untracked', { ownWindowInFront: true, lastTracked: LAST_FIGMA });
+    expect(lastSessionMs(own)).toBe((14 * 60 + 2) * 1_000);
+    expect(lastSessionMs(status('untracked', { ownWindowInFront: true }))).toBeNull();
+    expect(lastSessionMs(status('untracked', {
+      ownWindowInFront: true, lastTracked: { ...LAST_FIGMA, endedAt: 'not a date' },
+    }))).toBeNull();
+    expect(lastSessionMs(status('untracked', {
+      ownWindowInFront: true, lastTracked: { ...LAST_FIGMA, endedAt: '2026-10-13T08:00:00.000Z' },
+    }))).toBe(0);
   });
 });
 

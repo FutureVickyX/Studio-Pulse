@@ -238,6 +238,7 @@ fn initialise(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         registry: Arc::clone(&registry),
         settings: Arc::clone(&settings_lock),
         device_id: device_id.clone(),
+        own_pid: std::process::id(),
         observer: Box::new(ShellObserver {
             app: handle.clone(),
             settings: Arc::clone(&settings_lock),

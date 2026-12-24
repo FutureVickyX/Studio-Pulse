@@ -64,7 +64,9 @@ describe('Settings › Export', () => {
 describe('where settings moved', () => {
   it('General deletes history and names the version; exporting has its own page', () => {
     const html = renderToStaticMarkup(createElement(GeneralSettings, { settings, onNavigate: noop }));
-    expect(html).toMatch(/Delete history.*Older than 30 days.*Older than 90 days.*Everything.*Studio Pulse 9\.8\.7</s);
+    expect(html).toMatch(/Delete history.*Clear history.*Studio Pulse 9\.8\.7</s);
+    // One button; what to delete is asked next.
+    expect(html.match(/sp-btn--danger/g)).toHaveLength(1);
     expect(html).not.toMatch(/Export (JSON|CSV)/);
   });
 

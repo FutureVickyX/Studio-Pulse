@@ -8,7 +8,7 @@ import { useTrackerStatus } from '../hooks/useLive';
 import { hideIndicator, openMainWindow, toCommandError } from '../lib/api';
 import type { ApiError } from '../lib/api';
 import { clockTime } from '../lib/format';
-import { describeStatus, hasLiveSession } from '../lib/status';
+import { describeStatus, hasLiveSession, lastSessionMs } from '../lib/status';
 
 /**
  * Compact always-on-top indicator (320 x 204, frameless), shown above the tray icon.
@@ -42,6 +42,7 @@ export function IndicatorApp() {
 
   const presentation = status ? describeStatus(status, { formatTime: (ms) => clockTime(ms, currentTimeZone()) }) : null;
   const live = status && hasLiveSession(status) ? status.current : null;
+  const lastMs = status ? lastSessionMs(status) : null;
 
   return (
     <div className="ind" data-state={status?.state}>
@@ -70,6 +71,11 @@ export function IndicatorApp() {
               <div className="ind__live">
                 <LiveDuration startedAt={live.startedAt} className="ind__clock sp-num" />
                 <span className="ind__live-label">{live.kind === 'idle' ? 'idle' : 'this session'}</span>
+              </div>
+            ) : lastMs !== null ? (
+              <div className="ind__live">
+                <span className="ind__clock sp-num">{formatDuration(lastMs, 'clock')}</span>
+                <span className="ind__live-label">last session</span>
               </div>
             ) : (
               <p className="ind__explanation">{presentation.explanation}</p>

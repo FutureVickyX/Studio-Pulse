@@ -1,30 +1,24 @@
 import { useEffect, useId, useState } from 'react';
-import { Button, Card, Dialog, IconTrash, TextInput } from '@studio-pulse/ui';
+import { Button, Card, Dialog, IconTrash, SegmentedControl, TextInput } from '@studio-pulse/ui';
 import { InlineError } from '../../components/common';
 import { useAccount } from '../../hooks/useCloud';
 import { call, toCommandError } from '../../lib/api';
 import type { ApiError } from '../../lib/api';
+import { CLEAR_RANGES, clearBefore, mayClear } from '../../lib/clearHistory';
+import type { ClearRange } from '../../lib/clearHistory';
 import { plural } from '../../lib/format';
 import { finishedDaysStore } from '../../lib/stores';
-
-type DeleteChoice = { kind: 'older'; days: 30 | 90 } | { kind: 'all' };
 
 /** Settings › General: removes recorded intervals from this device. */
 export function DeleteHistory({ onExport }: { onExport: () => void }) {
   const account = useAccount();
-  const [choice, setChoice] = useState<DeleteChoice | null>(null);
+  const [open, setOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   return (
     <Card title="Delete history" description="Removes recorded time from this device. It can’t be recovered.">
       <div className="app-button-row">
-        <Button variant="danger" icon={<IconTrash size={14} />} onClick={() => setChoice({ kind: 'older', days: 30 })}>
-          Older than 30 days
-        </Button>
-        <Button variant="danger" icon={<IconTrash size={14} />} onClick={() => setChoice({ kind: 'older', days: 90 })}>
-          Older than 90 days
-        </Button>
-        <Button variant="danger" icon={<IconTrash size={14} />} onClick={() => setChoice({ kind: 'all' })}>
-          Everything
+        <Button variant="danger" icon={<IconTrash size={14} />} onClick={() => { setNotice(null); setOpen(true); }}>
+          Clear history
         </Button>
       </div>
       {notice ? (
@@ -33,12 +27,12 @@ export function DeleteHistory({ onExport }: { onExport: () => void }) {
         </p>
       ) : null}
       <DeleteHistoryDialog
-        choice={choice}
+        open={open}
         syncAvailable={account.data !== undefined && account.data.state !== 'notConfigured'}
-        onClose={() => setChoice(null)}
+        onClose={() => setOpen(false)}
         onExport={onExport}
         onDeleted={(deleted) => {
-          setChoice(null);
+          setOpen(false);
           setNotice(`Deleted ${plural(deleted, 'interval', 'intervals')}.`);
         }}
       />
@@ -46,44 +40,44 @@ export function DeleteHistory({ onExport }: { onExport: () => void }) {
   );
 }
 
-const DAY_MS = 86_400_000;
-
 function DeleteHistoryDialog({
-  choice,
+  open,
   syncAvailable,
   onClose,
   onExport,
   onDeleted,
 }: {
-  choice: DeleteChoice | null;
+  open: boolean;
   /** Sync exists in this build, so some intervals may also have been uploaded to a workspace. */
   syncAvailable: boolean;
   onClose: () => void;
   onExport: () => void;
   onDeleted: (deleted: number) => void;
 }) {
+  const [range, setRange] = useState<ClearRange>('90');
   const [typed, setTyped] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
   const confirmId = useId();
 
   useEffect(() => {
-    if (choice) {
+    if (open) {
+      setRange('90');
       setTyped('');
       setError(null);
     }
-  }, [choice]);
+  }, [open]);
 
-  const all = choice?.kind === 'all';
-  const ready = !all || typed.trim() === 'DELETE';
+  const all = range === 'all';
+  const ready = mayClear(range, typed);
 
   async function confirm() {
-    if (!choice || !ready) return;
+    // Enter in the field below gets here too, also while a deletion runs.
+    if (pending || !ready) return;
     setPending(true);
     setError(null);
     try {
-      const beforeMs = choice.kind === 'all' ? null : Date.now() - choice.days * DAY_MS;
-      const result = await call('delete_tracking_events', { beforeMs });
+      const result = await call('delete_tracking_events', { beforeMs: clearBefore(range, Date.now()) });
       finishedDaysStore.clear();
       onDeleted(result.deleted);
     } catch (caught) {
@@ -95,14 +89,14 @@ function DeleteHistoryDialog({
 
   return (
     <Dialog
-      open={choice !== null}
+      open={open}
       onClose={onClose}
       dismissible={!pending}
-      title={all ? 'Delete all tracking history?' : `Delete history older than ${choice?.kind === 'older' ? choice.days : ''} days?`}
+      title="Clear history"
       description={
         all
           ? 'Every recorded interval on this device is removed. Your settings and applications stay.'
-          : 'Intervals that ended before that point are removed. Recent history stays.'
+          : `Intervals that ended more than ${range} days ago are removed. Recent history stays.`
       }
       footerStart={<InlineError error={error} />}
       footer={
@@ -116,6 +110,8 @@ function DeleteHistoryDialog({
         </>
       }
     >
+      <SegmentedControl<ClearRange> aria-label="What to delete" className="app-clear-range" value={range} options={CLEAR_RANGES}
+        disabled={pending} onChange={setRange} />
       {all ? (
         <form
           className="app-confirm"

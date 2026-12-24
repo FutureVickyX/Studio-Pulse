@@ -16,11 +16,13 @@ use studio_pulse_lib::store::{Store, TrackingEventRecord};
 use studio_pulse_lib::tracker::service::{
     Clock, TrackerCommand, TrackerCore, TrackerDeps, TrackerObserver, TrackerState, TrackerStatus,
 };
-use studio_pulse_lib::tracker::{EndReason, SessionState};
+use studio_pulse_lib::tracker::{EndReason, IntervalKind, SessionState};
 
 /// 2026-10-13T09:00:00Z
 const BASE_WALL: i64 = 1_791_882_000_000;
 const DEVICE: &str = "device-under-test";
+/// Process id the tracker is told is its own.
+const OWN_PID: u32 = 77;
 
 #[derive(Clone)]
 struct World {
@@ -59,6 +61,17 @@ impl World {
             pid: 4242,
             exe_name: exe.to_string(),
             exe_path: format!(r"C:\Program Files\Test\{exe}"),
+        });
+        s.last_input_wall = s.wall;
+    }
+
+    /// Bring one of Studio Pulse's own windows to the front.
+    fn focus_studio_pulse(&self) {
+        let mut s = self.inner.lock().unwrap();
+        s.foreground = Some(ProcessInfo {
+            pid: OWN_PID,
+            exe_name: "studio-pulse.exe".to_string(),
+            exe_path: r"C:\Program Files\Studio Pulse\studio-pulse.exe".to_string(),
         });
         s.last_input_wall = s.wall;
     }
@@ -228,6 +241,7 @@ fn harness_with(store: Arc<Store>, world: World, settings: Settings) -> Harness 
         registry: Arc::clone(&registry),
         settings: Arc::clone(&settings),
         device_id: DEVICE.to_string(),
+        own_pid: OWN_PID,
         observer: Box::new(observer.clone()),
     })
     .unwrap();
@@ -851,4 +865,185 @@ fn switching_detection_off_or_the_tool_off_takes_effect_at_once() {
     let apps: Vec<&str> = rows.iter().map(|r| r.application_id.as_str()).collect();
     assert_eq!(apps, ["claude-code", "terminal", "claude-code", "terminal"]);
     assert_no_overlaps(&rows);
+}
+
+// --- Studio Pulse's own window in front ---------------------------------------------------
+
+#[test]
+fn looking_at_studio_pulse_names_the_last_tracked_app_and_records_nothing() {
+    let mut h = harness();
+    h.world.focus("Photoshop.exe");
+    h.run_seconds(10, true);
+    assert!(!h.core.status().own_window_in_front);
+    assert_eq!(h.core.status().last_tracked, None, "Photoshop is current");
+
+    h.world.focus_studio_pulse();
+    h.run_seconds(30, true);
+
+    let status = h.core.status();
+    assert_eq!(status.state, TrackerState::Untracked);
+    assert_eq!(status.current, None);
+    assert!(status.own_window_in_front);
+    let last = status.last_tracked.expect("the app used before");
+    assert_eq!(last.application_id, "adobe-photoshop");
+    assert_eq!(last.application_name, "Adobe Photoshop");
+
+    // The interval ended when Studio Pulse came to the front, and the status says the same.
+    let rows = h.rows();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(reason(&rows[0]), Some(EndReason::Untracked));
+    assert_eq!(rows[0].state, "closed");
+    assert!(rows[0].ended_at_ms <= h.world.wall() - 29_000);
+    assert_eq!(last.started_at, rows[0].started_at);
+    assert_eq!(last.ended_at, rows[0].ended_at);
+
+    // Back to work: the live session takes over again.
+    h.world.focus("Photoshop.exe");
+    h.run_seconds(3, true);
+    let status = h.core.status();
+    assert_eq!(status.state, TrackerState::Tracking);
+    assert!(!status.own_window_in_front);
+    assert_eq!(status.last_tracked, None);
+}
+
+#[test]
+fn the_shell_is_told_once_when_studio_pulse_comes_to_the_front() {
+    let mut h = harness();
+    h.world.focus("Photoshop.exe");
+    h.run_seconds(10, true);
+    // A browser first, so the state itself does not change when Studio Pulse follows.
+    h.world.focus("chrome.exe");
+    h.run_seconds(5, true);
+    let other = h.core.status();
+    assert_eq!(other.state, TrackerState::Untracked);
+    assert!(!other.own_window_in_front);
+    assert_eq!(
+        other.last_tracked, None,
+        "only shown in Studio Pulse itself"
+    );
+
+    let before = h.observer.statuses.lock().unwrap().len();
+    h.world.focus_studio_pulse();
+    h.run_seconds(10, true);
+    let statuses = h.observer.statuses.lock().unwrap().clone();
+    assert_eq!(statuses.len(), before + 1);
+    let last = statuses[before].last_tracked.clone().expect("last app");
+    assert_eq!(last.application_id, "adobe-photoshop");
+}
+
+#[test]
+fn a_glimpse_of_another_app_does_not_replace_the_last_tracked_one() {
+    let mut h = harness();
+    h.world.focus("Photoshop.exe");
+    h.run_seconds(10, true);
+    h.world.focus("blender.exe");
+    h.run_seconds(1, true);
+    h.world.focus_studio_pulse();
+    h.run_seconds(3, true);
+    let last = h.core.status().last_tracked.expect("last app");
+    assert_eq!(last.application_id, "adobe-photoshop");
+    assert_eq!(h.rows().len(), 1, "the glimpse was too short to record");
+}
+
+#[test]
+fn nothing_is_named_before_an_app_was_tracked() {
+    let mut h = harness();
+    h.world.focus_studio_pulse();
+    h.run_seconds(5, true);
+    let status = h.core.status();
+    assert_eq!(status.state, TrackerState::Untracked);
+    assert!(status.own_window_in_front);
+    assert_eq!(status.last_tracked, None);
+}
+
+#[test]
+fn deleting_history_also_forgets_the_last_tracked_app() {
+    let mut h = harness();
+    h.world.focus("Photoshop.exe");
+    h.run_seconds(10, true);
+    h.world.focus_studio_pulse();
+    h.run_seconds(5, true);
+    let ended = h.rows()[0].ended_at_ms;
+
+    // A delete that stops before it keeps it.
+    h.send(|reply| TrackerCommand::DeleteHistory {
+        before_ms: Some(ended - 1),
+        reply,
+    })
+    .unwrap();
+    assert!(h.core.status().last_tracked.is_some());
+
+    h.send(|reply| TrackerCommand::DeleteHistory {
+        before_ms: Some(ended),
+        reply,
+    })
+    .unwrap();
+    assert_eq!(h.rows().len(), 0);
+    assert_eq!(h.core.status().last_tracked, None);
+
+    h.world.focus("Photoshop.exe");
+    h.run_seconds(10, true);
+    h.world.focus_studio_pulse();
+    h.run_seconds(5, true);
+    assert!(h.core.status().last_tracked.is_some());
+    h.send(|reply| TrackerCommand::DeleteHistory {
+        before_ms: None,
+        reply,
+    })
+    .unwrap();
+    assert_eq!(h.core.status().last_tracked, None);
+    h.run_seconds(3, true);
+    assert_eq!(h.core.status().last_tracked, None);
+}
+
+#[test]
+fn switching_the_last_tracked_app_off_stops_naming_it() {
+    let mut h = harness();
+    h.world.focus("Photoshop.exe");
+    h.run_seconds(10, true);
+    h.world.focus_studio_pulse();
+    h.run_seconds(5, true);
+    assert!(h.core.status().last_tracked.is_some());
+    enable_only(&mut h, &["blender"]);
+    assert_eq!(h.core.status().last_tracked, None);
+}
+
+#[test]
+fn a_pause_set_from_studio_pulse_is_shown_as_a_pause() {
+    let mut h = harness();
+    h.world.focus("Photoshop.exe");
+    h.run_seconds(10, true);
+    h.world.focus_studio_pulse();
+    h.run_seconds(5, true);
+    h.send(|reply| TrackerCommand::Pause {
+        until_ms: None,
+        reply,
+    });
+    let status = h.core.status();
+    assert_eq!(status.state, TrackerState::Paused);
+    assert_eq!(status.last_tracked, None);
+    h.send(|reply| TrackerCommand::Resume { reply });
+    h.run_seconds(1, true);
+    assert!(h.core.status().last_tracked.is_some());
+}
+
+#[test]
+fn the_last_session_is_the_active_one_not_the_idle_time_after_it() {
+    let mut h = harness();
+    h.world.focus("Photoshop.exe");
+    h.run_seconds(60, true);
+    // Six minutes without input: past the five-minute threshold, so an idle interval opens.
+    h.run_seconds(360, false);
+    assert_eq!(h.core.status().state, TrackerState::Idle);
+    h.world.focus_studio_pulse();
+    h.run_seconds(3, true);
+    let last = h.core.status().last_tracked.expect("last app");
+    let rows = h.rows();
+    let active = rows
+        .iter()
+        .find(|r| r.kind == IntervalKind::Active)
+        .unwrap();
+    assert!(rows.iter().any(|r| r.kind == IntervalKind::Idle));
+    assert_eq!(last.started_at, active.started_at);
+    assert_eq!(last.ended_at, active.ended_at);
 }

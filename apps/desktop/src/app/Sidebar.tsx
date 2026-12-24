@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { AccountStatus, Route, WorkspaceSection } from '@studio-pulse/shared-types';
-import { currentTimeZone, formatDayLabel, groupActivityByHour } from '@studio-pulse/time-engine';
+import { currentTimeZone, formatDayLabel, formatDuration, groupActivityByHour } from '@studio-pulse/time-engine';
 import {
   ActivityGrid, Dialog, IconApps, IconBell, IconChart, IconCheckCircle, IconClock, IconExternal, IconHome,
   IconKeyboard, IconLock, IconMonitor, IconNotes, IconProjects, IconPulse, IconSettings, IconSignOut, IconTasks, IconTeam,
@@ -16,7 +16,7 @@ import { useAppInfo, useNow, useTrackerStatus } from '../hooks/useLive';
 import { selectedWorkspace } from '../lib/account';
 import { clockTime, count, duration, UI_LOCALE } from '../lib/format';
 import { NAV_ITEMS, SETTINGS_TABS, settingsRoute, settingsTabOf, sidebarSection } from '../lib/routes';
-import { describeStatus, hasLiveSession } from '../lib/status';
+import { describeStatus, hasLiveSession, lastSessionMs } from '../lib/status';
 import { sidebarSyncLabel } from '../lib/sync';
 import { SignOutDialog } from '../views/settings/accountForms';
 
@@ -168,7 +168,9 @@ function TrackerFooter({ collapsed }: { collapsed: boolean }) {
     : <p className="web-side-note" role="status"><span className={collapsed ? 'sp-visually-hidden' : undefined}>Checking tracker…</span></p>;
   const presentation = describeStatus(status, { formatTime: (ms) => clockTime(ms, currentTimeZone()) });
   const live = hasLiveSession(status) ? status.current : null;
-  const full = live ? `${presentation.label}: ${live.applicationName}` : presentation.headline;
+  const lastMs = lastSessionMs(status);
+  const app = live?.applicationName ?? status.lastTracked?.applicationName;
+  const full = app ? `${presentation.label}: ${app}` : presentation.headline;
   return (
     <div className="app-tracker" aria-label="Tracking status" role="group">
       {collapsed ? (
@@ -179,6 +181,7 @@ function TrackerFooter({ collapsed }: { collapsed: boolean }) {
         <div className="app-tracker__state" title={presentation.headline}>
           <StatusLabel presentation={presentation} />
           {live && <span className="sp-truncate">{live.applicationName} · <LiveDuration startedAt={live.startedAt} /></span>}
+          {!live && app && <span className="sp-truncate">{app}{lastMs !== null && <> · <span className="sp-num">{formatDuration(lastMs, 'clock')}</span></>}</span>}
         </div>
       )}
       <PauseControl state={status.state} size="sm" placement="top-start" compact={collapsed} />

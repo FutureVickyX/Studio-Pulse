@@ -107,6 +107,9 @@ It cannot reach the OS, the file system or SQL directly.
 - `Store` wraps one `rusqlite::Connection` behind a `Mutex`. Writes are short transactions.
 - `LiveState` (`RwLock`) holds the latest `TrackerStatus` and a snapshot of the open interval.
   Commands read it, so the UI sees the in-progress interval without waiting for a checkpoint.
+- Opening Studio Pulse puts it in front of the app being tracked, which ends that interval like
+  any other untracked window. The status then sets `ownWindowInFront` and names the interval that
+  just ended in `lastTracked`, so the UI can say what was tracked. No time is recorded for it.
 - Single instance: `tauri-plugin-single-instance`. A second launch focuses the existing main
   window and exits.
 

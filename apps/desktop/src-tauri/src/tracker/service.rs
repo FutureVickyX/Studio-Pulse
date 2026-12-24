@@ -52,6 +52,19 @@ pub struct CurrentInterval {
     pub started_at: String,
 }
 
+/// The last finished active interval, named while Studio Pulse's own window is in front. Serialized
+/// shape = `LastTracked` in shared-types.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LastTracked {
+    pub application_id: String,
+    pub application_name: String,
+    /// ISO-8601 UTC.
+    pub started_at: String,
+    /// ISO-8601 UTC.
+    pub ended_at: String,
+}
+
 /// Serialized shape = `TrackerStatus` in shared-types.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -61,6 +74,11 @@ pub struct TrackerStatus {
     pub paused_until: Option<String>,
     pub last_sample_at: Option<String>,
     pub idle_threshold_seconds: u64,
+    /// The state is `Untracked` because one of Studio Pulse's own windows is in front, not
+    /// some other application. Nothing is recorded either way.
+    pub own_window_in_front: bool,
+    /// What was tracked before that. `Some` only while `own_window_in_front`.
+    pub last_tracked: Option<LastTracked>,
 }
 
 impl TrackerStatus {
@@ -70,6 +88,8 @@ impl TrackerStatus {
             || self.current != other.current
             || self.paused_until != other.paused_until
             || self.idle_threshold_seconds != other.idle_threshold_seconds
+            || self.own_window_in_front != other.own_window_in_front
+            || self.last_tracked != other.last_tracked
     }
 }
 
@@ -163,6 +183,8 @@ pub struct TrackerDeps {
     pub registry: Arc<RwLock<Registry>>,
     pub settings: Arc<RwLock<Settings>>,
     pub device_id: String,
+    /// This process's id, to tell Studio Pulse's own windows from other untracked ones.
+    pub own_pid: u32,
     pub observer: Box<dyn TrackerObserver>,
 }
 
@@ -205,6 +227,10 @@ pub struct TrackerCore {
     detect_terminal_tools: bool,
     /// Opt-in terminal detection state (in memory only).
     terminal: TerminalDetector,
+    /// The last sample found one of our own windows in front.
+    own_window_in_front: bool,
+    /// The last recorded active interval that has ended (in memory only).
+    last_session: Option<Interval>,
 }
 
 fn read_settings(settings: &Arc<RwLock<Settings>>) -> Settings {
@@ -273,6 +299,8 @@ impl TrackerCore {
             paused_until: None,
             last_sample_at: None,
             idle_threshold_seconds: u64::from(settings.tracking.idle_timeout_minutes) * 60,
+            own_window_in_front: false,
+            last_tracked: None,
         };
         let mut core = Self {
             deps,
@@ -290,6 +318,8 @@ impl TrackerCore {
             last_published: None,
             detect_terminal_tools: settings.tracking.detect_terminal_tools,
             terminal: TerminalDetector::new(),
+            own_window_in_front: false,
+            last_session: None,
         };
         core.publish(false);
         Ok(core)
@@ -406,6 +436,7 @@ impl TrackerCore {
     fn take_sample(&mut self, wall: EpochMs, mono: u64) -> Sample {
         let session = self.deps.probe.session_state();
         let idle_ms = self.deps.probe.idle_ms().unwrap_or(0);
+        self.own_window_in_front = false;
         let app = if session.is_away() {
             None
         } else {
@@ -425,6 +456,7 @@ impl TrackerCore {
     /// ordinary window match.
     fn foreground_app(&mut self, mono: u64) -> Option<super::TrackedApp> {
         let process = self.deps.probe.foreground_process()?;
+        self.own_window_in_front = process.pid == self.deps.own_pid;
         let registry = match self.deps.registry.read() {
             Ok(guard) => guard,
             Err(poisoned) => poisoned.into_inner(),
@@ -465,6 +497,12 @@ impl TrackerCore {
             return false;
         }
         let structural_open = out.persist.iter().any(|i| i.open);
+        // Only intervals long enough to be recorded are here, so a glimpse of another app on the
+        // way to Studio Pulse never counts as the last one. Idle time is not a session.
+        let ended = |i: &&Interval| !i.open && i.kind == IntervalKind::Active;
+        if let Some(session) = out.persist.iter().rfind(ended) {
+            self.last_session = Some(session.clone());
+        }
         if !out.discard.is_empty() {
             // A discarded interval must never be re-inserted by an older buffered snapshot
             // (that would leave a stray open row blocking every later checkpoint).
@@ -595,6 +633,9 @@ impl TrackerCore {
             .store
             .delete_events(before_ms)
             .map_err(|err| err.to_string())?;
+        // Deleted history must not stay on screen as the last tracked app.
+        self.last_session
+            .take_if(|last| before_ms.is_none_or(|cutoff| last.ended_at_ms <= cutoff));
         match before_ms {
             None => {
                 self.pending_writes.clear();
@@ -658,13 +699,39 @@ impl TrackerCore {
             } => Some(iso_from_ms(until)),
             _ => None,
         };
+        let own_window_in_front = state == TrackerState::Untracked && self.own_window_in_front;
+        let last_tracked = if own_window_in_front {
+            self.last_tracked()
+        } else {
+            None
+        };
         TrackerStatus {
             state,
             current,
             paused_until,
             last_sample_at: self.engine.last_sample().map(|s| iso_from_ms(s.wall_ms)),
             idle_threshold_seconds: u64::from(settings.tracking.idle_timeout_minutes) * 60,
+            own_window_in_front,
+            last_tracked,
         }
+    }
+
+    /// The last finished session, unless its application has since been switched off or removed.
+    fn last_tracked(&self) -> Option<LastTracked> {
+        let last = self.last_session.as_ref()?;
+        let registry = match self.deps.registry.read() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
+        if !registry.get(&last.application_id)?.enabled {
+            return None;
+        }
+        Some(LastTracked {
+            application_id: last.application_id.clone(),
+            application_name: last.application_name.clone(),
+            started_at: iso_from_ms(last.started_at_ms),
+            ended_at: iso_from_ms(last.ended_at_ms),
+        })
     }
 
     /// Refresh the shared snapshot and notify the shell when something visible changed.

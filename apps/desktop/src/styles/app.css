@@ -1200,7 +1200,7 @@
   gap: 8px;
 }
 
-.app-button-row + * {
+.app-button-row + :where(:not(dialog)) {
   margin-top: 10px;
 }
 
@@ -1217,6 +1217,10 @@
 .app-confirm-label + .sp-input {
   width: 100%;
   font-family: var(--sp-font-mono);
+}
+
+.app-clear-range {
+  margin-bottom: 14px;
 }
 
 /* Export ---------------------------------------------------------------------------------- */
@@ -1399,14 +1403,45 @@
   margin-right: auto;
 }
 
+/* On a short window this gives way before the step around it scrolls. */
+.app-app-list {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 160px;
+}
+
+/*
+ * One height, short or in full, so "Show more" moves nothing: a heading, eight applications
+ * (SHORT_COLUMN) and the top of the next one, which shows that the full list scrolls.
+ * It reaches into the padding around it, for the scrollbar and the focus rings.
+ */
 .app-app-grid {
-  columns: 3 190px;
+  flex: 0 1 calc(12.94em + 82px);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  align-items: start;
   column-gap: 20px;
+  align-self: stretch;
+  min-height: 0;
+  margin: -4px -20px 0 -4px;
+  padding: 4px 8px 0 4px;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+.app-app-grid__column {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.app-app-list > .sp-btn {
+  flex: none;
 }
 
 .app-app-grid__group {
-  break-inside: avoid;
-  margin: 0 0 16px;
+  margin: 0;
   padding: 0;
   border: 0;
   display: flex;

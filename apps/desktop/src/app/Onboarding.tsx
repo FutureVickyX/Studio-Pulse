@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { RefObject } from 'react';
-import { APP_CATEGORIES, APP_CATEGORY_LABELS } from '@studio-pulse/shared-types';
+import { APP_CATEGORY_LABELS } from '@studio-pulse/shared-types';
 import type { ApplicationDefinition, Settings } from '@studio-pulse/shared-types';
-import { Banner, Button, Checkbox, IconChevronLeft, IconChevronRight, SkeletonLines, Stepper } from '@studio-pulse/ui';
+import {
+  Banner, Button, Checkbox, IconChevronDown, IconChevronLeft, IconChevronRight, IconChevronUp, SkeletonLines, Stepper,
+} from '@studio-pulse/ui';
 import { ErrorBanner, InlineError } from '../components/common';
 import { storeSettings, useApplications } from '../hooks/useLive';
 import { useStartupStatus } from '../hooks/useStartupStatus';
 import { call, toCommandError } from '../lib/api';
 import type { ApiError } from '../lib/api';
 import { plural } from '../lib/format';
-import { isTerminalTool, ONBOARDING_TERMINAL_HINT } from '../lib/terminalTools';
+import { appColumns, shortAppName, shortColumns, SHORT_COLUMN } from '../lib/onboardingApps';
 import { RecordedLists } from '../components/RecordedLists';
 import { LaunchAtLoginSetting, SwitchSetting, useSettingsPatcher } from '../views/settings/shared';
 
@@ -146,7 +148,7 @@ function WelcomeStep({ headingRef }: { headingRef: HeadingRef }) {
   );
 }
 
-function ApplicationsStep({
+export function ApplicationsStep({
   headingRef,
   applications,
   error,
@@ -161,16 +163,10 @@ function ApplicationsStep({
   selected: ReadonlySet<string>;
   onChange: (next: ReadonlySet<string>) => void;
 }) {
-  const groups = useMemo(
-    () =>
-      APP_CATEGORIES.map((category) => ({
-        category,
-        apps: (applications ?? [])
-          .filter((app) => app.category === category)
-          .sort((a, b) => a.sortOrder - b.sortOrder || a.displayName.localeCompare(b.displayName)),
-      })).filter((group) => group.apps.length > 0),
-    [applications],
-  );
+  const [showAll, setShowAll] = useState(false);
+  const listId = useId();
+  const columns = useMemo(() => appColumns(applications ?? []), [applications]);
+  const long = columns.some((column) => column.reduce((sum, group) => sum + group.apps.length, 0) > SHORT_COLUMN);
 
   const toggle = (id: string, on: boolean) => {
     const next = new Set(selected);
@@ -201,21 +197,38 @@ function ApplicationsStep({
               Clear
             </Button>
           </div>
-          <div className="app-app-grid">
-            {groups.map((group) => (
-              <fieldset key={group.category} className="app-app-grid__group">
-                <legend>{APP_CATEGORY_LABELS[group.category]}</legend>
-                {group.apps.map((app) => (
-                  <Checkbox
-                    key={app.id}
-                    checked={selected.has(app.id)}
-                    onChange={(on) => toggle(app.id, on)}
-                    label={app.displayName}
-                    description={isTerminalTool(app) ? ONBOARDING_TERMINAL_HINT : undefined}
-                  />
-                ))}
-              </fieldset>
-            ))}
+          <div className="app-app-list">
+            <div className="app-app-grid" id={listId}>
+              {(showAll ? columns : shortColumns(columns)).map((column, index) => (
+                <div key={index} className="app-app-grid__column">
+                  {column.map((group) => (
+                    <fieldset key={group.category} className="app-app-grid__group">
+                      <legend>{APP_CATEGORY_LABELS[group.category]}</legend>
+                      {group.apps.map((app) => (
+                        <Checkbox
+                          key={app.id}
+                          checked={selected.has(app.id)}
+                          onChange={(on) => toggle(app.id, on)}
+                          label={shortAppName(app)}
+                        />
+                      ))}
+                    </fieldset>
+                  ))}
+                </div>
+              ))}
+            </div>
+            {long ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                iconAfter={showAll ? <IconChevronUp size={14} /> : <IconChevronDown size={14} />}
+                aria-expanded={showAll}
+                aria-controls={listId}
+                onClick={() => setShowAll(!showAll)}
+              >
+                {showAll ? 'Show less' : 'Show more'}
+              </Button>
+            ) : null}
           </div>
           {selected.size === 0 ? (
             <Banner tone="warning" compact>

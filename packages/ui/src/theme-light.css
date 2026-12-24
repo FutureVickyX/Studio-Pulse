@@ -18,9 +18,9 @@
   --sp-shadow-pop: 0 10px 30px rgb(56 18 53 / 12%), 0 2px 4px rgb(56 18 53 / 6%);
   --sp-backdrop: rgb(35 10 32 / 34%);
   --sp-brand: #923711;
-  --sp-accent: #b74717;
-  --sp-accent-text: #9d3912;
-  --sp-accent-hover: #a23a10;
+  --sp-accent: #482517;
+  --sp-accent-text: #462417;
+  --sp-accent-hover: #33180e;
   --sp-focus: #b74717;
   --sp-on-accent: #fff9f5;
   --sp-primary-bg: var(--sp-selected);
@@ -48,7 +48,7 @@
   --sp-stack-6: var(--sp-stack-4);
   --web-heat-1: #f2b899;
   --web-heat-2: #df8354;
-  --web-heat-3: var(--sp-accent);
+  --web-heat-3: #b74717;
   --web-heat-4: var(--sp-selected);
 }
 

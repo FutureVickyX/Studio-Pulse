@@ -414,8 +414,11 @@
   transition: color var(--sp-duration) var(--sp-ease);
 }
 
+/* Underlined as well: the light accent is close to the text colour. */
 .web-task__title:hover {
   color: var(--sp-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .web-task__meta {
@@ -520,6 +523,8 @@
 
 button.web-row:hover .web-row__title {
   color: var(--sp-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .web-row--static {
@@ -1057,6 +1062,11 @@ button.web-row:hover .web-row__title {
   border-radius: 50%;
   background: var(--sp-accent);
   flex: none;
+}
+
+/* The light accent is as dark as the maroon fill. */
+.web-note-item[aria-current='true'] .web-pin {
+  background: var(--sp-on-selected);
 }
 
 .web-editor .sp-card__body {
@@ -1911,6 +1921,8 @@ button.web-row:hover .web-row__title {
 
 .web-plan__name:hover {
   color: var(--sp-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .web-plan__name:focus-visible {

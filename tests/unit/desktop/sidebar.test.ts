@@ -10,13 +10,18 @@ import { SignOutButton, SignOutDialog } from '../../../apps/desktop/src/views/se
 import { ProfileSettings } from '../../../apps/desktop/src/views/settings/ProfileSettings';
 import { WorkspaceSettings } from '../../../apps/desktop/src/views/settings/WorkspaceSettings';
 
-const state = vi.hoisted(() => ({ linked: true, signedIn: true, offline: false, tracking: false, rejected: 0 }));
+const state = vi.hoisted(() => ({ linked: true, signedIn: true, offline: false, tracking: false, own: false, rejected: 0 }));
 vi.mock('../../../apps/desktop/src/hooks/useLive', () => ({
   useAppInfo: () => ({ data: { workspaceUrl: state.linked ? 'https://studio.example' : null, version: '1.2.3' } }),
   useNow: () => 0,
   useTrackerStatus: () => ({ data: state.tracking
     ? { state: 'tracking', current: { applicationName: 'Figma', startedAt: '1970-01-01T00:00:00Z' }, pausedUntil: null }
-    : { state: 'paused', current: null, pausedUntil: null } }),
+    : state.own
+      ? { state: 'untracked', current: null, pausedUntil: null, ownWindowInFront: true, lastTracked: {
+          applicationId: 'figma', applicationName: 'Figma',
+          startedAt: '2026-10-13T09:00:00.000Z', endedAt: '2026-10-13T09:14:02.000Z',
+        } }
+      : { state: 'paused', current: null, pausedUntil: null } }),
   useTrackerActions: () => ({ pending: false }),
 }));
 vi.mock('../../../apps/desktop/src/hooks/useCloud', () => ({
@@ -68,7 +73,7 @@ const SETTINGS = ['General', 'Appearance', 'Tracking', 'Applications', 'Export',
 describe('Desktop sidebar', () => {
   beforeEach(() => {
     state.linked = state.signedIn = true;
-    state.offline = state.tracking = false;
+    state.offline = state.tracking = state.own = false;
     state.rejected = 0;
   });
 
@@ -138,6 +143,15 @@ describe('Desktop sidebar', () => {
     const html = render('home', { collapsed: true });
     expect(html).toContain('role="img" aria-label="Tracking: Figma"');
     expect(html).toMatch(/aria-haspopup="menu"[^>]*aria-label="Pause tracking"/);
+  });
+
+  it('names the last tracked app and its finished session while Studio Pulse itself is in front', () => {
+    state.own = true;
+    const footer = render('home').split('<footer')[1] ?? '';
+    expect(text(footer)).toContain('Last trackedFigma · 0:14:02');
+    // The session is over, so nothing here may count up.
+    expect(footer).not.toContain('role="timer"');
+    expect(render('home', { collapsed: true })).toContain('role="img" aria-label="Last tracked: Figma"');
   });
 
   it('keeps tracking and the profile in the footer: the workspace once synced, otherwise the sync status', () => {

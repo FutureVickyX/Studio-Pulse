@@ -7,8 +7,10 @@ modern browser; building and hosting it is covered in [workspace.md](workspace.m
 ## 1. Install a released build
 
 For an upgrade, right-click the Studio Pulse tray icon and select **Quit Studio Pulse** first.
-Run the new setup file over the existing installation. The app ID and local database location
-are unchanged. Find the installed version at the end of **Settings › General**. Settings is in the main navigation.
+Run the new setup file over the existing installation. On the **Already Installed** page, choose
+**Do not uninstall**. The other choice opens the old version's uninstaller, where **Delete the
+application data** erases your history. The app ID and local database location are unchanged. Find
+the installed version at the end of **Settings › General**. Settings is in the main navigation.
 Choose Light, Dark or System under **Settings › Appearance**.
 
 1. Run `Studio Pulse_<version>_x64-setup.exe`.
@@ -28,7 +30,7 @@ Choose Light, Dark or System under **Settings › Appearance**.
 
 Uninstall with **Settings › Apps › Installed apps › Studio Pulse › Uninstall**. Your local data
 stays in `%APPDATA%\com.studiopulse.desktop` until you delete that folder. You can also use
-**Settings › General › Delete history** before uninstalling.
+**Settings › General › Clear history** before uninstalling.
 
 ## 2. Launch at Windows sign-in
 

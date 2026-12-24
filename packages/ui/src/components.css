@@ -97,7 +97,7 @@
   color: var(--sp-text);
 }
 
-/* In a line of text: the text's own size, underlined, in the orange text colour. */
+/* In a line of text: the text's own size, underlined, in the accent text colour. */
 .sp-btn.sp-btn--link {
   height: auto;
   padding: 0;
