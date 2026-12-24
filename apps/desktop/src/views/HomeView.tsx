@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Route, TrackerStatus } from '@studio-pulse/shared-types';
-import { currentTimeZone } from '@studio-pulse/time-engine';
+import { currentTimeZone, formatDuration } from '@studio-pulse/time-engine';
 import { Banner, Button, Card, EmptyState, IconApps, IconPulse, Skeleton, SkeletonLines } from '@studio-pulse/ui';
 import { ErrorBanner, InlineError, LiveDuration, PageHeader, StatusLabel } from '../components/common';
 import { PauseControl } from '../components/PauseControl';
@@ -17,7 +17,7 @@ import { useToolHistory } from '../hooks/useToolHistory';
 import { toCommandError } from '../lib/api';
 import type { ApiError } from '../lib/api';
 import { clockTime, longDate } from '../lib/format';
-import { describeStatus, hasLiveSession } from '../lib/status';
+import { describeStatus, hasLiveSession, lastSessionMs } from '../lib/status';
 import { GettingStarted } from './GettingStarted';
 
 const HOME_APP_LIMIT = 4;
@@ -137,6 +137,7 @@ function StatusHeroBody({ status }: { status: TrackerStatus }) {
   const timeZone = currentTimeZone();
   const presentation = describeStatus(status, { formatTime: (ms) => clockTime(ms, timeZone) });
   const live = hasLiveSession(status) && status.current;
+  const lastMs = lastSessionMs(status);
   return (
     <section className="app-hero" data-state={status.state} aria-label="Tracker status">
       <div className="app-hero__main">
@@ -149,6 +150,11 @@ function StatusHeroBody({ status }: { status: TrackerStatus }) {
           <div className="app-hero__timer">
             <span className="app-hero__timer-label">{status.current?.kind === 'idle' ? 'Idle for' : 'This session'}</span>
             <LiveDuration startedAt={live.startedAt} className="app-hero__clock sp-num" />
+          </div>
+        ) : lastMs !== null ? (
+          <div className="app-hero__timer">
+            <span className="app-hero__timer-label">Last session</span>
+            <span className="app-hero__clock sp-num">{formatDuration(lastMs, 'clock')}</span>
           </div>
         ) : null}
         {status.state === 'disabled' ? <TurnTrackingOn /> : <PauseControl state={status.state} placement="bottom-end" />}

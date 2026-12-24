@@ -204,12 +204,24 @@ export interface CurrentInterval {
   startedAt: IsoDateTime;
 }
 
+/** The last finished active interval, named while Studio Pulse's own window is in front. */
+export interface LastTracked {
+  applicationId: string;
+  applicationName: string;
+  startedAt: IsoDateTime;
+  endedAt: IsoDateTime;
+}
+
 export interface TrackerStatus {
   state: TrackerState;
   current: CurrentInterval | null;
   pausedUntil: IsoDateTime | null;
   lastSampleAt: IsoDateTime | null;
   idleThresholdSeconds: number;
+  /** `untracked` because Studio Pulse itself is in front, not another app. Nothing is recorded. */
+  ownWindowInFront: boolean;
+  /** What was tracked before that. Set only while `ownWindowInFront`. */
+  lastTracked: LastTracked | null;
 }
 
 // ---------------------------------------------------------------------------------------------

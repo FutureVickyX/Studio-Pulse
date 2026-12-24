@@ -53,6 +53,26 @@ export function describeStatus(status: TrackerStatus, options: DescribeOptions):
         explanation: `No keyboard or mouse input for ${idleMinutes(status)} min, so this time counts as idle, not active.`,
       };
     case 'untracked':
+      // Reading the status puts Studio Pulse in front, so name what was tracked until then.
+      if (status.lastTracked) {
+        const name = status.lastTracked.applicationName;
+        return {
+          state: status.state,
+          tone: 'paused',
+          label: 'Last tracked',
+          headline: name,
+          explanation: `Nothing is recorded while you look at Studio Pulse. Tracking continues when you go back to ${name}.`,
+        };
+      }
+      if (status.ownWindowInFront) {
+        return {
+          state: status.state,
+          tone: 'paused',
+          label: 'Ready',
+          headline: 'Ready to track',
+          explanation: 'Open one of your tracked applications and its time is recorded.',
+        };
+      }
       return {
         state: status.state,
         tone: 'paused',
@@ -105,6 +125,13 @@ export function pauseAction(state: TrackerState): 'pause' | 'resume' | 'none' {
   if (state === 'paused') return 'resume';
   if (state === 'notStarted' || state === 'disabled') return 'none';
   return 'pause';
+}
+
+/** How long the last tracked session lasted, while Studio Pulse names it; null otherwise. */
+export function lastSessionMs(status: TrackerStatus): number | null {
+  if (!status.lastTracked) return null;
+  const ms = Date.parse(status.lastTracked.endedAt) - Date.parse(status.lastTracked.startedAt);
+  return Number.isFinite(ms) ? Math.max(0, ms) : null;
 }
 
 /** The live session counter applies only while an interval is open. */
