@@ -8,6 +8,9 @@ import './styles/setup.css';
 import './styles/inbox.css';
 
 import { App } from './app/App';
+import { captureProviderReturn } from './lib/integrationReturn';
+
+captureProviderReturn();
 
 const container = document.getElementById('root');
 if (!container) throw new Error('#root element missing');

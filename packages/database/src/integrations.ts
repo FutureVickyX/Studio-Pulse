@@ -38,3 +38,21 @@ export interface IntegrationDelivery {
   finishedAt: string | null;
   nextAttemptAt: string | null;
 }
+
+/** The same rule as the CHECK on `webhook_endpoints.url`: a DNS name whose last label starts with a letter. */
+const HOSTNAME = /^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$/;
+const INTERNAL_NAME = /(^|\.)(localhost|local|localdomain|internal|intranet|lan|arpa|onion|test|invalid)$/;
+
+/** The address as it is stored, or null when it isn't an allowed webhook address. */
+export function normalizeWebhookUrl(input: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(input.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== 'https:' || url.port !== '' || url.username !== '' || url.password !== '') return null;
+  if (url.hostname.length > 253 || !HOSTNAME.test(url.hostname) || INTERNAL_NAME.test(url.hostname)) return null;
+  url.hash = '';
+  return url.href.length <= 2048 ? url.href : null;
+}

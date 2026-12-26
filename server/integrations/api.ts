@@ -4,11 +4,10 @@
  * else is a table the web app reads and writes itself under row level security.
  */
 
-import { INTEGRATION_EVENTS } from '@studio-pulse/database';
+import { INTEGRATION_EVENTS, normalizeWebhookUrl } from '@studio-pulse/database';
 import { z } from 'zod';
 
 import { createPkce, createWebhookSecret, randomBytes, sha256Hex, toBase64Url } from './crypto';
-import { normalizeWebhookUrl } from './destination';
 import { exchangeFigmaCode, figmaAuthorizeUrl, figmaFileKey } from './figma';
 import { updateFigmaFile } from './figmaFiles';
 import { exchangeGoogleCode, googleAuthorizeUrl } from './google';

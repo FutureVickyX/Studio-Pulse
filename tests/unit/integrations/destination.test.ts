@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { isPublicAddress, normalizeWebhookUrl } from '../../../server/integrations/destination';
+import { normalizeWebhookUrl } from '@studio-pulse/database';
+import { isPublicAddress } from '../../../server/integrations/destination';
 import { parseRetryAfter, postToPublicHost } from '../../../server/integrations/network';
 import type { Connection, Network } from '../../../server/integrations/network';
 

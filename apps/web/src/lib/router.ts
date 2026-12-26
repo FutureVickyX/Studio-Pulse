@@ -29,12 +29,13 @@ export const PROJECT_TAB_LABEL: Readonly<Record<ProjectTab, string>> = {
 };
 
 /** Settings pages, in the order of their tabs. */
-export const SETTINGS_TABS = ['profile', 'workspace', 'appearance', 'export', 'security'] as const;
+export const SETTINGS_TABS = ['profile', 'workspace', 'integrations', 'appearance', 'export', 'security'] as const;
 export type SettingsTab = (typeof SETTINGS_TABS)[number];
 
 export const SETTINGS_TAB_LABEL: Readonly<Record<SettingsTab, string>> = {
   profile: 'Profile',
   workspace: 'Workspace',
+  integrations: 'Integrations',
   appearance: 'Appearance',
   export: 'Export',
   security: 'Security',
