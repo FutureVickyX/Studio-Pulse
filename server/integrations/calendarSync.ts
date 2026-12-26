@@ -46,12 +46,15 @@ export function calendarEventId(item: { kind: 'task' | 'milestone'; id: string; 
   return `sp${item.kind === 'task' ? 't' : 'm'}${item.id.replace(/-/g, '')}g${item.generation}`;
 }
 
+/** Google shows a description as HTML, so a project's name must not be able to add a link of its own. */
+const escapeHtml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
 function toEvent(webUrl: string, item: PlannedWrite): CalendarEvent {
   const url = webUrl + subjectHash(item.kind, item.id, item.projectId);
   return {
     id: calendarEventId(item),
     title: item.kind === 'milestone' ? `Milestone: ${item.title}` : item.title,
-    description: item.projectName ? `${item.projectName}\n${url}` : url,
+    description: item.projectName ? `${escapeHtml(item.projectName)}\n${url}` : url,
     day: item.day,
     nextDay: addDays(item.day, 1),
     url,

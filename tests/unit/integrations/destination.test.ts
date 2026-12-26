@@ -118,6 +118,11 @@ describe('sending', () => {
     await expect(post(network({ chunks }).fake)).rejects.toMatchObject({ code: expect.stringMatching(/invalid_response|network/) });
   });
 
+  it('stops listening to a server that sends interim answers without end', async () => {
+    const { fake } = network({ chunks: Array<string>(5000).fill('HTTP/1.1 100 Continue\r\n\r\n') });
+    await expect(post(fake)).rejects.toMatchObject({ code: 'invalid_response' });
+  });
+
   it('can’t be made to send a header of someone else’s', async () => {
     const { fake, sent } = network();
     await expect(post(fake, undefined, { 'webhook-id': 'x\r\nX-Admin: 1' })).rejects.toMatchObject({ code: 'network' });
@@ -131,5 +136,6 @@ it('reads Retry-After as seconds or as a date', () => {
   expect(parseRetryAfter('120', now)).toBe(120);
   expect(parseRetryAfter('Sat, 26 Dec 2026 10:05:00 GMT', now)).toBe(300);
   expect(parseRetryAfter('Sat, 26 Dec 2026 09:00:00 GMT', now)).toBe(0);
+  for (const value of ['999999999', 'Fri, 31 Dec 9999 23:59:59 GMT']) expect(parseRetryAfter(value, now)).toBe(86_400);
   for (const value of [null, undefined, '', 'soon', '-5', '1e9']) expect(parseRetryAfter(value, now)).toBeNull();
 });

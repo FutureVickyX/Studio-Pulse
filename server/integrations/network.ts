@@ -37,6 +37,8 @@ export interface SendResult {
 }
 
 const MAX_HEAD_BYTES = 16 * 1024;
+/** No receiver's wish is followed further than this, and a date in the year 9999 stays a small number. */
+const MAX_RETRY_AFTER = 86_400;
 
 async function checkedAddress(network: Network, host: string): Promise<string> {
   const answers = await Promise.all(
@@ -53,9 +55,9 @@ async function checkedAddress(network: Network, host: string): Promise<string> {
 /** `Retry-After` as seconds: a number, or a date. */
 export function parseRetryAfter(value: string | null | undefined, now: number): number | null {
   const text = value?.trim() ?? '';
-  if (/^\d{1,9}$/.test(text)) return Number(text);
+  if (/^\d{1,9}$/.test(text)) return Math.min(Number(text), MAX_RETRY_AFTER);
   const date = /^[A-Za-z]{3}, /.test(text) ? Date.parse(text) : Number.NaN;
-  return Number.isNaN(date) ? null : Math.max(0, Math.ceil((date - now) / 1000));
+  return Number.isNaN(date) ? null : Math.min(Math.max(0, Math.ceil((date - now) / 1000)), MAX_RETRY_AFTER);
 }
 
 function parseHead(head: string, now: number): SendResult {
@@ -70,6 +72,8 @@ async function readHead(connection: Connection, now: number): Promise<SendResult
   const decoder = new TextDecoder('latin1');
   const buffer = new Uint8Array(4096);
   let text = '';
+  // Everything that arrived, interim answers included: they could otherwise go on for ever.
+  let received = 0;
   for (;;) {
     let end = text.indexOf('\r\n\r\n');
     while (end >= 0) {
@@ -79,9 +83,10 @@ async function readHead(connection: Connection, now: number): Promise<SendResult
       text = text.slice(end + 4);
       end = text.indexOf('\r\n\r\n');
     }
-    if (text.length > MAX_HEAD_BYTES) throw new SendError('invalid_response');
+    if (received > MAX_HEAD_BYTES) throw new SendError('invalid_response');
     const count = await connection.read(buffer);
     if (count === null) throw new SendError(text === '' ? 'network' : 'invalid_response');
+    received += count;
     text += decoder.decode(buffer.subarray(0, count));
   }
 }

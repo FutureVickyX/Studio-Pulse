@@ -108,6 +108,8 @@ export function refreshTable(workspaceId: string, table: RefreshScope): void {
       break;
     case 'project_resources':
       invalidate(`${ws}ops:resources:`);
+      // A changed address drops the Figma details that were read from the old one.
+      invalidate(`${ws}integrations:figma:`);
       invalidate(`${ws}ops:activity:`);
       break;
     case 'project_activity':
