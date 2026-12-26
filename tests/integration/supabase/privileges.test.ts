@@ -17,6 +17,9 @@ type ColumnPrivilege = 'SELECT' | 'INSERT' | 'UPDATE' | 'REFERENCES';
 type TablePrivilege = ColumnPrivilege | 'DELETE' | 'TRUNCATE' | 'TRIGGER';
 
 const TABLES = ([
+  'calendar_sync_settings',
+  'figma_files',
+  'integration_connections',
   'live_activity',
   'notes',
   'notification_preferences',
@@ -32,10 +35,13 @@ const TABLES = ([
   'project_reports',
   'project_resources',
   'projects',
+  'slack_links',
+  'slack_routes',
   'task_comments',
   'task_subtasks',
   'tasks',
   'time_entries',
+  'webhook_endpoints',
   'workspace_automation_settings',
   'workspace_invitations',
   'workspace_members',
@@ -47,6 +53,13 @@ const ALL = '*';
 
 /** Table-level privileges of `authenticated` (anon has none anywhere). */
 const TABLE_GRANTS: Record<Table, TablePrivilege[]> = {
+  // Phase 4B. Connections and file details are written by the Edge functions only.
+  calendar_sync_settings: ['SELECT'],
+  figma_files: ['SELECT'],
+  integration_connections: ['SELECT'],
+  slack_links: ['DELETE', 'SELECT'],
+  slack_routes: ['DELETE', 'SELECT'],
+  webhook_endpoints: ['DELETE', 'SELECT'],
   live_activity: ['SELECT'],
   notification_preferences: ['SELECT'], notifications: ['SELECT'], workspace_automation_settings: ['SELECT'],
   notes: ['DELETE', 'SELECT'],
@@ -73,6 +86,22 @@ const TABLE_GRANTS: Record<Table, TablePrivilege[]> = {
 
 /** Effective column privileges of `authenticated` (table- or column-level). */
 const COLUMN_GRANTS: Record<Table, Partial<Record<ColumnPrivilege, typeof ALL | string[]>>> = {
+  calendar_sync_settings: {
+    SELECT: ALL,
+    INSERT: ['milestones', 'project_ids', 'tasks', 'user_id', 'workspace_id'],
+    UPDATE: ['milestones', 'project_ids', 'tasks'],
+  },
+  figma_files: { SELECT: ALL },
+  integration_connections: { SELECT: ALL },
+  // The Slack account itself comes from signing in to Slack.
+  slack_links: { SELECT: ALL, UPDATE: ['kinds'] },
+  slack_routes: {
+    SELECT: ALL,
+    INSERT: ['active', 'channel_id', 'channel_name', 'created_by', 'events', 'id', 'project_id', 'workspace_id'],
+    UPDATE: ['active', 'channel_id', 'channel_name', 'events', 'project_id'],
+  },
+  // Inserted with its signing secret, by the Edge function.
+  webhook_endpoints: { SELECT: ALL, UPDATE: ['active', 'events', 'name', 'project_id', 'url'] },
   // Written through set_live_activity only.
   live_activity: { SELECT: ALL },
   notification_preferences: { SELECT: ALL, INSERT: ['workspace_id','user_id','config'], UPDATE: ['config'] },
@@ -238,6 +267,12 @@ const COLUMN_GRANTS: Record<Table, Partial<Record<ColumnPrivilege, typeof ALL | 
 
 /** Policy commands per table (all `to authenticated`). */
 const POLICY_COMMANDS: Record<Table, string[]> = {
+  calendar_sync_settings: ['INSERT', 'SELECT', 'UPDATE'],
+  figma_files: ['SELECT'],
+  integration_connections: ['SELECT'],
+  slack_links: ['DELETE', 'SELECT', 'UPDATE'],
+  slack_routes: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'],
+  webhook_endpoints: ['DELETE', 'SELECT', 'UPDATE'],
   live_activity: ['SELECT'],
   notification_preferences: ['INSERT','SELECT','UPDATE'], notifications: ['SELECT','UPDATE'], workspace_automation_settings: ['INSERT','SELECT','UPDATE'],
   notes: ['DELETE', 'INSERT', 'SELECT', 'UPDATE'],
@@ -269,12 +304,14 @@ const AUTHENTICATED_FUNCTIONS = [
   'create_invitation',
   'create_project_report_link',
   'create_workspace',
+  'integration_delivery_history',
   'my_workspaces',
   'preview_project_report',
   'publish_project_report',
   'read_shared_project_report',
   'remove_member',
   'reorder_project_milestones',
+  'resend_webhook_delivery',
   'revoke_invitation',
   'revoke_project_report_link',
   'set_live_activity',
@@ -305,8 +342,62 @@ const PRIVATE_FUNCTIONS = [
   'shares_workspace_with',
 ].sort();
 
-const WORKER_FUNCTIONS = ['authorize_automation_worker','claim_automation_jobs','finish_automation_job','fail_automation_job','plan_automation_jobs'].sort();
+/** Phase 4B: called by the Edge functions with the service role, after they verified the member. */
+const INTEGRATION_FUNCTIONS = [
+  'begin_integration_authorization',
+  'take_integration_authorization',
+  'save_integration_connection',
+  'link_slack_member',
+  'find_integration_connection',
+  'disconnect_integration',
+  'read_integration_token',
+  'store_integration_token',
+  'fail_integration_connection',
+  'reseal_integration_secret',
+  'claim_integration_revocations',
+  'finish_integration_revocation',
+  'create_webhook_endpoint',
+  'rotate_webhook_secret',
+  'queue_webhook_test',
+  'claim_webhook_deliveries',
+  'claim_slack_deliveries',
+  'finish_integration_delivery',
+  'pause_slack_route',
+  'find_slack_route',
+  'claim_calendar_syncs',
+  'calendar_sync_plan',
+  'record_calendar_event',
+  'set_sync_calendar',
+  'finish_calendar_sync',
+  'find_figma_resource',
+  'save_figma_file',
+  'mark_figma_file_unavailable',
+  'claim_figma_refreshes',
+  'purge_integrations',
+];
+const WORKER_FUNCTIONS = ['authorize_automation_worker','claim_automation_jobs','finish_automation_job','fail_automation_job','plan_automation_jobs',...INTEGRATION_FUNCTIONS].sort();
 const INTERNAL_FUNCTIONS = ['automation_defaults','automation_config','validate_automation_preferences','automation_delivery_at','enqueue_automation','task_automation_events','automation_membership_schedule','plan_automation','automation_comment_activity','automation_settings_changed',
+  // Phase 4B: the helpers and trigger functions of the integrations.
+  'calendar_items',
+  'calendar_settings_changed',
+  'expire_integration_leases',
+  'figma_files_url_changed',
+  'integration_deliveries_from_notifications',
+  'integration_destination_paused',
+  'integration_events_from_activity',
+  'integration_events_from_projects',
+  'integration_events_from_tasks',
+  'integration_member_left',
+  'integration_person',
+  'integration_tokens_queue_revocation',
+  'integration_wanted',
+  'member_role',
+  'record_integration_event',
+  'require_calendar_claim',
+  'require_member',
+  'slack_routes_before_update',
+  'slack_routes_limit',
+  'webhook_endpoints_before_update',
   // Phase 4A: the activity writers, the report builder and the task-move unlinker.
   'build_project_report',
   'project_activity_from_deliverables',
@@ -348,6 +439,9 @@ const TRIGGER_FUNCTIONS = [
 
 /** SECURITY DEFINER exactly where the migrations intend it (sync_time_entries is INVOKER). */
 const SECURITY_DEFINER_FUNCTIONS = [
+  ...INTEGRATION_FUNCTIONS,
+  'integration_delivery_history',
+  'resend_webhook_delivery',
   'authorize_automation_worker','automation_outcomes','claim_automation_jobs','finish_automation_job','fail_automation_job','plan_automation_jobs',
   'accept_invitation',
   'create_invitation',
@@ -633,7 +727,10 @@ describe('functions', () => {
     const objects = await db().admin<{ name: string }>(
       `select relname as name from pg_class where relnamespace = 'private'::regnamespace and relkind in ('r','p') order by relname`,
     );
-    expect(objects).toEqual(['automation_attempts','automation_jobs','automation_schedules','automation_worker_keys','task_automation_state'].map(name=>({name})));
+    expect(objects).toEqual(['automation_attempts','automation_jobs','automation_schedules','automation_worker_keys',
+      // Phase 4B: tokens and signing secrets (encrypted), OAuth states, calendar links and the outbox.
+      'calendar_links','calendar_syncs','integration_attempts','integration_authorizations','integration_deliveries','integration_events','integration_revocations','integration_tokens',
+      'task_automation_state','webhook_secrets'].map(name=>({name})));
     // Every privilege, table- or column-level, for each client role and PUBLIC: a stray write grant
     // on the outbox would let a client queue forged notices.
     const exposed = await db().admin<{ relname: string; role: string }>(

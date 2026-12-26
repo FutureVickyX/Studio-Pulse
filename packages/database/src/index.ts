@@ -63,3 +63,6 @@ export type { SyncTimeEntryPayload, SyncTimeEntryResult } from './sync';
 
 export { AUTOMATION_DEFAULTS, NOTIFICATION_KINDS, readAutomationPreferences } from './automation';
 export type { AutomationPreferences, NotificationKind } from './automation';
+
+export { INTEGRATION_EVENTS } from './integrations';
+export type { IntegrationDelivery, IntegrationEvent, IntegrationProvider } from './integrations';

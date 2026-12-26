@@ -77,6 +77,14 @@ export const TIME_ENTRY_END_REASONS = [
 ] as const;
 /** `time_entries.source` (CHECK constraint): only automatic tracker intervals are stored. */
 export const TIME_ENTRY_SOURCES = ['automatic'] as const;
+// Phase 4B: the value lists of the integration tables (CHECK constraints).
+export const INTEGRATION_PROVIDERS = ['slack', 'google_calendar', 'figma'] as const;
+export const INTEGRATION_STATUSES = ['active', 'needs_reconnect', 'disconnected'] as const;
+export const INTEGRATION_ERRORS = ['revoked', 'refresh_failed', 'missing_scope', 'account_inactive', 'unreadable'] as const;
+export const WEBHOOK_PAUSE_REASONS = ['gone', 'failing'] as const;
+export const SLACK_ROUTE_ERRORS = ['channel_not_found', 'not_in_channel', 'is_archived', 'restricted'] as const;
+export const CALENDAR_TASK_CHOICES = ['none', 'mine', 'all'] as const;
+export const FIGMA_FILE_STATUSES = ['ok', 'unavailable'] as const;
 /** `sync_time_entries` result statuses (fixed by the function body). */
 export const SYNC_ENTRY_STATUSES = ['synced', 'rejected'] as const;
 
@@ -386,6 +394,78 @@ export const TABLE_COLUMNS = {
     last_viewed_at: opt('timestamptz'),
     view_count: dflt('integer'),
   },
+  integration_connections: {
+    id: dflt('uuid'),
+    workspace_id: req('uuid'),
+    provider: oneOf(req('text'), INTEGRATION_PROVIDERS),
+    user_id: opt('uuid'),
+    status: oneOf(dflt('text'), INTEGRATION_STATUSES),
+    error_code: oneOf(opt('text'), INTEGRATION_ERRORS),
+    account_label: opt('text'),
+    external_id: opt('text'),
+    connected_by: opt('uuid'),
+    connected_at: dflt('timestamptz'),
+    last_success_at: opt('timestamptz'),
+    updated_at: dflt('timestamptz'),
+  },
+  webhook_endpoints: {
+    id: dflt('uuid'),
+    workspace_id: req('uuid'),
+    project_id: opt('uuid'),
+    name: req('text'),
+    url: req('text'),
+    events: req('text[]'),
+    active: dflt('boolean'),
+    paused_reason: oneOf(opt('text'), WEBHOOK_PAUSE_REASONS),
+    failure_count: dflt('integer'),
+    last_success_at: opt('timestamptz'),
+    last_failure_at: opt('timestamptz'),
+    created_by: opt('uuid'),
+    created_at: dflt('timestamptz'),
+    updated_at: dflt('timestamptz'),
+  },
+  slack_routes: {
+    id: dflt('uuid'),
+    workspace_id: req('uuid'),
+    project_id: opt('uuid'),
+    channel_id: req('text'),
+    channel_name: req('text'),
+    events: req('text[]'),
+    active: dflt('boolean'),
+    error_code: oneOf(opt('text'), SLACK_ROUTE_ERRORS),
+    last_success_at: opt('timestamptz'),
+    created_by: optDflt('uuid'),
+    created_at: dflt('timestamptz'),
+    updated_at: dflt('timestamptz'),
+  },
+  slack_links: {
+    workspace_id: req('uuid'),
+    user_id: req('uuid'),
+    slack_user_id: req('text'),
+    kinds: dflt('text[]'),
+    created_at: dflt('timestamptz'),
+    updated_at: dflt('timestamptz'),
+  },
+  calendar_sync_settings: {
+    workspace_id: req('uuid'),
+    user_id: dflt('uuid'),
+    tasks: oneOf(dflt('text'), CALENDAR_TASK_CHOICES),
+    milestones: dflt('boolean'),
+    project_ids: opt('uuid[]'),
+    updated_at: dflt('timestamptz'),
+  },
+  figma_files: {
+    resource_id: req('uuid'),
+    workspace_id: req('uuid'),
+    file_key: req('text'),
+    name: req('text'),
+    editor_type: opt('text'),
+    last_edited_at: opt('timestamptz'),
+    status: oneOf(dflt('text'), FIGMA_FILE_STATUSES),
+    linked_by: req('uuid'),
+    fetched_at: dflt('timestamptz'),
+    next_refresh_at: dflt('timestamptz'),
+  },
 } as const satisfies Record<string, Record<string, ColumnSpec>>;
 
 export type TableName = keyof typeof TABLE_COLUMNS;
@@ -513,6 +593,31 @@ export const TABLE_RELATIONSHIPS = {
     fk('project_report_links_created_by_fkey', ['created_by'], 'users', ['id'], false),
     fk('project_report_links_report_id_workspace_id_fkey', ['report_id', 'workspace_id'], 'project_reports', ['id', 'workspace_id'], false),
     fk('project_report_links_revoked_by_fkey', ['revoked_by'], 'users', ['id'], false),
+  ],
+  integration_connections: [
+    fk('integration_connections_connected_by_fkey', ['connected_by'], 'users', ['id'], false),
+    fk('integration_connections_user_id_fkey', ['user_id'], 'profiles', ['id'], false),
+    fk('integration_connections_workspace_id_fkey', ['workspace_id'], 'workspaces', ['id'], false),
+  ],
+  webhook_endpoints: [
+    fk('webhook_endpoints_created_by_fkey', ['created_by'], 'users', ['id'], false),
+    fk('webhook_endpoints_project_id_workspace_id_fkey', ['project_id', 'workspace_id'], 'projects', ['id', 'workspace_id'], false),
+    fk('webhook_endpoints_workspace_id_fkey', ['workspace_id'], 'workspaces', ['id'], false),
+  ],
+  slack_routes: [
+    fk('slack_routes_created_by_fkey', ['created_by'], 'users', ['id'], false),
+    fk('slack_routes_project_id_workspace_id_fkey', ['project_id', 'workspace_id'], 'projects', ['id', 'workspace_id'], false),
+    fk('slack_routes_workspace_id_fkey', ['workspace_id'], 'workspaces', ['id'], false),
+  ],
+  slack_links: [
+    fk('slack_links_workspace_id_user_id_fkey', ['workspace_id', 'user_id'], 'workspace_members', ['workspace_id', 'user_id'], true),
+  ],
+  calendar_sync_settings: [
+    fk('calendar_sync_settings_workspace_id_user_id_fkey', ['workspace_id', 'user_id'], 'workspace_members', ['workspace_id', 'user_id'], true),
+  ],
+  figma_files: [
+    fk('figma_files_linked_by_fkey', ['linked_by'], 'profiles', ['id'], false),
+    fk('figma_files_resource_id_workspace_id_fkey', ['resource_id', 'workspace_id'], 'project_resources', ['id', 'workspace_id'], false),
   ],
 } as const satisfies Record<TableName, readonly RelationshipSpec[]>;
 
@@ -687,6 +792,166 @@ export const FUNCTIONS = {
     args: { p_token: req('text') },
     returns: { kind: 'scalar', type: 'jsonb' },
     // The one function anon may execute: it checks the token itself.
+    securityDefiner: true,
+  },
+  integration_delivery_history: {
+    args: { p_endpoint_id: optDflt('uuid'), p_route_id: optDflt('uuid') },
+    returns: { kind: 'scalar', type: 'jsonb' },
+    securityDefiner: true,
+  },
+  resend_webhook_delivery: {
+    args: { p_delivery_id: req('uuid') },
+    returns: { kind: 'void' },
+    securityDefiner: true,
+  },
+  begin_integration_authorization: {
+    args: { p_user: req('uuid'), p_workspace: req('uuid'), p_purpose: req('text'), p_state_hash: req('text'), p_secret: req('text') },
+    returns: { kind: 'void' },
+    securityDefiner: true,
+  },
+  take_integration_authorization: {
+    args: { p_user: req('uuid'), p_state_hash: req('text') },
+    returns: { kind: 'scalar', type: 'jsonb' },
+    securityDefiner: true,
+  },
+  save_integration_connection: {
+    args: { p_user: req('uuid'), p_workspace: req('uuid'), p_provider: req('text'), p_secret: req('text'), p_scopes: req('text'), p_expires_at: opt('timestamptz'), p_external_id: opt('text'), p_label: opt('text') },
+    returns: { kind: 'scalar', type: 'uuid' },
+    securityDefiner: true,
+  },
+  link_slack_member: {
+    args: { p_user: req('uuid'), p_workspace: req('uuid'), p_slack_user: req('text'), p_team: req('text') },
+    returns: { kind: 'void' },
+    securityDefiner: true,
+  },
+  find_integration_connection: {
+    args: { p_user: req('uuid'), p_workspace: req('uuid'), p_provider: req('text') },
+    returns: { kind: 'scalar', type: 'uuid' },
+    securityDefiner: true,
+  },
+  disconnect_integration: {
+    args: { p_user: req('uuid'), p_workspace: req('uuid'), p_provider: req('text') },
+    returns: { kind: 'void' },
+    securityDefiner: true,
+  },
+  read_integration_token: {
+    args: { p_connection: req('uuid'), p_refresh: dflt('boolean') },
+    returns: { kind: 'scalar', type: 'jsonb' },
+    securityDefiner: true,
+  },
+  store_integration_token: {
+    args: { p_connection: req('uuid'), p_claim: req('uuid'), p_secret: req('text'), p_expires_at: opt('timestamptz') },
+    returns: { kind: 'scalar', type: 'boolean' },
+    securityDefiner: true,
+  },
+  fail_integration_connection: {
+    args: { p_connection: req('uuid'), p_secret: req('text'), p_code: req('text') },
+    returns: { kind: 'scalar', type: 'boolean' },
+    securityDefiner: true,
+  },
+  reseal_integration_secret: {
+    args: { p_kind: req('text'), p_id: req('uuid'), p_old: req('text'), p_new: req('text') },
+    returns: { kind: 'scalar', type: 'boolean' },
+    securityDefiner: true,
+  },
+  claim_integration_revocations: {
+    args: { p_limit: dflt('integer') },
+    returns: { kind: 'scalar', type: 'jsonb' },
+    securityDefiner: true,
+  },
+  finish_integration_revocation: {
+    args: { p_id: req('uuid') },
+    returns: { kind: 'void' },
+    securityDefiner: true,
+  },
+  create_webhook_endpoint: {
+    args: { p_user: req('uuid'), p_workspace: req('uuid'), p_id: req('uuid'), p_name: req('text'), p_url: req('text'), p_events: req('text[]'), p_project: opt('uuid'), p_secret: req('text') },
+    returns: { kind: 'void' },
+    securityDefiner: true,
+  },
+  rotate_webhook_secret: {
+    args: { p_user: req('uuid'), p_endpoint: req('uuid'), p_secret: req('text') },
+    returns: { kind: 'void' },
+    securityDefiner: true,
+  },
+  queue_webhook_test: {
+    args: { p_user: req('uuid'), p_endpoint: req('uuid') },
+    returns: { kind: 'scalar', type: 'uuid' },
+    securityDefiner: true,
+  },
+  claim_webhook_deliveries: {
+    args: { p_limit: dflt('integer'), p_only: optDflt('uuid') },
+    returns: { kind: 'scalar', type: 'jsonb' },
+    securityDefiner: true,
+  },
+  claim_slack_deliveries: {
+    args: { p_limit: dflt('integer') },
+    returns: { kind: 'scalar', type: 'jsonb' },
+    securityDefiner: true,
+  },
+  finish_integration_delivery: {
+    args: { p_id: req('uuid'), p_token: req('uuid'), p_outcome: req('text'), p_status: optDflt('integer'), p_error: optDflt('text'), p_retry_after: optDflt('integer') },
+    returns: { kind: 'scalar', type: 'text' },
+    securityDefiner: true,
+  },
+  pause_slack_route: {
+    args: { p_route: req('uuid'), p_code: req('text') },
+    returns: { kind: 'void' },
+    securityDefiner: true,
+  },
+  find_slack_route: {
+    args: { p_user: req('uuid'), p_route: req('uuid') },
+    returns: { kind: 'scalar', type: 'jsonb' },
+    securityDefiner: true,
+  },
+  claim_calendar_syncs: {
+    args: { p_limit: dflt('integer') },
+    returns: { kind: 'scalar', type: 'jsonb' },
+    securityDefiner: true,
+  },
+  calendar_sync_plan: {
+    args: { p_connection: req('uuid'), p_token: req('uuid'), p_limit: dflt('integer') },
+    returns: { kind: 'scalar', type: 'jsonb' },
+    securityDefiner: true,
+  },
+  record_calendar_event: {
+    args: { p_connection: req('uuid'), p_token: req('uuid'), p_kind: req('text'), p_id: req('uuid'), p_generation: req('integer'), p_hash: opt('text') },
+    returns: { kind: 'void' },
+    securityDefiner: true,
+  },
+  set_sync_calendar: {
+    args: { p_connection: req('uuid'), p_token: req('uuid'), p_calendar: opt('text') },
+    returns: { kind: 'void' },
+    securityDefiner: true,
+  },
+  finish_calendar_sync: {
+    args: { p_connection: req('uuid'), p_token: req('uuid'), p_error: optDflt('text'), p_retry_after: optDflt('integer'), p_more: dflt('boolean') },
+    returns: { kind: 'void' },
+    securityDefiner: true,
+  },
+  find_figma_resource: {
+    args: { p_user: req('uuid'), p_resource: req('uuid') },
+    returns: { kind: 'scalar', type: 'jsonb' },
+    securityDefiner: true,
+  },
+  save_figma_file: {
+    args: { p_resource: req('uuid'), p_connection: req('uuid'), p_url: req('text'), p_key: req('text'), p_name: req('text'), p_editor: opt('text'), p_edited: opt('timestamptz') },
+    returns: { kind: 'scalar', type: 'boolean' },
+    securityDefiner: true,
+  },
+  mark_figma_file_unavailable: {
+    args: { p_resource: req('uuid'), p_url: req('text') },
+    returns: { kind: 'void' },
+    securityDefiner: true,
+  },
+  claim_figma_refreshes: {
+    args: { p_limit: dflt('integer') },
+    returns: { kind: 'scalar', type: 'jsonb' },
+    securityDefiner: true,
+  },
+  purge_integrations: {
+    args: {},
+    returns: { kind: 'void' },
     securityDefiner: true,
   },
 } as const satisfies Record<string, FunctionSpec>;
