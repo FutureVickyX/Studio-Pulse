@@ -120,6 +120,28 @@ node node_modules/vitest/vitest.mjs run tests/unit/web
 The signed-in tabs and the share-link page against a hosted project are a manual check once
 migration 15 is applied: [handoff-phase-4a.md](handoff-phase-4a.md) lists the steps.
 
+## Phase 4B integration checks
+
+Every provider answer in these tests is made up. They show that Studio Pulse behaves as the providers
+document, not that a provider accepts it: [handoff-phase-4b.md](handoff-phase-4b.md) lists the live
+checks still to do.
+
+| What | Where | Needs network |
+| --- | --- | --- |
+| Encryption (binding to a row, tampering, key change), OAuth helpers, webhook signatures (including the published Standard Webhooks example) | `tests/unit/integrations/crypto.test.ts` | No |
+| Webhook addresses: schemes, ports, credentials, numeric and unusual IP spellings, internal names, private, reserved, mapped and translated IPv4 and IPv6 ranges; the address that was checked is the one connected to; time limits, answers in pieces, header injection | `tests/unit/integrations/destination.test.ts` | No |
+| Slack, Google and Figma addresses, answers and errors; message wording and escaping; server settings | `tests/unit/integrations/providers.test.ts` | No |
+| The Edge functions against the real migrations: OAuth state (single use, expiry, another member, another workspace), roles, removed members, token refresh and revocation, disconnecting | `tests/integration/supabase/integration-connections.test.ts` | No |
+| Events, deliveries, retries, repeats, pausing, resending, secret rotation, isolation between workspaces | `integration-webhooks.test.ts` (same folder) | No |
+| Channels, direct messages from existing notifications, rate limits, lost access | `integration-slack.test.ts` | No |
+| Stable event IDs, rescheduling, removal, repeats after a crash, choices, leaving; Figma details | `integration-calendar.test.ts` | No |
+| Grants, policies and function inventories, anonymous access, type catalogue | `privileges.test.ts`, `anon.test.ts`, `tests/unit/database/schema.test.ts` | No |
+| The return from a provider, error sentences, every state of the settings page by role, what is never shown | `tests/unit/web/integrations.test.ts` | No |
+
+```powershell
+node node_modules/vitest/vitest.mjs run integration
+```
+
 ## 2. Live Windows tests (real desktop session)
 
 ```bash

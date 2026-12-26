@@ -1,4 +1,4 @@
-# Studio Pulse — Supabase backend (Phases 2A, 2B, 3A, 3B and 4A)
+# Studio Pulse — Supabase backend (Phases 2A, 2B, 3A, 3B, 4A and 4B)
 
 Phase 2A adds team identity, a workspace-scoped Postgres schema protected by Row Level Security,
 and reliable upload of the intervals the desktop tracker records locally. The tracker, idle
@@ -19,6 +19,9 @@ Phase 4A adds project operations (migration 15, [§5](#project-operations-phase-
 milestones, deliverables, resource links, a project activity feed and optional client reports with
 expiring, revocable share links. It is additive; the desktop's tables and roles are untouched.
 See [project-operations.md](project-operations.md).
+
+Phase 4B adds integrations (migration 17, [§5](#integrations-phase-4b-migration-17)): webhooks, Slack,
+Google Calendar and Figma. It is additive too. See [integrations.md](integrations.md).
 
 ## 1. Set up a project
 
@@ -70,6 +73,7 @@ Migrations live in `supabase/migrations/` and run in filename order:
 | `20261204090000_project_operations.sql` | Phase 4A. `project_milestones`, `project_deliverables` (with `project_deliverable_items` checklists), task links for both, `project_resources` (http(s) links only), the trigger-written `project_activity` feed, immutable `project_reports` snapshots and `project_report_links` (sha256 of the token only). Archived projects become read-only for these; the project delete guard counts them. RPCs: `reorder_project_milestones`, `preview_project_report`, `publish_project_report`, `create_project_report_link`, `revoke_project_report_link`, and `read_shared_project_report`, the one function `anon` may execute |
 | `20261119090000_automation_hardening.sql` | Phase 3C integration fixes. Preferences stored canonically (integer settings as integers, tz-database zone spelling) and read defensively; the planner isolates each membership, so one unusable schedule cannot stop planning for every workspace; a reminder hour inside quiet hours is planned when quiet hours end; a time-zone change retires pending calendar jobs from the old zone; claiming tolerates a requeued job; administrator outcomes no longer reveal members' private preferences. Redefines functions only: no table, policy or grant changes |
 | `20261222190000_live_activity.sql` | What each device is recording right now: `live_activity` (read under the same rule as time entries, for 90 seconds after its last write) and `set_live_activity`, its only way in. Joins `supabase_realtime` |
+| `20261226090000_integrations.sql` | Phase 4B. Connections, webhooks, Slack channels and links, calendar choices and Figma file details, each under RLS; encrypted tokens, OAuth states, the event outbox and its deliveries in `private`; event triggers on projects, tasks and the activity feed; service-only functions for the two Edge functions |
 
 Phase 3B hosting is a separate explicit step: [automation.md](automation.md). The client needs
 no new key. The Edge worker uses its built-in server credential; cron uses a limited key generated
@@ -326,6 +330,32 @@ Rules in full: [project-operations.md](project-operations.md). The security-rele
   reads no table on the caller's behalf beyond the one matching link and its report.
 - **Realtime.** The new tables join `supabase_realtime`, except `project_report_links`, so token
   hashes are never broadcast.
+
+### Integrations (Phase 4B, migration 17)
+
+How it works and is set up: [integrations.md](integrations.md). The security-relevant points:
+
+- **Secrets are out of reach.** Tokens, OAuth states, signing secrets, events and deliveries are in
+  `private`, without a grant for `anon` or `authenticated`. The first three are also encrypted with a
+  key the database doesn't have (OAuth states are hashed).
+- **Who reads and writes** the public tables:
+
+| Table | Select | Write |
+| --- | --- | --- |
+| `integration_connections` | Slack: members. Google and Figma: that member | nobody directly |
+| `webhook_endpoints` | owners/admins | owners/admins change and delete; only the Edge function creates, with the secret |
+| `slack_routes` | owners/admins | owners/admins |
+| `slack_links` | that member | that member changes `kinds` and deletes; only the Edge function creates, after Slack proved the account |
+| `calendar_sync_settings` | that member | that member |
+| `figma_files` | members | nobody directly |
+
+- **Two functions for members:** `integration_delivery_history` and `resend_webhook_delivery`, both for
+  owners and admins.
+- **The rest are for `service_role` only.** The Edge function passes the member it verified, and the
+  function checks that member's role again.
+- **Triggers can't stop a save.** Recording an event catches its own errors and takes no lock that a
+  member's write could wait for.
+- None of these tables join `supabase_realtime`.
 
 ## 6. Sync semantics
 

@@ -165,8 +165,9 @@ Opt-in daily/weekly summaries read only your own assigned tasks and recorded tim
 workspace. They use Analytics' reconciliation rules and label application measurements separately
 from manual or billable time. The completed-task figure counts your tasks that are still done and
 still assigned to you when the summary is generated. Private notes are never included. Received summaries are snapshots;
-late offline uploads appear in later reports. In-app delivery is the only supported channel.
+late offline uploads appear in later reports.
 See [automation.md](automation.md) for scheduling, quiet hours and data retention.
+Someone who linked their Slack account can also get them there ([Integrations](#integrations-phase-4b)).
 
 ## Project activity and client reports (Phase 4A)
 
@@ -190,7 +191,33 @@ See [automation.md](automation.md) for scheduling, quiet hours and data retentio
   the viewer. Anyone who has an active link can read that report, so share it like the document.
   Opening a share link in a browser tab clears that tab's cached workspace data.
 - **Resource links** are stored as typed. Nothing is fetched from them, so linking a file tells the
-  linked service nothing; opening one is an ordinary visit from your browser, without a referrer.
+  linked service nothing; opening one is an ordinary visit from your browser, without a referrer. The
+  one exception is a Figma link whose details someone asked for (below).
+
+## Integrations (Phase 4B)
+
+Nothing is sent to another service until someone connects it in Settings › Integrations and chooses
+what it gets.
+
+| To | What it gets | Who decides |
+| --- | --- | --- |
+| A webhook's address | For the chosen events: IDs, titles, statuses, dates and priority of the project, task, milestone or deliverable, and the names of the person who did it and the assignee | Owners and admins |
+| A Slack channel | The same, as a sentence with a link. Everyone in that Slack workspace can read a public channel | Owners and admins |
+| Slack, as a direct message | Your own Studio Pulse notifications, of the kinds you chose. A daily or weekly summary includes your own recorded time | You |
+| Google Calendar | Titles, project names and dates of the tasks and milestones you chose, in a calendar only you control | You |
+| Figma | The ID of the linked file, when someone who connected Figma asks for its details | That person |
+
+- **Never sent:** descriptions, notes, comments, e-mail addresses, applications, or anyone else's
+  recorded time.
+- **Read from them:** Slack's public channel names and your Slack user ID; nothing from your other
+  calendars; from Figma, a linked file's name, type and last edit, which everyone who can see the
+  project then sees.
+- **Access tokens** are stored encrypted on the server and never reach a browser or the desktop app.
+  Disconnecting deletes them and asks Slack or Google to withdraw them. Figma has no such request:
+  remove Studio Pulse in your Figma settings.
+- **What was already sent stays there:** Slack messages, webhook requests and the calendar.
+- **Kept here:** what was sent, and whether it arrived, for 30 days. What an address answered is not
+  stored, only its status number.
 
 ## Principles
 
