@@ -24,7 +24,7 @@ import {
 } from './slack';
 import { routeProblem } from './slackDelivery';
 import { ConnectionError, revokeRemovedTokens, sealGrant, useConnection } from './tokens';
-import { deliverWebhooks, webhookContext } from './webhooks';
+import { deliverWebhook, webhookContext } from './webhooks';
 
 const MAX_REQUEST_LENGTH = 16_384;
 /** Marks an address the web app was sent back to by one of these connections. */
@@ -235,9 +235,8 @@ async function perform(services: Services, user: string, input: IntegrationReque
     }
     case 'test_webhook': {
       const delivery = await rpc(client, 'queue_webhook_test', { p_user: user, p_endpoint: input.endpointId });
-      const { results } = await deliverWebhooks(services, delivery);
-      const [result] = results;
-      // The scheduled run may have picked it up first; its result is in the history.
+      const result = await deliverWebhook(services, delivery);
+      // Null: what happened is in the history.
       return result ? { delivered: result.outcome === 'delivered', status: result.status, error: result.error } : { delivered: null };
     }
     case 'slack_channels': {

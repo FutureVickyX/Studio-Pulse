@@ -353,8 +353,9 @@ How it works and is set up: [integrations.md](integrations.md). The security-rel
   owners and admins.
 - **The rest are for `service_role` only.** The Edge function passes the member it verified, and the
   function checks that member's role again.
-- **Triggers can't stop a save.** Recording an event catches its own errors and takes no lock that a
-  member's write could wait for.
+- **Triggers can't stop a save.** Recording an event catches its own errors. It can wait for a role
+  change or a removal in the same workspace, for at most half a second; the event is then left out,
+  with a warning in the log.
 - None of these tables join `supabase_realtime`.
 
 ## 6. Sync semantics
@@ -446,6 +447,9 @@ These are asserted by `tests/integration/supabase`:
 - **Invitations stay valid after their inviter is removed or demoted.** Authority is checked when
   an invitation is created, not when it is accepted. Before removing an admin, owners can check
   the invitation list (`invited_by`) and revoke what they no longer want.
+- **Webhooks and Slack channels stay too**, because they belong to the workspace. Settings ›
+  Integrations shows who added each webhook and whether that person has left or isn't an admin any
+  more. Check them when you remove an admin: a webhook's address may be theirs.
 - **`workspace_invitations` has column-level SELECT without `token_hash`.** List the columns
   explicitly; `select=*` is refused.
 - **A retry can name a different workspace from the original upload.** That happens if the sync

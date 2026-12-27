@@ -10,7 +10,7 @@ import { INTEGRATION_EVENTS } from '../../../packages/database/src/integrations'
 import { createSealer } from '../../../server/integrations/crypto';
 import { KEY_A, KEY_B, integrationHarness } from '../support/integrations';
 import type { IntegrationHarness, ReceivedWebhook } from '../support/integrations';
-import { PERMISSION_DENIED, buildWorld, createProject, createTask, fails, ok, only, setMemberRole, useDatabase } from './fixtures';
+import { PERMISSION_DENIED, buildWorld, createProject, createTask, fails, ok, only, removeMember, setMemberRole, useDatabase } from './fixtures';
 import type { World } from './fixtures';
 import type { Outcome, Row, TestUser } from './harness';
 
@@ -42,7 +42,7 @@ async function createWebhook(options: { user?: TestUser; workspace?: string; eve
 const update = (user: TestUser, sql: string, params: unknown[]) => db().affected(user, sql, params);
 const bodies = () => h.internet.received.map((request) => JSON.parse(request.body) as { type: string; data: Record<string, any>; workspaceId: string; timestamp: string });
 const kinds = () => bodies().map((body) => body.type);
-/** Runs until nothing is due (each run sends at most five per webhook). */
+/** Runs until nothing is due. */
 async function deliver(): Promise<void> {
   for (let i = 0; i < 10; i += 1) {
     const { webhooks } = await h.run();
@@ -195,6 +195,24 @@ describe('signing', () => {
     await deliver();
     expect(h.internet.received.map((request) => verifies(request, secret))).toEqual([true, true]);
   });
+
+  it('works again with a new secret when the encryption key is lost', async () => {
+    const { id } = await createWebhook({ events: ['task.created'] });
+    h.services.sealer = await createSealer(KEY_B);
+    const next = (await h.api(w.bob, { action: 'rotate_webhook', endpointId: id })).body.secret as string;
+    await createTask(db(), w.alice, w.wsA);
+    expect((await h.run()).webhooks.delivered).toBe(1);
+    expect(verifies(h.internet.received[0], next)).toBe(true);
+  });
+
+  it('a test moves a paused webhook to a new encryption key', async () => {
+    const { id } = await createWebhook({ events: ['task.created'] });
+    ok(await update(w.alice, 'update public.webhook_endpoints set active = false where id = $1', [id]));
+    h.services.sealer = await createSealer(KEY_B, KEY_A);
+    expect((await h.api(w.alice, { action: 'test_webhook', endpointId: id })).body).toMatchObject({ delivered: true });
+    h.services.sealer = await createSealer(KEY_B);
+    expect((await h.api(w.alice, { action: 'test_webhook', endpointId: id })).body).toMatchObject({ delivered: true });
+  });
 });
 
 describe('retries', () => {
@@ -248,6 +266,22 @@ describe('retries', () => {
     fails(await db().query('service', `select public.finish_integration_delivery($1, $2, 'retry')`, [second?.id, second?.token]), '40001');
   });
 
+  it('ends what a dead run left behind for a webhook that was paused since', async () => {
+    const { id } = await createWebhook({ events: ['task.created'] });
+    await createTask(db(), w.alice, w.wsA);
+    ok(await db().query('service', 'select public.claim_webhook_deliveries()'));
+    ok(await update(w.alice, 'update public.webhook_endpoints set active = false where id = $1', [id]));
+    // Its lease isn't over yet: the run may still be sending it.
+    await h.run();
+    expect(ok(await history(w.alice, id))).toMatchObject([{ state: 'processing' }]);
+    await db().admin('update private.integration_deliveries set lease_until = now() where endpoint_id = $1', [id]);
+    await h.run();
+    expect(ok(await history(w.alice, id))).toMatchObject([{ state: 'skipped', error: 'paused' }]);
+    ok(await update(w.alice, 'update public.webhook_endpoints set active = true where id = $1', [id]));
+    await h.run();
+    expect(h.internet.received).toEqual([]);
+  });
+
   it('one webhook that hangs doesn’t hold up another', async () => {
     await createWebhook({ events: ['task.created'], url: 'https://slow.example.com/' });
     await createWebhook({ events: ['task.created'], url: 'https://quick.example.com/' });
@@ -264,6 +298,66 @@ describe('retries', () => {
     await h.run();
     expect(h.internet.received).toHaveLength(1);
     expect(ok(await history(w.alice, id))).toMatchObject([{ state: 'retry', status: 302, error: 'redirect' }]);
+  });
+});
+
+describe('a backlog', () => {
+  const claim = async (limit: number) =>
+    only(ok(await db().query<{ rows: { id: string; workspaceId: string; endpointId: string }[] }>('service', 'select public.claim_webhook_deliveries($1) as rows', [limit]))).rows;
+  const manyTasks = (count: number) =>
+    db().admin(`insert into public.tasks (workspace_id, title, created_by) select $1, 'Task ' || n, $2 from generate_series(1, $3::integer) n`, [w.wsA, w.alice.id, count]);
+
+  it('goes out in one run, at most five at a time to one address', async () => {
+    await createWebhook({ events: ['task.created'] });
+    await manyTasks(60);
+    let open = 0;
+    let most = 0;
+    const connect = h.internet.connect.bind(h.internet);
+    h.internet.connect = async (address, host) => {
+      open += 1;
+      most = Math.max(most, open);
+      // Long enough for requests to overlap.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      const connection = await connect(address, host);
+      return { ...connection, close: () => void (open -= 1) };
+    };
+    expect((await h.run()).webhooks).toEqual({ delivered: 60, retry: 0, failed: 0, skipped: 0 });
+    expect(new Set(h.internet.received.map((request) => request.headers['webhook-id'])).size).toBe(60);
+    expect(most).toBeGreaterThan(1);
+    expect(most).toBeLessThanOrEqual(5);
+  });
+
+  it('in one workspace doesn’t hold up another workspace, or that workspace’s other webhooks', async () => {
+    const busy = [];
+    for (let i = 0; i < 4; i += 1) busy.push((await createWebhook({ events: ['task.created'] })).id);
+    await manyTasks(30);
+    const quiet = (await createWebhook({ events: ['task.deleted'] })).id;
+    ok(await update(w.alice, `delete from public.tasks where title = 'Task 1'`, []));
+    const other = await createWebhook({ user: w.erin, workspace: w.wsB, events: ['task.created'] });
+    await createTask(db(), w.erin, w.wsB);
+    // One place at a time, as when everything else is busy: the other workspace is second in line.
+    expect((await claim(1))[0]?.workspaceId).toBe(w.wsA);
+    expect((await claim(1))[0]?.endpointId).toBe(other.id);
+    const next = [...(await claim(2)), ...(await claim(2))].map((row) => row.endpointId);
+    expect(new Set(next).size).toBe(4);
+    expect(next).toContain(quiet);
+    expect(busy).toHaveLength(4);
+  });
+
+  it('stops at the end of the run, and what is left keeps all its tries', async () => {
+    await createWebhook({ events: ['task.created'] });
+    await manyTasks(30);
+    let late = false;
+    h.services.now = () => Date.now() + (late ? 60_000 : 0);
+    const resolve = h.internet.resolve.bind(h.internet);
+    h.internet.resolve = async (host, type) => {
+      late = true;
+      return resolve(host, type);
+    };
+    const { webhooks } = await h.run();
+    expect(webhooks.delivered).toBeGreaterThan(0);
+    expect(webhooks.delivered).toBeLessThanOrEqual(10);
+    expect(await db().admin(`select distinct state, tries_left from private.integration_deliveries where workspace_id = $1 and state <> 'delivered'`, [w.wsA])).toEqual([{ state: 'pending', tries_left: 7 }]);
   });
 });
 
@@ -357,6 +451,22 @@ describe('testing and resending', () => {
 });
 
 describe('who manages webhooks', () => {
+  it('belong to the workspace, like Slack channels, and go on without who added them', async () => {
+    await h.connect(w.alice, w.wsA, 'slack');
+    await createWebhook({ user: w.bob, events: ['task.created'] });
+    ok(await db().query(w.bob, `insert into public.slack_routes (workspace_id, channel_id, channel_name, events) values ($1, 'C0STUDIO', 'studio', array['task.created'])`, [w.wsA]));
+    for (const leave of [
+      async () => void ok(await setMemberRole(db(), w.alice, w.wsA, w.bob, 'member')),
+      async () => void ok(await removeMember(db(), w.alice, w.wsA, w.bob)),
+      () => db().deleteUser(w.bob),
+    ]) {
+      await leave();
+      await createTask(db(), w.alice, w.wsA);
+      const run = await h.run();
+      expect([run.webhooks.delivered, run.slack.delivered]).toEqual([1, 1]);
+    }
+  });
+
   it('owners and admins only, checked on the server and by row-level security', async () => {
     const { id } = await createWebhook({ events: ['task.created'] });
     await createTask(db(), w.alice, w.wsA);

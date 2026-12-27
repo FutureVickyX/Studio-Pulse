@@ -1,4 +1,4 @@
-import { ProviderError, describeFailure, inParallel, rpc } from './services';
+import { ProviderError, RUN_LIMIT, describeFailure, drain, rpc } from './services';
 import type { Services } from './services';
 import { postSlackMessage } from './slack';
 import { channelMessage, directMessage } from './slackMessages';
@@ -8,12 +8,12 @@ import type { TokenCall } from './tokens';
 import type { DeliveryCounts, DeliveryResult } from './webhooks';
 
 const PARALLEL = 5;
-const CLAIM_LIMIT = 100;
 
 interface SlackDelivery extends SlackItem {
   id: string;
   token: string;
   connectionId: string;
+  eventId: string | null;
   routeId: string | null;
   /** Null when the member unlinked their Slack account after it was queued. */
   channel: string | null;
@@ -28,17 +28,20 @@ export function routeProblem(error: unknown): RouteProblem | null {
   return error.code.startsWith('restricted_action') || error.code === 'no_permission' ? 'restricted' : null;
 }
 
-/** What due Slack deliveries say goes out as one message for each channel or person. */
+/** What is due for a channel or a person, as one claim gives it: one message. */
+async function claimMessages(services: Services, limit: number): Promise<SlackDelivery[][]> {
+  const rows = (await rpc(services.client, 'claim_slack_deliveries', { p_limit: limit })) as unknown as SlackDelivery[];
+  const messages = new Map<string, SlackDelivery[]>();
+  for (const row of rows) {
+    const key = `${row.connectionId}:${row.channel}`;
+    messages.set(key, [...(messages.get(key) ?? []), row]);
+  }
+  return [...messages.values()];
+}
+
+/** Sends what is due, one message at a time for each channel or person. */
 export async function deliverSlack(services: Services, deadline: number): Promise<DeliveryCounts> {
   const counts: DeliveryCounts = { delivered: 0, retry: 0, failed: 0, skipped: 0 };
-  const rows = (await rpc(services.client, 'claim_slack_deliveries', {
-    p_limit: CLAIM_LIMIT,
-  })) as unknown as SlackDelivery[];
-  const groups = new Map<string, SlackDelivery[]>();
-  for (const row of rows) {
-    const key = `${row.connectionId}:${row.routeId ?? row.channel ?? row.id}`;
-    groups.set(key, [...(groups.get(key) ?? []), row]);
-  }
   const connections = new Map<string, TokenCall>();
   const connection = (id: string) => {
     const known = connections.get(id) ?? useConnection(services, id);
@@ -59,7 +62,14 @@ export async function deliverSlack(services: Services, deadline: number): Promis
     return save().catch(save).catch(save);
   };
 
-  await inParallel([...groups.values()], PARALLEL, async (group) => {
+  let claimed = 0;
+  const open = () => claimed < RUN_LIMIT && services.now() <= deadline;
+  const claim = async (free: number) => {
+    const groups = await claimMessages(services, free);
+    claimed += groups.reduce((sum, group) => sum + group.length, 0);
+    return groups;
+  };
+  await drain(PARALLEL, open, claim, async (group) => {
     const [first] = group;
     if (!first) return;
     let result: Omit<DeliveryResult, 'status'> = { outcome: 'delivered', error: null, retryAfter: null };
@@ -67,17 +77,23 @@ export async function deliverSlack(services: Services, deadline: number): Promis
     try {
       const { channel } = first;
       if (channel === null) throw new ProviderError('rejected', 'not_linked');
-      // Sending it after its claim ran out could send it twice.
-      if (services.now() > deadline) throw new ProviderError('retry', 'out_of_time');
       const words = first.routeId ? channelMessage : directMessage;
+      // A channel can be chosen twice, for every project and for one of them.
+      const lines = group.filter((row, index) => row.eventId === null || group.findIndex((other) => other.eventId === row.eventId) === index);
       await connection(first.connectionId)((accessToken) =>
-        postSlackMessage(services.fetch, accessToken, channel, words(services.config.webUrl, group), services.now()),
+        postSlackMessage(services.fetch, accessToken, channel, words(services.config.webUrl, lines), services.now()),
       );
     } catch (error) {
       problem = routeProblem(error);
       const { code, retryAfter } = error instanceof ConnectionError ? { code: 'needs_reconnect', retryAfter: null } : describeFailure(error);
       const final = error instanceof ProviderError && error.reason === 'rejected';
       result = { outcome: final ? 'failed' : 'retry', error: code, retryAfter };
+    }
+    // Before the group is finished: its channel is free from then on, and the next claim would take more for it.
+    if (problem) {
+      for (const route of new Set(group.map((row) => row.routeId))) {
+        if (route) await rpc(services.client, 'pause_slack_route', { p_route: route, p_code: problem }).catch(() => undefined);
+      }
     }
     await Promise.all(
       group.map(async (delivery) => {
@@ -89,9 +105,6 @@ export async function deliverSlack(services: Services, deadline: number): Promis
         }
       }),
     );
-    if (problem && first.routeId) {
-      await rpc(services.client, 'pause_slack_route', { p_route: first.routeId, p_code: problem }).catch(() => undefined);
-    }
   });
   return counts;
 }

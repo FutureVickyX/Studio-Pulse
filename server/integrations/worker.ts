@@ -30,7 +30,7 @@ export function createIntegrationWorker(connect: () => Promise<Services | null>)
       const deadline = services.now() + BUDGET_MS;
       // Side by side, and each on its own: one provider's bad day stays with that provider.
       const stages = {
-        webhooks: deliverWebhooks(services).then(({ counts }) => counts),
+        webhooks: deliverWebhooks(services, deadline),
         slack: deliverSlack(services, deadline),
         calendar: syncCalendars(services, deadline),
         figma: refreshFigmaFiles(services, deadline),

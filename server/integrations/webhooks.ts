@@ -1,6 +1,6 @@
 import { signWebhook } from './crypto';
 import { SendError, postToPublicHost } from './network';
-import { inParallel, rpc } from './services';
+import { RUN_LIMIT, drain, rpc } from './services';
 import type { Services } from './services';
 
 const TIMEOUT_MS = 10_000;
@@ -67,10 +67,13 @@ async function send(services: Services, delivery: WebhookDelivery): Promise<Deli
   let secrets: string[];
   try {
     secrets = [await openSecret(services, delivery.endpointId, delivery.secret)];
-    if (delivery.previousSecret) secrets.push(await openSecret(services, delivery.endpointId, delivery.previousSecret));
   } catch {
     // Most likely this server's encryption key, which its operator can put right in the meantime.
     return { outcome: 'retry', status: null, error: 'unreadable_secret', retryAfter: null };
+  }
+  if (delivery.previousSecret) {
+    // After the key was lost or changed, a new secret must work although the old one can't be read.
+    await openSecret(services, delivery.endpointId, delivery.previousSecret).then((secret) => secrets.push(secret), () => undefined);
   }
   const body = webhookBody(delivery);
   const timestamp = Math.floor(services.now() / 1000);
@@ -103,33 +106,51 @@ export interface DeliveryCounts {
   skipped: number;
 }
 
-/** Sends what is due, or only the delivery `only`. A receiver may see an event twice, never two IDs for it. */
-export async function deliverWebhooks(
-  services: Services,
-  only?: string,
-): Promise<{ counts: DeliveryCounts; results: DeliveryResult[] }> {
-  const counts: DeliveryCounts = { delivered: 0, retry: 0, failed: 0, skipped: 0 };
-  const results: DeliveryResult[] = [];
-  const rows = (await rpc(services.client, 'claim_webhook_deliveries', {
-    p_only: only ?? null,
-  })) as unknown as WebhookDelivery[];
-  await inParallel(rows, PARALLEL, async (delivery) => {
-    try {
-      const result = await send(services, delivery);
-      const state = await rpc(services.client, 'finish_integration_delivery', {
-        p_id: delivery.id,
-        p_token: delivery.token,
-        p_outcome: result.outcome,
-        p_status: result.status,
-        p_error: result.error,
-        p_retry_after: result.retryAfter,
-      });
-      results.push(result);
-      if (state in counts) counts[state as keyof DeliveryCounts] += 1;
-    } catch {
-      // The result wasn't saved. The claim runs out and the delivery is sent again with the same ID.
-      counts.retry += 1;
-    }
+/** Sends one claimed delivery and saves how it went. */
+async function deliver(services: Services, delivery: WebhookDelivery): Promise<{ result: DeliveryResult; state: string }> {
+  const result = await send(services, delivery);
+  const state = await rpc(services.client, 'finish_integration_delivery', {
+    p_id: delivery.id,
+    p_token: delivery.token,
+    p_outcome: result.outcome,
+    p_status: result.status,
+    p_error: result.error,
+    p_retry_after: result.retryAfter,
   });
-  return { counts, results };
+  return { result, state };
+}
+
+const claim = async (services: Services, args: { p_limit?: number; p_only?: string }) =>
+  (await rpc(services.client, 'claim_webhook_deliveries', args)) as unknown as WebhookDelivery[];
+
+/** Sends what is due. A receiver may see an event twice, never two IDs for it. */
+export async function deliverWebhooks(services: Services, deadline: number): Promise<DeliveryCounts> {
+  const counts: DeliveryCounts = { delivered: 0, retry: 0, failed: 0, skipped: 0 };
+  let claimed = 0;
+  await drain(
+    PARALLEL,
+    () => claimed < RUN_LIMIT && services.now() <= deadline,
+    async (free) => {
+      const rows = await claim(services, { p_limit: free });
+      claimed += rows.length;
+      return rows;
+    },
+    async (delivery) => {
+      try {
+        const { state } = await deliver(services, delivery);
+        if (state in counts) counts[state as keyof DeliveryCounts] += 1;
+      } catch {
+        // The result wasn't saved. The claim runs out and the delivery is sent again with the same ID.
+        counts.retry += 1;
+      }
+    },
+  );
+  return counts;
+}
+
+/** Sends this one delivery now. Null when a scheduled run was quicker, or the result wasn't saved. */
+export async function deliverWebhook(services: Services, id: string): Promise<DeliveryResult | null> {
+  const [delivery] = await claim(services, { p_only: id });
+  if (!delivery) return null;
+  return deliver(services, delivery).then(({ result }) => result, () => null);
 }

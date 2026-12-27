@@ -28,6 +28,11 @@ export function captureProviderReturn(): void {
   if (waiting) window.history.replaceState(null, '', `${window.location.pathname}#/settings/integrations`);
 }
 
+/** Puts back an answer that may not have reached the server, for the next visit. */
+export function keepProviderReturn(from: ProviderReturn): void {
+  waiting ??= from;
+}
+
 /** The answer that still has to be handled. Only one caller gets it. */
 export function takeProviderReturn(): ProviderReturn | null {
   const taken = waiting;

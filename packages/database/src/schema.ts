@@ -915,7 +915,7 @@ export const FUNCTIONS = {
     securityDefiner: true,
   },
   record_calendar_event: {
-    args: { p_connection: req('uuid'), p_token: req('uuid'), p_kind: req('text'), p_id: req('uuid'), p_generation: req('integer'), p_hash: opt('text') },
+    args: { p_connection: req('uuid'), p_token: req('uuid'), p_kind: req('text'), p_id: req('uuid'), p_generation: req('integer'), p_hash: opt('text'), p_refused: dflt('boolean') },
     returns: { kind: 'void' },
     securityDefiner: true,
   },
@@ -940,7 +940,7 @@ export const FUNCTIONS = {
     securityDefiner: true,
   },
   mark_figma_file_unavailable: {
-    args: { p_resource: req('uuid'), p_url: req('text') },
+    args: { p_resource: req('uuid'), p_connection: req('uuid'), p_url: req('text') },
     returns: { kind: 'void' },
     securityDefiner: true,
   },

@@ -222,14 +222,18 @@ create table private.calendar_syncs (
 );
 create index calendar_syncs_due on private.calendar_syncs (next_run_at);
 
--- hash is what was last written to the event; null once the event was removed. The generation goes
--- up with each removal, because Google never lets a deleted event's ID be used again.
+-- generation goes up with each removal, because Google never lets a deleted event's ID be used again.
+-- hash is what the event holds, as private.calendar_items computes it, and null when there is none.
+-- From before a request is sent until its answer is recorded it is 'adding' or 'changing', so a lost
+-- answer is always made good. refused is content Google wouldn't take: it isn't sent again until it
+-- changes.
 create table private.calendar_links (
   connection_id uuid not null references private.calendar_syncs (connection_id) on delete cascade,
   source_kind text not null check (source_kind in ('task', 'milestone')),
   source_id uuid not null,
   generation integer not null default 0 check (generation >= 0),
   hash text,
+  refused text,
   updated_at timestamptz not null default now(),
   primary key (connection_id, source_kind, source_id)
 );
@@ -372,18 +376,21 @@ as $$
 $$;
 
 -- Stores an event and one delivery per destination. The rows it points at are locked against
--- deletion (and skipped when someone is deleting them), because a foreign key fails only at the end
+-- deletion (destinations being deleted are skipped), because a foreign key fails only at the end
 -- of the statement, outside the caller's exception block, and would then fail the member's write.
+-- A role change or a removal holds the workspace row for a moment. This waits for it at most half a
+-- second, which is less than the server's deadlock check, and then the event is lost with a warning.
 create function private.record_integration_event(
   p_workspace uuid, p_project uuid, p_kind text, p_subject uuid, p_data jsonb)
 returns void
 language plpgsql security definer
 set search_path = ''
+set lock_timeout = '500ms'
 as $$
 declare
   v_event uuid;
 begin
-  perform 1 from public.workspaces where id = p_workspace for key share skip locked;
+  perform 1 from public.workspaces where id = p_workspace for key share;
   if not found then
     return;
   end if;
@@ -1182,20 +1189,30 @@ begin
 end;
 $$;
 
--- Ends deliveries whose last allowed try never reported back.
+-- Ends what a run that died left behind and nobody should send any more: a delivery without tries
+-- left, or one whose destination was paused or disconnected since. The rest is claimed again.
 create function private.expire_integration_leases()
 returns void
 language sql security definer
 set search_path = ''
 as $$
-  update private.integration_deliveries
-  set state = 'failed', last_error = 'interrupted', finished_at = now(), claim_token = null, lease_until = null
-  where state = 'processing' and lease_until <= now() and tries_left = 0;
+  update private.integration_deliveries d
+  set state = case when d.tries_left = 0 then 'failed' else 'skipped' end,
+      last_error = case when d.tries_left = 0 then 'interrupted' else 'paused' end,
+      finished_at = now(), claim_token = null, lease_until = null
+  where d.state = 'processing' and d.lease_until <= now()
+    and (d.tries_left = 0
+      or exists (select 1 from public.webhook_endpoints e where e.id = d.endpoint_id and not e.active)
+      or exists (select 1 from public.slack_routes r where r.id = d.route_id and not r.active)
+      or (d.endpoint_id is null and not exists (
+        select 1 from public.integration_connections c
+        where c.workspace_id = d.workspace_id and c.provider = 'slack' and c.status <> 'disconnected')));
 $$;
 
--- Due deliveries, a few per endpoint so that one busy or slow address cannot hold up the others.
+-- Due deliveries, at most five at a time for one webhook. Whoever has the least under way comes
+-- first, by workspace and then by address, so a backlog or a slow receiver holds up nobody else.
 -- "due" is tested again while locking: the ranking may be older than another run's claim.
-create function public.claim_webhook_deliveries(p_limit integer default 40, p_only uuid default null)
+create function public.claim_webhook_deliveries(p_limit integer default 10, p_only uuid default null)
 returns jsonb
 language plpgsql security definer
 set search_path = ''
@@ -1204,21 +1221,30 @@ declare
   v_result jsonb;
 begin
   perform private.expire_integration_leases();
-  with ranked as (
-    select d.id, row_number() over (partition by d.endpoint_id order by d.run_after, d.created_at, d.id) as place
+  with waiting as (
+    select d.id, d.workspace_id, d.run_after, x.under_way as busy,
+      row_number() over (partition by d.endpoint_id order by x.under_way desc, d.run_after, d.created_at, d.id) as place
     from private.integration_deliveries d
     join private.integration_events v on v.id = d.event_id
     join public.webhook_endpoints e on e.id = d.endpoint_id
-    where d.tries_left > 0 and (p_only is null or d.id = p_only)
-      and (e.active or v.kind = 'webhook.test')
-      and ((d.state in ('pending', 'retry') and d.run_after <= now()) or (d.state = 'processing' and d.lease_until <= now()))
+    cross join lateral (select d.state = 'processing' and d.lease_until > now() as under_way) x
+    where d.state in ('pending', 'processing', 'retry') and (p_only is null or d.id = p_only)
+      and (x.under_way or (d.tries_left > 0 and (e.active or v.kind = 'webhook.test')
+        and (d.state = 'processing' or d.run_after <= now())))
+  ), ranked as (
+    select id, run_after, busy, place,
+      row_number() over (partition by workspace_id order by busy desc, place, run_after, id) as turn
+    from waiting
+  -- Materialized, or a planner that expects one row works the ranking out again for each of them.
+  ), best as materialized (
+    select id, run_after, turn from ranked where not busy and place <= 5
   ), picked as (
     select d.id from private.integration_deliveries d
-    where d.id in (select id from ranked where place <= 5)
-      and d.tries_left > 0
+    join best r on r.id = d.id
+    where d.tries_left > 0
       and ((d.state in ('pending', 'retry') and d.run_after <= now()) or (d.state = 'processing' and d.lease_until <= now()))
-    order by d.run_after, d.id limit least(greatest(p_limit, 1), 100)
-    for update skip locked
+    order by r.turn, r.run_after, r.id limit least(greatest(p_limit, 1), 100)
+    for update of d skip locked
   ), claimed as (
     update private.integration_deliveries d
     set state = 'processing', attempts = d.attempts + 1, tries_left = d.tries_left - 1,
@@ -1240,9 +1266,11 @@ begin
 end;
 $$;
 
--- Due Slack deliveries of active connections, oldest first, up to 20 for one channel or person:
--- the worker sends each group as one message. News older than a day is not sent.
-create function public.claim_slack_deliveries(p_limit integer default 200)
+-- What is due for up to p_limit channels and people, 20 deliveries for each: the worker sends them as
+-- one message. A channel that is being sent to waits, so its messages stay in order; so does a
+-- workspace whose Slack asked to slow down. The workspace with the fewest under way comes first.
+-- News older than a day is not sent.
+create function public.claim_slack_deliveries(p_limit integer default 5)
 returns jsonb
 language plpgsql security definer
 set search_path = ''
@@ -1250,24 +1278,47 @@ as $$
 declare
   v_result jsonb;
 begin
+  -- One claim at a time: the next one then sees which channels this one took.
+  perform pg_advisory_xact_lock(hashtextextended('claim_slack_deliveries', 0));
   perform private.expire_integration_leases();
   update private.integration_deliveries
-  set state = 'skipped', last_error = 'expired', finished_at = now()
-  where endpoint_id is null and state in ('pending', 'retry') and created_at < now() - interval '24 hours';
-  with ranked as (
-    select d.id, row_number() over (partition by d.route_id, d.recipient_id, d.workspace_id order by d.created_at, d.id) as place
+  set state = 'skipped', last_error = 'expired', finished_at = now(), claim_token = null, lease_until = null
+  where endpoint_id is null and created_at < now() - interval '24 hours'
+    and (state in ('pending', 'retry') or (state = 'processing' and lease_until <= now()));
+  with waiting as (
+    select d.id, d.workspace_id, coalesce(r.channel_id, d.recipient_id::text) as destination, d.created_at,
+      coalesce(d.event_id, d.id) as news, d.state = 'processing' and d.lease_until > now() as busy
     from private.integration_deliveries d
     join public.integration_connections c
       on c.workspace_id = d.workspace_id and c.provider = 'slack' and c.status = 'active'
-    where d.endpoint_id is null and d.tries_left > 0
-      and ((d.state in ('pending', 'retry') and d.run_after <= now()) or (d.state = 'processing' and d.lease_until <= now()))
+    left join public.slack_routes r on r.id = d.route_id
+    where d.endpoint_id is null and d.state in ('pending', 'processing', 'retry')
+      and ((d.state = 'processing' and d.lease_until > now())
+        or (d.tries_left > 0 and (d.route_id is null or r.active)
+          and (d.state = 'processing' or d.run_after <= now())))
+  ), destinations as (
+    select workspace_id, destination, bool_or(busy) as busy, min(created_at) as oldest,
+      row_number() over (partition by workspace_id order by bool_or(busy) desc, min(created_at), destination) as turn
+    from waiting group by workspace_id, destination
+  ), chosen as (
+    select workspace_id, destination from destinations o
+    where not busy and not exists (
+      select 1 from private.integration_deliveries w
+      where w.workspace_id = o.workspace_id and w.endpoint_id is null and w.state = 'retry'
+        and w.last_error = 'rate_limited' and w.run_after > now())
+    order by turn, oldest, destination limit least(greatest(p_limit, 1), 50)
+  ), placed as (
+    -- An event that a channel gets twice, for every project and for one, stays in one message.
+    select w.id, rank() over (partition by w.workspace_id, w.destination order by w.created_at, w.news) as place
+    from waiting w join chosen using (workspace_id, destination)
+  ), best as materialized (
+    select id from placed where place <= 20
   ), picked as (
     select d.id from private.integration_deliveries d
-    where d.id in (select id from ranked where place <= 20)
-      and d.tries_left > 0
+    join best p on p.id = d.id
+    where d.tries_left > 0
       and ((d.state in ('pending', 'retry') and d.run_after <= now()) or (d.state = 'processing' and d.lease_until <= now()))
-    order by d.created_at, d.id limit least(greatest(p_limit, 1), 500)
-    for update skip locked
+    for update of d skip locked
   ), claimed as (
     update private.integration_deliveries d
     set state = 'processing', attempts = d.attempts + 1, tries_left = d.tries_left - 1,
@@ -1277,10 +1328,10 @@ begin
     insert into private.integration_attempts (delivery_id, attempt) select id, attempts from claimed
   )
   select jsonb_agg(jsonb_build_object('id', c.id, 'token', c.claim_token, 'connectionId', i.id,
-    'workspaceId', c.workspace_id, 'routeId', c.route_id, 'channel', coalesce(r.channel_id, l.slack_user_id),
+    'workspaceId', c.workspace_id, 'eventId', c.event_id, 'routeId', c.route_id, 'channel', coalesce(r.channel_id, l.slack_user_id),
     'kind', coalesce(v.kind, n.kind), 'subjectId', coalesce(v.subject_id, n.task_id),
     'projectId', coalesce(v.project_id, n.project_id), 'title', n.title,
-    'data', coalesce(v.data, n.payload)) order by c.created_at, c.id)
+    'data', coalesce(v.data, n.payload)) order by c.created_at, coalesce(c.event_id, c.id))
   into v_result
   from claimed c
   join public.integration_connections i on i.workspace_id = c.workspace_id and i.provider = 'slack'
@@ -1307,6 +1358,7 @@ declare
   v_state text;
   v_test boolean;
   v_wait integer;
+  v_limited boolean;
 begin
   if p_outcome is null or p_outcome not in ('delivered', 'retry', 'failed') then
     raise exception 'invalid delivery outcome' using errcode = '22023';
@@ -1318,15 +1370,23 @@ begin
   if not found or d.state <> 'processing' or d.claim_token is distinct from p_token then
     raise exception 'delivery claim expired' using errcode = '40001';
   end if;
-  v_state := case when p_outcome = 'retry' and d.tries_left = 0 then 'failed' else p_outcome end;
-  if v_state = 'retry' and exists (
-    select 1 from public.webhook_endpoints where id = d.endpoint_id and not active
-    union all select 1 from public.slack_routes where id = d.route_id and not active) then
+  -- Being told by Slack to wait costs no try. The claim's 24-hour rule ends it.
+  v_limited := d.endpoint_id is null and p_outcome = 'retry' and p_error is not distinct from 'rate_limited';
+  v_state := case when p_outcome = 'retry' and d.tries_left = 0 and not v_limited then 'failed' else p_outcome end;
+  if v_state = 'retry' and (exists (
+      select 1 from public.webhook_endpoints where id = d.endpoint_id and not active
+      union all select 1 from public.slack_routes where id = d.route_id and not active)
+    or (d.endpoint_id is null and not exists (
+      select 1 from public.integration_connections c
+      where c.workspace_id = d.workspace_id and c.provider = 'slack' and c.status <> 'disconnected'))) then
     v_state := 'skipped';
   end if;
-  v_wait := (array[60, 300, 1800, 7200, 21600, 43200])[least(greatest(7 - d.tries_left, 1), 6)];
+  -- Slack's own waiting time is enough: a longer one would hold up the whole workspace.
+  v_wait := case when v_limited then 60
+    else (array[60, 300, 1800, 7200, 21600, 43200])[least(greatest(7 - d.tries_left, 1), 6)] end;
   update private.integration_deliveries
-  set state = v_state, claim_token = null, lease_until = null, last_status = p_status,
+  set state = v_state, tries_left = d.tries_left + v_limited::integer,
+      claim_token = null, lease_until = null, last_status = p_status,
       last_error = case when v_state = 'delivered' then null when v_state = 'skipped' then 'paused' else p_error end,
       finished_at = case when v_state <> 'retry' then now() end,
       run_after = case when v_state = 'retry'
@@ -1386,7 +1446,9 @@ $$;
 -- ---------------------------------------------------------------------------------------------
 
 -- What a member's calendar should hold: unfinished work with a date they chose to see. The first
--- sync goes back 30 days; an event that is already there stays while its work is unfinished.
+-- sync goes back 30 days; an event that is already there stays while its work is unfinished. Dates
+-- have no limits in the tables, so one that a calendar can't hold counts as no date.
+-- Raise 'v1' whenever an event's form changes: everything is then sent again.
 create function private.calendar_items(p_connection uuid)
 returns table (kind text, id uuid, title text, project_id uuid, project_name text, day date, hash text)
 language sql stable security definer
@@ -1418,10 +1480,11 @@ as $$
   select i.kind, i.id, i.title, i.project_id, i.project_name, i.day,
     md5(concat_ws(chr(31), 'v1', i.title, i.day, i.project_id, i.project_name))
   from items i
-  where i.day >= current_date - 30
-     or exists (select 1 from private.calendar_links l
-                where l.connection_id = p_connection and l.source_kind = i.kind and l.source_id = i.id
-                  and l.hash is not null);
+  where i.day between date '1900-01-01' and date '9999-12-30'
+    and (i.day >= current_date - 30
+      or exists (select 1 from private.calendar_links l
+                 where l.connection_id = p_connection and l.source_kind = i.kind and l.source_id = i.id
+                   and l.hash is not null));
 $$;
 
 create function public.claim_calendar_syncs(p_limit integer default 10)
@@ -1470,6 +1533,8 @@ end;
 $$;
 
 -- The next changes to make, up to p_limit of each. Empty lists mean the calendar is up to date.
+-- What it hands out is marked first: an item whose event may be there although its answer was lost
+-- is then written again if it is still wanted, and removed if it isn't.
 create function public.calendar_sync_plan(p_connection uuid, p_token uuid, p_limit integer default 50)
 returns jsonb
 language plpgsql security definer
@@ -1480,44 +1545,66 @@ declare
   v_remove jsonb;
 begin
   perform private.require_calendar_claim(p_connection, p_token);
+  -- Without a calendar there is no event, whatever a run that couldn't make one has marked.
   delete from private.calendar_links l
-  where l.connection_id = p_connection and l.hash is null
-    and not exists (select 1 from public.tasks t where l.source_kind = 'task' and t.id = l.source_id)
-    and not exists (select 1 from public.project_milestones m where l.source_kind = 'milestone' and m.id = l.source_id);
-  select jsonb_agg(jsonb_build_object('kind', x.kind, 'id', x.id, 'title', x.title, 'projectId', x.project_id,
-    'projectName', x.project_name, 'day', x.day, 'hash', x.hash, 'generation', x.generation, 'exists', x.known))
-  into v_write from (
-    select i.*, coalesce(l.generation, 0) as generation, l.hash is not null as known
+  where l.connection_id = p_connection and (
+    exists (select 1 from private.calendar_syncs s where s.connection_id = p_connection and s.calendar_id is null)
+    or (l.hash is null
+      and not exists (select 1 from public.tasks t where l.source_kind = 'task' and t.id = l.source_id)
+      and not exists (select 1 from public.project_milestones m where l.source_kind = 'milestone' and m.id = l.source_id)));
+  with planned as (
+    select i.*, coalesce(l.generation, 0) as generation, coalesce(l.hash, 'adding') <> 'adding' as known
     from private.calendar_items(p_connection) i
     left join private.calendar_links l
       on l.connection_id = p_connection and l.source_kind = i.kind and l.source_id = i.id
-    where l.hash is distinct from i.hash
+    where l.hash is distinct from i.hash and l.refused is distinct from i.hash
     order by i.day, i.id limit p_limit
-  ) x;
-  select jsonb_agg(jsonb_build_object('kind', x.source_kind, 'id', x.source_id, 'generation', x.generation))
-  into v_remove from (
-    select l.* from private.calendar_links l
+  ), marked as (
+    insert into private.calendar_links as l (connection_id, source_kind, source_id, hash)
+    select p_connection, p.kind, p.id, 'adding' from planned p
+    on conflict (connection_id, source_kind, source_id) do update set
+      hash = case when coalesce(l.hash, 'adding') = 'adding' then 'adding' else 'changing' end, updated_at = now()
+  )
+  select jsonb_agg(jsonb_build_object('kind', p.kind, 'id', p.id, 'title', p.title, 'projectId', p.project_id,
+    'projectName', p.project_name, 'day', p.day, 'hash', p.hash, 'generation', p.generation, 'exists', p.known))
+  into v_write from planned p;
+  with planned as (
+    select l.source_kind, l.source_id, l.generation from private.calendar_links l
     where l.connection_id = p_connection and l.hash is not null
       and not exists (select 1 from private.calendar_items(p_connection) i where i.kind = l.source_kind and i.id = l.source_id)
     order by l.source_id limit p_limit
-  ) x;
+  ), marked as (
+    update private.calendar_links l
+    set hash = case when l.hash = 'adding' then 'adding' else 'changing' end, updated_at = now()
+    from planned p
+    where l.connection_id = p_connection and l.source_kind = p.source_kind and l.source_id = p.source_id
+  )
+  select jsonb_agg(jsonb_build_object('kind', p.source_kind, 'id', p.source_id, 'generation', p.generation))
+  into v_remove from planned p;
   return jsonb_build_object('write', coalesce(v_write, '[]'::jsonb), 'remove', coalesce(v_remove, '[]'::jsonb));
 end;
 $$;
 
 -- p_hash null: the event of this generation no longer exists, so the next one gets a new ID.
+-- p_refused: Google would not take this content. Whatever event is there stays as it was.
 create function public.record_calendar_event(
-  p_connection uuid, p_token uuid, p_kind text, p_id uuid, p_generation integer, p_hash text)
+  p_connection uuid, p_token uuid, p_kind text, p_id uuid, p_generation integer, p_hash text,
+  p_refused boolean default false)
 returns void
 language plpgsql security definer
 set search_path = ''
 as $$
 begin
   perform private.require_calendar_claim(p_connection, p_token);
+  if p_refused then
+    update private.calendar_links set refused = p_hash, updated_at = now()
+    where connection_id = p_connection and source_kind = p_kind and source_id = p_id;
+    return;
+  end if;
   insert into private.calendar_links (connection_id, source_kind, source_id, generation, hash)
   values (p_connection, p_kind, p_id, case when p_hash is null then p_generation + 1 else p_generation end, p_hash)
   on conflict (connection_id, source_kind, source_id) do update set
-    generation = excluded.generation, hash = excluded.hash, updated_at = now();
+    generation = excluded.generation, hash = excluded.hash, refused = null, updated_at = now();
 end;
 $$;
 
@@ -1617,13 +1704,17 @@ begin
 end;
 $$;
 
-create function public.mark_figma_file_unavailable(p_resource uuid, p_url text)
+-- Only for the member whose access the details were read with: that someone else's Figma account
+-- can't open the file says nothing about the file.
+create function public.mark_figma_file_unavailable(p_resource uuid, p_connection uuid, p_url text)
 returns void
 language sql security definer
 set search_path = ''
 as $$
   update public.figma_files f set status = 'unavailable', fetched_at = now()
-  from public.project_resources r where r.id = f.resource_id and f.resource_id = p_resource and r.url = p_url;
+  from public.project_resources r, public.integration_connections c
+  where r.id = f.resource_id and f.resource_id = p_resource and r.url = p_url
+    and c.id = p_connection and c.user_id = f.linked_by;
 $$;
 
 -- Files not read for six hours, a few per person. The next time is set first, so a failure waits
@@ -1733,12 +1824,12 @@ revoke execute on function
   public.find_slack_route(uuid, uuid),
   public.claim_calendar_syncs(integer),
   public.calendar_sync_plan(uuid, uuid, integer),
-  public.record_calendar_event(uuid, uuid, text, uuid, integer, text),
+  public.record_calendar_event(uuid, uuid, text, uuid, integer, text, boolean),
   public.set_sync_calendar(uuid, uuid, text),
   public.finish_calendar_sync(uuid, uuid, text, integer, boolean),
   public.find_figma_resource(uuid, uuid),
   public.save_figma_file(uuid, uuid, text, text, text, text, timestamptz),
-  public.mark_figma_file_unavailable(uuid, text),
+  public.mark_figma_file_unavailable(uuid, uuid, text),
   public.claim_figma_refreshes(integer),
   public.purge_integrations()
 from public, anon, authenticated;
@@ -1771,12 +1862,12 @@ grant execute on function
   public.find_slack_route(uuid, uuid),
   public.claim_calendar_syncs(integer),
   public.calendar_sync_plan(uuid, uuid, integer),
-  public.record_calendar_event(uuid, uuid, text, uuid, integer, text),
+  public.record_calendar_event(uuid, uuid, text, uuid, integer, text, boolean),
   public.set_sync_calendar(uuid, uuid, text),
   public.finish_calendar_sync(uuid, uuid, text, integer, boolean),
   public.find_figma_resource(uuid, uuid),
   public.save_figma_file(uuid, uuid, text, text, text, text, timestamptz),
-  public.mark_figma_file_unavailable(uuid, text),
+  public.mark_figma_file_unavailable(uuid, uuid, text),
   public.claim_figma_refreshes(integer),
   public.purge_integrations()
 to service_role;

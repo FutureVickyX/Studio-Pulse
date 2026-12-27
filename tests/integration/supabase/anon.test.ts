@@ -156,7 +156,7 @@ const RPC_CALLS: ReadonlyArray<[string, string, (world: World) => unknown[]]> = 
   ['save_figma_file', 
     `select public.save_figma_file(gen_random_uuid(), gen_random_uuid(), 'x', 'x', 'x', 'x', now())`, () => [],
   ],
-  ['mark_figma_file_unavailable', `select public.mark_figma_file_unavailable(gen_random_uuid(), 'x')`, () => []],
+  ['mark_figma_file_unavailable', `select public.mark_figma_file_unavailable(gen_random_uuid(), gen_random_uuid(), 'x')`, () => []],
   ['claim_figma_refreshes', `select public.claim_figma_refreshes(1)`, () => []],
   ['purge_integrations', `select public.purge_integrations()`, () => []],
   // The RLS helpers live in `private` (migration 5/5); anon has no USAGE on that schema.

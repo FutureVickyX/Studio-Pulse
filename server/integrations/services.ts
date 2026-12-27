@@ -79,6 +79,38 @@ export function describeFailure(error: unknown): { code: string; retryAfter: num
   return { code: error instanceof DatabaseError ? 'database' : 'unexpected', retryAfter: null };
 }
 
+/** Deliveries claimed in one run. An Edge function gets about two seconds of processor time, whatever the waiting. */
+export const RUN_LIMIT = 200;
+
+/**
+ * Works through a queue, `places` pieces of work at a time, until nothing is due or `open` says
+ * stop. It claims only what can start at once: work that was claimed and then left waiting for a
+ * slow neighbour would use up a try. `work` handles its own errors.
+ */
+export async function drain<T>(
+  places: number,
+  open: () => boolean,
+  claim: (free: number) => Promise<readonly T[]>,
+  work: (item: T) => Promise<void>,
+): Promise<void> {
+  const running = new Set<Promise<void>>();
+  try {
+    while (open()) {
+      const idle = running.size === 0;
+      const items = await claim(places - running.size);
+      for (const item of items) {
+        const job = work(item).finally(() => running.delete(job));
+        running.add(job);
+      }
+      // Work that is under way can hold back the rest, so an empty claim is the end only without any.
+      if (idle && items.length === 0) return;
+      if (running.size > 0 && (items.length === 0 || running.size >= places)) await Promise.race(running);
+    }
+  } finally {
+    await Promise.all(running);
+  }
+}
+
 /** Runs `work` over `items`, at most `size` at a time. Each piece of work handles its own errors. */
 export async function inParallel<T>(items: readonly T[], size: number, work: (item: T) => Promise<void>): Promise<void> {
   const queue = items.values();

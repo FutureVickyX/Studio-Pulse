@@ -79,13 +79,15 @@ async function read(services: Services, connectionId: string, refresh: boolean):
 interface OpenToken {
   stored: StoredToken;
   accessToken: string;
+  /** Issued a moment ago, so asking for another one won't help. */
+  fresh: boolean;
 }
 
 /** Gets a new access token, or the one another run got since `stale` was read. */
 async function renew(services: Services, connectionId: string, stale: string): Promise<OpenToken> {
   const stored = await read(services, connectionId, true);
   const { pair } = await openPair(services, stored);
-  if (pair.accessToken !== stale) return { stored, accessToken: pair.accessToken };
+  if (pair.accessToken !== stale) return { stored, accessToken: pair.accessToken, fresh: true };
   if (!pair.refreshToken) return failConnection(services, stored, 'revoked');
   // Another run is refreshing it right now. Slack accepts each refresh token only once.
   if (!stored.claim) throw new ProviderError('retry', 'token_busy');
@@ -113,7 +115,7 @@ async function renew(services: Services, connectionId: string, stale: string): P
   const saved = await store().catch(store).catch(store);
   // Disconnected or connected again meanwhile: what is stored now is the truth.
   if (!saved) return open(services, connectionId);
-  return { stored: { ...stored, secret, expiresAt: next.expiresAt }, accessToken: next.accessToken };
+  return { stored: { ...stored, secret, expiresAt: next.expiresAt }, accessToken: next.accessToken, fresh: true };
 }
 
 async function open(services: Services, connectionId: string): Promise<OpenToken> {
@@ -135,7 +137,7 @@ async function open(services: Services, connectionId: string): Promise<OpenToken
     });
     if (resealed) stored.secret = secret;
   }
-  return { stored, accessToken: opened.pair.accessToken };
+  return { stored, accessToken: opened.pair.accessToken, fresh: false };
 }
 
 export type TokenCall = <T>(run: (accessToken: string) => Promise<T>) => Promise<T>;
@@ -147,25 +149,32 @@ export type TokenCall = <T>(run: (accessToken: string) => Promise<T>) => Promise
  */
 export function useConnection(services: Services, connectionId: string): TokenCall {
   let current: OpenToken | undefined;
+  let loading: Promise<OpenToken> | undefined;
+  /** A token other than `used`. Requests that ask at the same time wait for one answer. */
+  const token = async (used?: OpenToken): Promise<OpenToken> => {
+    if (current && current !== used) return current;
+    loading ??= (used ? renew(services, connectionId, used.accessToken) : open(services, connectionId))
+      .then((next) => (current = next))
+      .finally(() => {
+        loading = undefined;
+      });
+    return loading;
+  };
   return async (run) => {
-    current ??= await open(services, connectionId);
-    const { expiresAt } = current.stored;
-    let fresh = false;
-    if (expiresAt !== null && Date.parse(expiresAt) - services.now() < REFRESH_MARGIN_MS) {
-      current = await renew(services, connectionId, current.accessToken);
-      fresh = true;
-    }
+    let used = await token();
+    const { expiresAt } = used.stored;
+    if (expiresAt !== null && Date.parse(expiresAt) - services.now() < REFRESH_MARGIN_MS) used = await token(used);
     try {
-      return await run(current.accessToken);
+      return await run(used.accessToken);
     } catch (error) {
       if (!(error instanceof ProviderError)) throw error;
-      if (error.reason === 'scope') return failConnection(services, current.stored, 'missing_scope');
+      if (error.reason === 'scope') return failConnection(services, used.stored, 'missing_scope');
       if (error.reason !== 'auth') throw error;
-      if (error.code === 'account_inactive') return failConnection(services, current.stored, 'account_inactive');
-      if (!fresh) {
-        current = await renew(services, connectionId, current.accessToken);
+      if (error.code === 'account_inactive') return failConnection(services, used.stored, 'account_inactive');
+      if (!used.fresh) {
+        used = await token(used);
         try {
-          return await run(current.accessToken);
+          return await run(used.accessToken);
         } catch (again) {
           if (!(again instanceof ProviderError && again.reason === 'auth')) throw again;
         }

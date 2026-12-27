@@ -19,7 +19,6 @@ const FAILURES: Readonly<Record<string, ProviderFailure>> = {
   org_login_required: 'auth',
   invalid_refresh_token: 'auth',
   missing_scope: 'scope',
-  ratelimited: 'retry',
   rate_limited: 'retry',
   service_unavailable: 'retry',
   internal_error: 'retry',
@@ -35,7 +34,7 @@ async function call(fetcher: typeof fetch, method: string, init: Init, now: numb
   if (status === 429) throw new ProviderError('retry', 'rate_limited', retryAfter);
   if (status >= 500) throw new ProviderError('retry', 'provider_unavailable', retryAfter);
   if (body.ok === true) return body;
-  const code = text(body.error) ?? 'invalid_response';
+  const code = body.error === 'ratelimited' ? 'rate_limited' : (text(body.error) ?? 'invalid_response');
   // Slack's own code is a short identifier; anything else is not repeated.
   throw new ProviderError(FAILURES[code] ?? 'rejected', /^[a-z_]{1,40}$/.test(code) ? code : 'rejected', retryAfter);
 }

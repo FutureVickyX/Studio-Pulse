@@ -106,7 +106,8 @@ async function calendarRequest(
   if (status === 429 || status >= 500 || (status === 403 && why.some((reason) => /limitExceeded|quotaExceeded/i.test(reason)))) {
     throw new ProviderError('retry', status >= 500 ? 'provider_unavailable' : 'rate_limited', retryAfter);
   }
-  throw new ProviderError('rejected', 'rejected');
+  // 400 is about what was sent. Everything else that ends up here is about this server's Google app.
+  throw new ProviderError('rejected', status === 400 ? 'invalid_request' : 'rejected');
 }
 
 /** A task's or milestone's date, as an event that lasts the whole day. */

@@ -1805,7 +1805,7 @@ export type Database = {
         Returns: Json;
       };
       record_calendar_event: {
-        Args: { p_connection: string; p_token: string; p_kind: string; p_id: string; p_generation: number; p_hash?: string | null };
+        Args: { p_connection: string; p_token: string; p_kind: string; p_id: string; p_generation: number; p_hash?: string | null; p_refused?: boolean };
         Returns: undefined;
       };
       set_sync_calendar: {
@@ -1825,7 +1825,7 @@ export type Database = {
         Returns: boolean;
       };
       mark_figma_file_unavailable: {
-        Args: { p_resource: string; p_url: string };
+        Args: { p_resource: string; p_connection: string; p_url: string };
         Returns: undefined;
       };
       claim_figma_refreshes: {

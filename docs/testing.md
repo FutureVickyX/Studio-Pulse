@@ -128,13 +128,14 @@ checks still to do.
 
 | What | Where | Needs network |
 | --- | --- | --- |
+| The queue helper: only what can start is claimed, a slow piece or a slow claim holds up nobody, ending, stopping, a failed claim | `tests/unit/integrations/drain.test.ts` | No |
 | Encryption (binding to a row, tampering, key change), OAuth helpers, webhook signatures (including the published Standard Webhooks example) | `tests/unit/integrations/crypto.test.ts` | No |
 | Webhook addresses: schemes, ports, credentials, numeric and unusual IP spellings, internal names, private, reserved, mapped and translated IPv4 and IPv6 ranges; the address that was checked is the one connected to; time limits, answers in pieces, header injection | `tests/unit/integrations/destination.test.ts` | No |
 | Slack, Google and Figma addresses, answers and errors; message wording and escaping; server settings | `tests/unit/integrations/providers.test.ts` | No |
 | The Edge functions against the real migrations: OAuth state (single use, expiry, another member, another workspace), roles, removed members, token refresh and revocation, disconnecting | `tests/integration/supabase/integration-connections.test.ts` | No |
-| Events, deliveries, retries, repeats, pausing, resending, secret rotation, isolation between workspaces | `integration-webhooks.test.ts` (same folder) | No |
-| Channels, direct messages from existing notifications, rate limits, lost access | `integration-slack.test.ts` | No |
-| Stable event IDs, rescheduling, removal, repeats after a crash, choices, leaving; Figma details | `integration-calendar.test.ts` | No |
+| Events, deliveries, retries, repeats, pausing, resending, secret rotation, a lost encryption key, webhooks whose creator left, isolation between workspaces; a backlog goes out in one run, five at a time, without holding up another workspace or webhook; the end of a run; what a dead run left behind | `integration-webhooks.test.ts` (same folder) | No |
+| Channels, direct messages from existing notifications, rate limits (the same order afterwards, no try used up), lost access, disconnecting while a message is on its way; order and fairness of a backlog, its limit per run, a channel chosen twice; what a dead run left behind | `integration-slack.test.ts` | No |
+| Stable event IDs, rescheduling, removal, repeats after a crash or a lost answer, an event Google refuses, a calendar that couldn't be made, impossible dates, one token refresh for many requests, choices, leaving; Figma details, and someone who can't open the file | `integration-calendar.test.ts` | No |
 | Grants, policies and function inventories, anonymous access, type catalogue | `privileges.test.ts`, `anon.test.ts`, `tests/unit/database/schema.test.ts` | No |
 | The return from a provider, error sentences, every state of the settings page by role, what is never shown | `tests/unit/web/integrations.test.ts` | No |
 

@@ -28,7 +28,11 @@ export async function updateFigmaFile(
   } catch (error) {
     const closed = error instanceof ProviderError && (error.reason === 'not_found' || error.reason === 'rejected');
     if (!closed) throw error;
-    await rpc(services.client, 'mark_figma_file_unavailable', { p_resource: input.resourceId, p_url: input.url });
+    await rpc(services.client, 'mark_figma_file_unavailable', {
+      p_resource: input.resourceId,
+      p_connection: input.connectionId,
+      p_url: input.url,
+    });
     return false;
   }
 }

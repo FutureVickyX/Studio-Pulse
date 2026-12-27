@@ -1,7 +1,8 @@
 # Phase 4B: integrations — handoff to Codex for the Phase 4C audit
 
-Branch `feat/phase-4b-integrations`, based on `main` at `8b9fdfd`. Date: 26 December 2026.
-Implemented by Claude Code. Not pushed, not merged. **Not finished: 12 review findings are open (§8).**
+Branch `feat/phase-4b-integrations`, based on `main` at `8b9fdfd`. Date: 27 December 2026.
+Implemented by Claude Code. Not pushed, not merged. Finished and reviewed, except for everything that
+needs a real provider or the hosted project (§9).
 
 > **Nothing here has run against a real provider or the hosted project.** Migration 17 isn't applied,
 > the two Edge functions aren't deployed, and no Slack, Google or Figma app exists. Every provider
@@ -35,9 +36,9 @@ How it works, setup and operation: [integrations.md](integrations.md).
 | Edge functions | `server/integrations/` (new, 19 files): `apiEntry`, `api` (members' requests); `workerEntry`, `worker`; `webhooks`, `slackDelivery`, `slackMessages`, `calendarSync`, `figmaFiles` (the worker's parts); `slack`, `google`, `figma` (provider calls); `tokens`, `crypto`, `destination`, `network`, `request`, `services`, `runtime` |
 | Schedule and config | `supabase/integrations/install-scheduler.sql`, `verify-scheduler.sql` (new), `supabase/config.toml` |
 | Typed client | `packages/database/src/`: `integrations.ts` (new: event names, webhook address rule), `types.ts`, `schema.ts`, `index.ts` |
-| Web | `apps/web/src/views/settings/integrations/` (new, 5 files), `lib/integrations.ts`, `lib/integrationReturn.ts` (new), `main.tsx`, `lib/router.ts`, `lib/errors.ts`, `views/settings/SettingsView.tsx`, `views/project/ResourcesTab.tsx`, `styles/settings.css` |
+| Web | `apps/web/src/views/settings/integrations/` (new, 5 files), `lib/integrations.ts`, `lib/integrationReturn.ts` (new), `main.tsx`, `app/workspace.tsx`, `lib/router.ts`, `lib/errors.ts`, `lib/format.ts`, `views/settings/SettingsView.tsx`, `views/project/ResourcesTab.tsx`, `styles/settings.css` |
 | Build | `scripts/build-automation-worker.mjs` (builds three functions), `scripts/supabase/secret-scan.mjs` (allows the two new server bundles the same known mentions), `tsconfig.json`, `.gitignore` |
-| Tests | `tests/integration/supabase/integration-{connections,webhooks,slack,calendar}.test.ts`, `tests/integration/support/integrations.ts`, `tests/unit/integrations/` (3 files), `tests/unit/web/integrations.test.ts` (new); `privileges.test.ts`, `anon.test.ts`, `secret-scan.test.ts` (extended) |
+| Tests | `tests/integration/supabase/integration-{connections,webhooks,slack,calendar}.test.ts`, `tests/integration/support/integrations.ts`, `tests/unit/integrations/` (4 files), `tests/unit/web/integrations.test.ts` (new); `privileges.test.ts`, `anon.test.ts`, `secret-scan.test.ts`, `analytics-api.test.ts`, `getting-started.test.ts`, `sidebar-view.test.ts` (extended) |
 | Docs | `integrations.md`, `phase-4b-plan.md`, this file (new); `README.md`, `supabase/README.md`, `automation.md`, `supabase.md`, `workspace.md`, `privacy.md`, `project-operations.md`, `testing.md` |
 
 ## 3. Migration 17
@@ -88,48 +89,83 @@ The scheduler reuses the Vault secrets of `supabase/automation/install-scheduler
 ## 6. Failure isolation
 
 - Recording an event never fails a save: the trigger turns any error into a warning with only the
-  SQLSTATE, and takes no lock a member's write could wait for.
+  SQLSTATE. It can wait for a role change or a removal in the same workspace, for at most half a
+  second.
 - The worker is a separate function with a separate cron job. Its parts run side by side and report
   on their own.
-- Claims last three minutes. A run that dies leaves its work to the next one.
+- Claims last three minutes. A run that dies leaves its work to the next one, except what was meant
+  for a destination that was paused or disconnected since.
+- Work is claimed only when it can start, and the workspace with the least under way comes first. A
+  backlog, a slow address or a Slack workspace that asks to slow down holds up nobody else.
 - The web app's other pages never call the `integrations` function.
 
 ## 7. Test results
 
-Run locally on 26 December 2026. Provider answers are made up.
+Run locally on 27 December 2026 on the committed code, except Rust. Provider answers are made up;
+nothing ran live.
 
 | Check | Result |
 | --- | --- |
 | TypeScript, 8 projects | Clean |
-| Rust: `cargo clippy --all-targets -- -D warnings`, `cargo test` | Clean; 459 passed, 12 ignored |
+| Full TypeScript suite, unit and integration | 108 files, 2,628 passed, none failed |
+| Rust: `cargo clippy --all-targets -- -D warnings`, `cargo test` | Clean; 459 passed, 12 ignored. Run on 26 December; no Rust file differs from `main` |
 | Production builds: web, desktop interface, 3 Edge functions; secret scans of the web and Edge bundles | Passed |
-| Full TypeScript suite | 2,564 passed **before** the web part was added. **Not run since** |
+| Ten of the fixes in rounds 2 and 3 of §8, undone one at a time | Its test failed each time |
+| Settings › Integrations in a browser, with a made-up server: light, dark, phone width, a lost connection | Works |
 
 There is no ESLint in this repository. The desktop installer was not built.
 
 ## 8. Review and fixes
 
-Two reviewers (security, correctness), each checked by a second one that tried to refute the
-findings. All 16 held up. **4 are fixed, 12 are open.** Migration 17 isn't applied anywhere, so the
-open ones can be fixed in place. Do that before applying it.
+Three rounds, each by two reviewers and a second reader who tried to refute every finding, by running
+the code where possible. **Everything that held up is fixed**, with a test unless the table says
+otherwise.
 
-| # | Finding | Severity | State |
+**Round 1**
+
+| # | Finding | Severity | Fix |
 | --- | --- | --- | --- |
-| SEC-1 | Endless interim (1xx) answers got past the 16 KB limit and used the worker's CPU | Medium | Fixed: every byte received counts |
-| SEC-5 | A `Retry-After` in the year 9999 overflowed an integer and lost the result | Low | Fixed: at most a day |
-| SEC-4 | A project name could put its own link in a Google event's description | Low | Fixed: escaped. No test yet |
-| web-1 | Old Figma details stayed under a link whose address changed | Low | Fixed. No test yet |
-| SEC-2, webhook-1 | Webhooks are claimed once a run, 5 per address and 40 in all, oldest first. One workspace's backlog delays everyone's, and one webhook gets 5 events a minute. Slack's queue is unfair the same way | Medium | **Open.** Rank by workspace in both claim functions; claim again, no more than can start at once, until the deadline, which `deliverWebhooks` must be given |
-| cal-1 | One date outside the years 1000–9999, set through the API, stops the calendar sync of everyone who sees that item | Medium | **Open.** Limit `i.day` in `private.calendar_items` to 1900-01-01 – 9999-12-30, for linked items too |
-| figma-1 | Someone without access to a file marks it unavailable for everyone | Medium | **Open.** `mark_figma_file_unavailable` must only act for the connection the details came from |
-| SEC-3 | A removed admin's webhook keeps sending, and nothing shows who added it. `integrations.md` wrongly says a member who leaves gets nothing more | Low | **Open.** Don't pause it by itself. Show who added it, mention it when removing an admin, correct the guide |
-| cal-2 | A lost answer from Google followed by an opposite change leaves an event behind, or leaves one out | Low | **Open.** Let `calendar_sync_plan` mark what it hands out as pending, and keep "being added" apart from "being changed" |
-| cal-3 | One event Google always refuses slows that calendar to hourly | Low | **Open.** Remember the refused hash, only for a 400 |
-| cal-4 | Ten calendars a run, idle ones included | Low | **Open.** Claim until none is due or the deadline passes |
-| token-1 | Parallel requests compete for one token refresh; the losers wait a minute | Low | **Open.** Share one refresh per `useConnection` |
-| delivery-1 | After a run dies, its delivery can still go to a channel paused meanwhile | Low | **Open.** End lapsed rows of paused or disconnected destinations in `expire_integration_leases`; require an active route when claiming |
-| events-1 | An event is lost without a warning while a member's role is being changed | Low | **Open.** Plain `for key share` with a 500 ms `lock_timeout` |
-| web-2 | A failed connection isn't shown when its page was left meanwhile | Low | **Open.** Use `notifyProblem`, and put the answer back after a network failure |
+| SEC-1 | Endless interim (1xx) answers got past the 16 KB limit and used the worker's CPU | Medium | Every byte received counts |
+| SEC-2, webhook-1 | One workspace's backlog delayed everyone's webhooks and Slack messages, and one webhook got 5 events a minute | Medium | Both claims rank by workspace; `drain` in `services.ts` claims what can start at once, until nothing is due or the run ends |
+| cal-1 | One impossible date, set through the API, stopped the calendar sync of everyone who sees that item | Medium | `private.calendar_items` ignores dates outside 1900–9999. Slack messages show a date a calendar can't hold as it is stored |
+| figma-1 | Someone without access to a file marked it unavailable for everyone | Medium | Only the member whose access the details came from can do that |
+| SEC-3 | Nothing showed who added a webhook that goes on after they leave | Low | The page shows it, and says when that person left or isn't an admin any more. The guides say what goes on |
+| SEC-4 | A project name could put its own link in a Google event's description | Low | Escaped |
+| SEC-5 | A `Retry-After` in the year 9999 overflowed an integer and lost the result | Low | At most a day |
+| web-1 | Old Figma details stayed under a link whose address changed | Low | The cached details are dropped with the change |
+| cal-2 | A lost answer from Google, then an opposite change, left an event behind or left one out | Low | `calendar_sync_plan` marks each change before it is sent |
+| cal-3 | One event Google always refuses slowed that calendar to hourly | Low | A 400 is remembered for that content, and not asked again |
+| cal-4 | Ten calendars a run, idle ones included | Low | Claims until none is due |
+| token-1 | Parallel requests competed for one token refresh; the losers waited a minute | Low | They share one refresh |
+| delivery-1 | After a run died, its delivery could still go to a channel paused meanwhile | Low | `expire_integration_leases` ends it |
+| events-1 | An event was lost without a warning while a member's role was being changed | Low | It waits for up to half a second. **No test:** needs two connections (§9) |
+| web-2 | A failed connection wasn't shown when its page was left meanwhile | Low | A notice, and the next visit goes on. Checked in a browser |
+
+**Round 2**, on the fixes of round 1
+
+| Finding | Severity | Fix |
+| --- | --- | --- |
+| Claiming took 4 to 15 seconds with 1,000 to 2,000 deliveries due, when the table's statistics were old | High | The ranking is worked out once (`materialized`). Measured since, in PGlite: 0.3 s with 8,000 due. No permanent test |
+| After Slack asked to slow down, the same run kept posting | Medium | The workspace's messages wait until the refused ones are due |
+| A long Slack backlog had no limit per run | Medium | `RUN_LIMIT` |
+| `drain` could stop early when a claim was slower than the work | Low | It stops only when nothing was under way before the claim |
+| A message on its way while Slack was disconnected could be sent after reconnecting | Low | Skipped |
+| A channel chosen twice got two messages at a time | Low | One message, each event once |
+| People without a linked account made the worker ask for a negative number of messages | Low | Grouped as one |
+| Two Slack claims at the same moment could mix up a channel's order | Low | One claim at a time. **No test:** needs two connections (§9) |
+| A calendar that couldn't be made could appear later, empty | Low | Marks are dropped while there is no calendar |
+| A network failure while the page was open was forgotten when leaving it; the list of members could be old | Low | Kept for the next visit; read again. Checked in a browser |
+| "Five requests at a time" didn't mention tests | Low | Guide corrected |
+
+**Round 3**, on the fixes of round 2 and on whether the guides match the code
+
+| Finding | Severity | Fix |
+| --- | --- | --- |
+| After the encryption key was lost or changed, making a new signing secret as documented stopped the webhook for a day | Medium | A previous secret that can't be read is left out |
+| The guide's way to stop one provider didn't stop it | Medium | Guide corrected, with the SQL |
+| Slack messages were given up after seven requests to slow down | Low | Being told to wait costs no try |
+| An event for a channel chosen twice could be split over two messages | Low | Both stay in one |
+| Eleven statements in `integrations.md` and `privacy.md` were incomplete or wrong, and one promise had no test | Low | Corrected, tested |
 
 ## 9. Limits and what still needs doing
 
@@ -146,7 +182,10 @@ change the hosted project:
 7. Figma: connect within its 30-second code lifetime, file details, and **the token refresh address**:
    Figma's reference and changelog disagree (`/v1/oauth/refresh`, used here, or `/v1/oauth/token`).
 8. Two requests at once on real PostgreSQL. PGlite runs one query at a time, so claims, token
-   refreshes and the limits have only been tested in sequence.
+   refreshes, the limits and the half-second wait have only been tested in sequence.
+9. A run with a few hundred deliveries in the deployed function. `RUN_LIMIT` in `services.ts` (200
+   webhook and 200 Slack deliveries) is an estimate from Supabase's processor-time limit of about two
+   seconds a request, which nobody has measured with this code.
 
 **Known limits** are in [integrations.md](integrations.md#known-limits).
 
@@ -177,6 +216,8 @@ two-way calendar sync, Figma thumbnails and comments.
 - [ ] A save of a task, project, milestone, deliverable and notification still works when the outbox
       fails (for example with an insert on `private.integration_events` made to raise).
 - [ ] Bulk changes of a few hundred tasks: the time the triggers add is acceptable.
+- [ ] Time a claim with several thousand deliveries waiting and a month of finished ones, right after
+      a bulk import (before autovacuum has analyzed the table).
 - [ ] Two real connections claim deliveries, refresh one token and add the last allowed webhook at the
       same time. Nothing is done twice.
 
@@ -190,12 +231,13 @@ two-way calendar sync, Figma thumbnails and comments.
 **Connections**
 - [ ] A state that is reused, expired, from another member or from another workspace is refused.
 - [ ] Declining, closing the tab and pressing Back leave no half-made connection.
-- [ ] After disconnecting, leaving, removal or a role change, nothing more is sent.
+- [ ] After disconnecting, leaving or being removed, nothing more goes to that member or their
+      calendar. Webhooks and channels they added go on, and the page says who added each webhook.
 - [ ] Access withdrawn at the provider shows **Connect again**, and reconnecting keeps the choices.
 - [ ] Changing the encryption key as documented loses nothing.
 
 **Slack, Google and Figma, live**
-- [ ] The seven provider checks in §9.
+- [ ] The live checks in §9.
 - [ ] Two members with different calendars and choices don't see each other's.
 - [ ] A task whose date changes many times has one event, on the right day, in calendars set to
       `Pacific/Kiritimati` and `America/Los_Angeles`.

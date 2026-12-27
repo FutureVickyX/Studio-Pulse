@@ -1,16 +1,16 @@
 /** Settings › Integrations: every outside service in one place, and what each one is used for. */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { IntegrationProvider } from '@studio-pulse/database';
 import { Badge, Banner, Button, Card, PanelRow, Skeleton } from '@studio-pulse/ui';
 
 import { useWorkspace } from '../../../app/workspace';
 import { ConfirmDialog, LoadingRows, ProblemBanner, useAction } from '../../../components/common';
-import { notifySuccess } from '../../../components/notices';
+import { notifyProblem, notifySuccess } from '../../../components/notices';
 import { asProblem } from '../../../lib/errors';
 import type { Problem } from '../../../lib/errors';
 import { formatRelative } from '../../../lib/format';
-import { takeProviderReturn } from '../../../lib/integrationReturn';
+import { keepProviderReturn, takeProviderReturn } from '../../../lib/integrationReturn';
 import type { ProviderReturn } from '../../../lib/integrationReturn';
 import {
   CONNECTED_MESSAGE, DISCONNECT_NOTE, PROVIDERS, PROVIDER_NAME,
@@ -60,6 +60,7 @@ function FinishConnecting() {
   const { client } = useWorkspace();
   const [back, setBack] = useState<ProviderReturn | null>(null);
   const [problem, setProblem] = useState<Problem | null>(null);
+  const shown = useRef(false);
 
   async function finish(from: ProviderReturn) {
     setBack(from);
@@ -70,13 +71,22 @@ function FinishConnecting() {
       notifySuccess(CONNECTED_MESSAGE[purpose]);
       invalidate(integrationsKey(workspaceId));
     } catch (error) {
-      setProblem(asProblem(error));
+      const caught = asProblem(error);
+      // It may not have arrived. Retry takes it back, or else the next visit does.
+      if (caught.kind === 'network') keepProviderReturn(from);
+      if (shown.current) return setProblem(caught);
+      // They went to another page meanwhile.
+      notifyProblem(caught, 'It wasn’t connected:');
     }
   }
 
   useEffect(() => {
+    shown.current = true;
     const from = takeProviderReturn();
     if (from) void finish(from);
+    return () => {
+      shown.current = false;
+    };
     // On arrival only: the answer can be taken once.
   }, []);
 
@@ -85,7 +95,7 @@ function FinishConnecting() {
   // Asking again helps only when the request may not have arrived: the provider's code works once.
   return (
     <ProblemBanner problem={problem} title="It wasn’t connected"
-      {...(problem.kind === 'network' ? { onRetry: () => void finish(back) } : {})} />
+      {...(problem.kind === 'network' ? { onRetry: () => void finish(takeProviderReturn() ?? back) } : {})} />
   );
 }
 

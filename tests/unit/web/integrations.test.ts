@@ -7,7 +7,7 @@ import type { IntegrationProvider, StudioPulseClient } from '@studio-pulse/datab
 
 import { keys, WorkspaceContext } from '../../../apps/web/src/app/workspace';
 import type { WorkspaceContextValue } from '../../../apps/web/src/app/workspace';
-import { captureProviderReturn, readProviderReturn, takeProviderReturn } from '../../../apps/web/src/lib/integrationReturn';
+import { captureProviderReturn, keepProviderReturn, readProviderReturn, takeProviderReturn } from '../../../apps/web/src/lib/integrationReturn';
 import * as integrations from '../../../apps/web/src/lib/integrations';
 import type { Connection } from '../../../apps/web/src/lib/integrations';
 import type { Project, WorkspaceInfo } from '../../../apps/web/src/lib/model';
@@ -42,6 +42,12 @@ describe('coming back from a provider', () => {
     vi.stubGlobal('window', { location: { search: `?code=abc&state=${STATE}`, pathname: '/app/' }, history: { replaceState } });
     captureProviderReturn();
     expect(replaceState).toHaveBeenCalledExactlyOnceWith(null, '', '/app/#/settings/integrations');
+    expect(takeProviderReturn()).toEqual({ state: STATE, code: 'abc' });
+    expect(takeProviderReturn()).toBeNull();
+  });
+
+  it('keeps an answer that didn’t reach the server for the next visit', () => {
+    keepProviderReturn({ state: STATE, code: 'abc' });
     expect(takeProviderReturn()).toEqual({ state: STATE, code: 'abc' });
     expect(takeProviderReturn()).toBeNull();
   });
@@ -132,6 +138,18 @@ describe('events', () => {
 });
 
 describe('webhooks, channels and deliveries', () => {
+  it('say who added a webhook, and when that person isn’t in charge any more', () => {
+    const members = [
+      { userId: 'u1', displayName: 'Ana', role: 'admin' },
+      { userId: 'u2', displayName: 'Ben', role: 'member' },
+    ] as const;
+    expect(integrations.webhookAuthor('u1', members)).toBe('added by Ana');
+    expect(integrations.webhookAuthor('u2', members)).toBe('added by Ben, no longer an admin');
+    for (const gone of ['u3', null]) expect(integrations.webhookAuthor(gone, members)).toBe('added by someone who has left');
+    // Nobody is said to have left while the list is still loading.
+    expect(integrations.webhookAuthor('u1', [])).toBeNull();
+  });
+
   it('say when something stopped them, and only then', () => {
     expect(integrations.webhookState({ active: true, paused_reason: null })).toMatchObject({ label: 'On', note: null });
     expect(integrations.webhookState({ active: false, paused_reason: null })).toMatchObject({ label: 'Paused', note: null });
@@ -210,7 +228,7 @@ describe('Settings › Integrations', () => {
     seedQueryData(`${key}available`, new Set(integrations.PROVIDERS));
     seedQueryData(`${key}webhooks`, [{
       id: 'w1', name: 'Portal', url: 'https://portal.example.com/hook?token=t0psecret', events: ['task.completed'], project_id: null,
-      active: false, paused_reason: 'failing', last_success_at: null, last_failure_at: null,
+      active: false, paused_reason: 'failing', last_success_at: null, last_failure_at: null, created_by: 'u1',
     }]);
     seedQueryData(`${key}routes`, []);
   });

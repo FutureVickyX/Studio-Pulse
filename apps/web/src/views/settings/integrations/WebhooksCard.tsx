@@ -3,14 +3,14 @@ import type { FormEvent } from 'react';
 import { normalizeWebhookUrl } from '@studio-pulse/database';
 import { Banner, Button, Card, CopyText, Dialog, EmptyState, Field, IconPlus, TextInput } from '@studio-pulse/ui';
 
-import { useProjects, useWorkspace } from '../../../app/workspace';
+import { refreshTable, useProjects, useWorkspace } from '../../../app/workspace';
 import { ConfirmDialog, LoadingRows, ProblemBanner, ProjectSelect, useAction, useDraftId } from '../../../components/common';
 import { notifyProblem, notifySuccess } from '../../../components/notices';
 import { asProblem } from '../../../lib/errors';
 import type { Problem } from '../../../lib/errors';
 import {
   SUGGESTED_EVENTS, WEBHOOK_URL_RULE,
-  createWebhook, deleteWebhook, describeFailure, integrationsKey, listWebhooks, newWebhookSecret, testWebhook, updateWebhook, webhookState,
+  createWebhook, deleteWebhook, describeFailure, integrationsKey, listWebhooks, newWebhookSecret, testWebhook, updateWebhook, webhookAuthor, webhookState,
 } from '../../../lib/integrations';
 import type { Webhook } from '../../../lib/integrations';
 import { validateName } from '../../../lib/model';
@@ -21,7 +21,7 @@ type Open = { readonly what: 'edit' | 'deliveries' | 'secret' | 'delete'; readon
 
 /** `reachable` is false while the integrations service doesn't answer: a new webhook needs it for its secret. */
 export function WebhooksCard({ reachable }: { reachable: boolean }) {
-  const { client, workspace } = useWorkspace();
+  const { client, workspace, members } = useWorkspace();
   const key = `${integrationsKey(workspace.id)}webhooks`;
   const webhooks = useQuery(key, () => listWebhooks(client, workspace.id));
   const projects = useProjects();
@@ -30,6 +30,9 @@ export function WebhooksCard({ reachable }: { reachable: boolean }) {
   /** Shown once: the server can't show it again. */
   const [secret, setSecret] = useState<{ readonly name: string; readonly value: string; readonly replaced: boolean } | null>(null);
   const close = () => setOpen(null);
+
+  // They are compared with who added each webhook, and nothing announces that someone joined or left.
+  useEffect(() => refreshTable(workspace.id, 'members'), [workspace.id]);
 
   /** Whether it worked; the list is read again either way. */
   async function act(work: () => Promise<unknown>, success: string, failure: string): Promise<boolean> {
@@ -72,7 +75,7 @@ export function WebhooksCard({ reachable }: { reachable: boolean }) {
             <ul className="web-rows">
               {webhooks.data.map((webhook) => (
                 <DestinationRow key={webhook.id} name={webhook.name} state={webhookState(webhook)}
-                  detail={<>{new URL(webhook.url).hostname} · {scopeText(webhook.events, webhook.project_id, projects.data)}</>}
+                  detail={[new URL(webhook.url).hostname, scopeText(webhook.events, webhook.project_id, projects.data), webhookAuthor(webhook.created_by, members)].filter(Boolean).join(' · ')}
                   items={[
                     { id: 'edit', label: 'Edit', onSelect: () => setOpen({ what: 'edit', webhook }) },
                     { id: 'test', label: 'Send a test', disabled: pending, onSelect: () => void test(webhook) },

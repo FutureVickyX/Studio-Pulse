@@ -204,7 +204,7 @@ what it gets.
 | A webhook's address | For the chosen events: IDs, titles, statuses, dates and priority of the project, task, milestone or deliverable, and the names of the person who did it and the assignee | Owners and admins |
 | A Slack channel | The same, as a sentence with a link. Everyone in that Slack workspace can read a public channel | Owners and admins |
 | Slack, as a direct message | Your own Studio Pulse notifications, of the kinds you chose. A daily or weekly summary includes your own recorded time | You |
-| Google Calendar | Titles, project names and dates of the tasks and milestones you chose, in a calendar only you control | You |
+| Google Calendar | Titles, project names and dates of the tasks and milestones you chose, each with a link that holds its ID, plus the workspace's name and your time zone, in a calendar only you control | You |
 | Figma | The ID of the linked file, when someone who connected Figma asks for its details | That person |
 
 - **Never sent:** descriptions, notes, comments, e-mail addresses, applications, or anyone else's
@@ -213,8 +213,10 @@ what it gets.
   calendars; from Figma, a linked file's name, type and last edit, which everyone who can see the
   project then sees.
 - **Access tokens** are stored encrypted on the server and never reach a browser or the desktop app.
-  Disconnecting deletes them and asks Slack or Google to withdraw them. Figma has no such request:
-  remove Studio Pulse in your Figma settings.
+  Disconnecting deletes them and asks Slack or Google to withdraw them, unless the same service is
+  still connected in another Studio Pulse workspace
+  ([when exactly](integrations.md#google-calendar)). Figma has no such request: remove Studio Pulse
+  in your Figma settings.
 - **What was already sent stays there:** Slack messages, webhook requests and the calendar.
 - **Kept here:** what was sent, and whether it arrived, for 30 days. What an address answered is not
   stored, only its status number.

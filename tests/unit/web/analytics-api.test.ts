@@ -785,6 +785,8 @@ describe('refreshTable: analytics is cached under the workspace’s time keys', 
     expect(covers(tasks, summary) && covers(tasks, sessions)).toBe(true);
     expect(covers(prefixesFor('time'), summary)).toBe(true);
     expect(covers(prefixesFor('all'), summary)).toBe(true);
+    // A link whose address changed loses the details that were read from the old Figma file.
+    expect(covers(prefixesFor('project_resources'), `ws:${WS}:integrations:figma:${idOf(7)}`)).toBe(true);
     // Unrelated tables leave reports alone, and nothing reaches another workspace's keys.
     expect(covers(prefixesFor('notes'), summary)).toBe(false);
     expect(covers(prefixesFor('projects'), summary)).toBe(false);

@@ -2,7 +2,7 @@ import { addDays } from '@studio-pulse/time-engine';
 
 import { createCalendarApi } from './google';
 import type { CalendarApi, CalendarEvent } from './google';
-import { ProviderError, describeFailure, inParallel, rpc } from './services';
+import { ProviderError, describeFailure, drain, inParallel, rpc } from './services';
 import type { Services } from './services';
 import { subjectHash } from './slackMessages';
 import { ConnectionError, useConnection } from './tokens';
@@ -30,6 +30,7 @@ interface PlannedWrite {
   day: string;
   hash: string;
   generation: number;
+  /** False also when an earlier run may have added it: inserting then answers `conflict`. */
   exists: boolean;
 }
 
@@ -69,6 +70,9 @@ class CalendarMissing extends Error {}
 export interface CalendarCounts {
   written: number;
   removed: number;
+  /** Events Google wouldn't take as they are. */
+  refused: number;
+  /** Calendars whose sync ended early. */
   failed: number;
 }
 
@@ -80,13 +84,14 @@ async function syncCalendar(services: Services, claim: CalendarClaim, api: Calen
     // Forgetting a calendar that was just made would leave an empty one behind.
     await save().catch(save).catch(save);
   };
-  const record = (item: { kind: string; id: string; generation: number }, hash: string | null) =>
+  const record = (item: { kind: string; id: string; generation: number }, hash: string | null, refused = false) =>
     rpc(services.client, 'record_calendar_event', {
       ...owner,
       p_kind: item.kind,
       p_id: item.id,
       p_generation: item.generation,
       p_hash: hash,
+      p_refused: refused,
     });
 
   let { calendarId } = claim;
@@ -115,7 +120,7 @@ async function syncCalendar(services: Services, claim: CalendarClaim, api: Calen
         await work();
         progress += 1;
       } catch (error) {
-        // One event Google won't take must not hold up the others. Anything else ends the round.
+        // What can't succeed for one event must not hold up the others. Anything else ends the round.
         if (error instanceof ProviderError && error.reason === 'rejected') refused = error;
         else stopped ??= error;
       }
@@ -138,6 +143,12 @@ async function syncCalendar(services: Services, claim: CalendarClaim, api: Calen
             }
           }
         } catch (error) {
+          if (error instanceof ProviderError && error.code === 'invalid_request') {
+            // It would be refused again every minute, so it waits until the item changes.
+            await record(item, item.hash, true);
+            counts.refused += 1;
+            return;
+          }
           if (!isMissing(error)) throw error;
           // Deleted in Google. That ID is used up; the next round adds the event under a new one.
           await record(item, null);
@@ -170,9 +181,10 @@ async function syncCalendar(services: Services, claim: CalendarClaim, api: Calen
 }
 
 export async function syncCalendars(services: Services, deadline: number): Promise<CalendarCounts> {
-  const counts: CalendarCounts = { written: 0, removed: 0, failed: 0 };
-  const claims = (await rpc(services.client, 'claim_calendar_syncs', {})) as unknown as CalendarClaim[];
-  await inParallel(claims, PARALLEL_CALENDARS, async (claim) => {
+  const counts: CalendarCounts = { written: 0, removed: 0, refused: 0, failed: 0 };
+  const due = async (free: number) =>
+    (await rpc(services.client, 'claim_calendar_syncs', { p_limit: free })) as unknown as CalendarClaim[];
+  await drain(PARALLEL_CALENDARS, () => services.now() <= deadline, due, async (claim) => {
     const api = createCalendarApi(services.fetch, services.now, useConnection(services, claim.connectionId));
     let more = false;
     let failure: { code: string; retryAfter: number | null } | null = null;

@@ -13,6 +13,7 @@ import { NOTICE_LABELS } from './automation';
 import { ProblemError, sentence, toProblem } from './errors';
 import type { Problem, ProblemKind } from './errors';
 import type { ProviderReturn } from './integrationReturn';
+import type { Member } from './model';
 
 export const integrationsKey = (workspaceId: string) => `ws:${workspaceId}:integrations:`;
 
@@ -249,7 +250,7 @@ export function describeEvents(events: readonly string[]): string {
 
 export type Webhook = Pick<
   Tables<'webhook_endpoints'>,
-  'id' | 'name' | 'url' | 'events' | 'project_id' | 'active' | 'paused_reason' | 'last_success_at' | 'last_failure_at'
+  'id' | 'name' | 'url' | 'events' | 'project_id' | 'active' | 'paused_reason' | 'last_success_at' | 'last_failure_at' | 'created_by'
 >;
 export type WebhookFields = Pick<Webhook, 'name' | 'url' | 'events' | 'project_id'>;
 
@@ -258,12 +259,23 @@ export const WEBHOOK_URL_RULE = 'Use an https address on the public internet, wi
 export async function listWebhooks(client: StudioPulseClient, workspaceId: string): Promise<Webhook[]> {
   const { data, error } = await client
     .from('webhook_endpoints')
-    .select('id, name, url, events, project_id, active, paused_reason, last_success_at, last_failure_at')
+    .select('id, name, url, events, project_id, active, paused_reason, last_success_at, last_failure_at, created_by')
     .eq('workspace_id', workspaceId)
     .order('created_at')
     .order('id');
   if (error) failTable(error);
   return data;
+}
+
+/**
+ * Who added a webhook. It belongs to the workspace and goes on without them, so owners should see
+ * when that person has left or isn't an admin any more. Null until the members are known.
+ */
+export function webhookAuthor(createdBy: string | null, members: readonly Member[]): string | null {
+  if (members.length === 0) return null;
+  const author = members.find(({ userId }) => userId === createdBy);
+  if (!author) return 'added by someone who has left';
+  return author.role === 'member' ? `added by ${author.displayName}, no longer an admin` : `added by ${author.displayName}`;
 }
 
 /** The signing secret is in the answer, this once. */
@@ -351,7 +363,6 @@ const WHY: Readonly<Record<string, string>> = {
   rate_limited: 'Slack asked to slow down.',
   provider_unavailable: 'Slack wasn’t answering.',
   not_linked: 'The person’s Slack account isn’t linked any more.',
-  out_of_time: 'There were too many messages to send at once.',
 };
 
 /** Why it wasn't delivered. A code without words of its own is shown, for whoever looks into it. */
