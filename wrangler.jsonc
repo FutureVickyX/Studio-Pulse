@@ -3,5 +3,10 @@
   "compatibility_date": "2026-12-04",
   "assets": {
     "directory": "./apps/web/dist"
-  }
+  },
+  // The web app's own address.
+  "routes": [{ "pattern": "pulse.wehmutstudio.com", "custom_domain": true }],
+  // Listing a route turns the workers.dev address off unless this is set. Installed desktop
+  // apps and share links made before the move still use it.
+  "workers_dev": true
 }
