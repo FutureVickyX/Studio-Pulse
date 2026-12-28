@@ -1,7 +1,7 @@
 import { SETTINGS_LIMITS } from '@studio-pulse/shared-types';
 import type { Settings } from '@studio-pulse/shared-types';
 import { currentTimeZone } from '@studio-pulse/time-engine';
-import { Card, Disclosure } from '@studio-pulse/ui';
+import { Card } from '@studio-pulse/ui';
 import { SettingRow, StatusLabel } from '../../components/common';
 import { PauseControl } from '../../components/PauseControl';
 import { useTrackerStatus } from '../../hooks/useLive';
@@ -73,35 +73,6 @@ export function TrackingSettings({ settings }: { settings: Settings }) {
 
       <Card title="Pause">
         <PauseRow />
-      </Card>
-
-      <Card>
-        <Disclosure summary="Advanced">
-          <NumberSetting
-            title="Aggregation window"
-            description={`How often the interval being recorded is saved (${limits.checkpointSeconds.min}–${limits.checkpointSeconds.max} s). One long session stays one record; after a crash at most this much is lost.`}
-            value={tracking.checkpointSeconds}
-            min={limits.checkpointSeconds.min}
-            max={limits.checkpointSeconds.max}
-            unit="s"
-            pending={patcher.isPending('checkpointSeconds')}
-            error={patcher.errorFor('checkpointSeconds')}
-            onCommit={(checkpointSeconds) => patcher.apply('checkpointSeconds', { tracking: { checkpointSeconds } })}
-          />
-          <NumberSetting
-            title="Minimum interval"
-            description={`Stretches shorter than this are discarded, which filters quick Alt+Tab flicks (${limits.minimumIntervalSeconds.min}–${limits.minimumIntervalSeconds.max} s).`}
-            value={tracking.minimumIntervalSeconds}
-            min={limits.minimumIntervalSeconds.min}
-            max={limits.minimumIntervalSeconds.max}
-            unit="s"
-            pending={patcher.isPending('minimumIntervalSeconds')}
-            error={patcher.errorFor('minimumIntervalSeconds')}
-            onCommit={(minimumIntervalSeconds) =>
-              patcher.apply('minimumIntervalSeconds', { tracking: { minimumIntervalSeconds } })
-            }
-          />
-        </Disclosure>
       </Card>
     </>
   );

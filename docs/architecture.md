@@ -30,8 +30,9 @@ information without turning the app into employee surveillance._
 | Local export and deletion of tracking history | |
 
 In Phase 1, the Phase-2 surfaces (Tasks, Notes, Projects, Team) were disabled navigation
-entries. Since Phase 2B, Tasks, Notes and Projects open the team workspace in its own window (§7,
-`open_workspace`) and Team is a page of its own. No page shows fabricated data.
+entries. Since Phase 2B, Tasks, Notes and Projects open the team workspace, since December 2026
+inside the main window (§7, "The team workspace"). The desktop's own Team page was taken out in December 2026: members and
+invitations are managed in the web app. No page shows fabricated data.
 
 ---
 
@@ -428,18 +429,29 @@ icon, emit fake tracker events, or read image files by path.
 | `select_sync_workspace` | `{ workspaceId: string \| null }` | `AccountStatus` | ✓ | |
 | `accept_invitation` | `{ token: string }` | `AccountStatus` | ✓ | |
 | `create_invitation` | `{ workspaceId, email, role }` | `InvitationCreated` | ✓ | |
+| `create_workspace_pass` | – | `WorkspacePass` | ✓ | |
 | `get_sync_status` | – | `SyncOverview` | ✓ | |
 | `sync_now` | – | `SyncOverview` | ✓ | |
-| `claim_local_history` | – | `SyncOverview` | ✓ | |
-| `open_workspace` | `{ section: WorkspaceSection, browser?: boolean }` | `void` | ✓ | |
 
 The account and sync commands are Phase 2A ([supabase.md](supabase.md)); passwords pass through
-`sign_in` / `sign_up` to Rust and never come back. `open_workspace` validates the build-time
-`STUDIO_PULSE_WORKSPACE_URL` and appends one of eight fixed section routes. By default it opens
-or focuses the `team-workspace` WebView2 window. That label has no capabilities, and navigation
-is restricted to the configured origin. The remote page signs in independently and never receives
-the native tracker's credentials. An explicit browser action uses `ShellExecuteW` on the same
-fixed route.
+`sign_in` / `sign_up` to Rust and never come back. `create_workspace_pass` returns a one-time
+sign-in for the team workspace, never the account's own tokens.
+
+**The team workspace** is a website shown in a frame of the main window (`WorkspacePane.tsx`), at
+the build-time `STUDIO_PULSE_WORKSPACE_URL`. It is another origin, and stays one:
+
+- No command answers it. Tauri answers a page only if a capability covers its address, and no file
+  in `capabilities/` has a `remote` entry. **Never add one**: the frame lives in the `main` window,
+  so it would gain everything that window may do. A test checks this
+  (`tests/unit/desktop/native-routes.test.ts`).
+- The app's content security policy gets that one origin as `frame-src` at start-up
+  (`workspace_link::allow_frame`). The frame's `sandbox` keeps it from navigating the window.
+- The two exchange a few fixed messages (`packages/shared-types/src/embed.ts`). Each side checks the
+  sender's window and origin, and ignores anything that isn't exactly one of them: the app sends the
+  pass, a page to open and the appearance; the workspace reports its state, its page and presses of
+  the app's own shortcuts.
+- Links that ask for a new window go to the default browser, https only (`workspace_link::open_outside`).
+  The app itself never opens another window for them.
 
 Errors serialize as `{ code, message }` with `code ∈ validation | not_found | startup_registration |
 storage | platform | internal`. Messages never contain file contents or window titles.
@@ -519,8 +531,9 @@ The system option follows Windows appearance changes. The hosted workspace style
 - Launch at login is **not** a stored setting. It is OS state (see §8).
 - A user pause is not a setting either, but it is persisted (`meta.tracker_pause`) and takes
   precedence over `startAutomatically`: a restart never silently ends a pause.
-- Phase-2 settings (workspace, data sharing, sync) are listed as unavailable, with the local-only
-  status shown honestly.
+- `checkpointSeconds` and `minimumIntervalSeconds` have no control in the app: they are kept at their
+  defaults unless an earlier version changed them.
+- Settings shows no file paths, commands or registry details. Those go to the log.
 
 ---
 
@@ -541,7 +554,7 @@ first checked by its PE subsystem. All of it is used in memory and never stored 
 record holds only the matched tool's id and name, exactly like any other application. Nothing new
 is uploaded.
 
-Local-first: nothing leaves the device until you sign in and choose a workspace. Export (JSON/CSV) has
+Local-first: nothing leaves the device until you sign in and a workspace is chosen (signing in chooses it only if it is your own and the only one). Export (JSON/CSV) has
 its own settings page and deletion is under General. See `docs/privacy.md`.
 
 ---
@@ -559,16 +572,16 @@ its own settings page and deletion is under General. See `docs/privacy.md`.
 - `@studio-pulse/ui` holds design tokens (CSS variables with local theme overrides) and primitives. The
   UI fonts (Instrument Sans, Redaction 35) are bundled from @fontsource (OFL) and the mono face is
   Windows' Cascadia Mono, so nothing is fetched at runtime.
-- Desktop navigation has Home, Activities (the existing `time` route: this device's own history),
-  Team (members and invitations, also a tab of Settings) and Settings, with the settings pages under
-  it. The heatmap above them opens Activities. **Team workspace** lists the pages of the separate team
-  window: Overview, Projects, Tasks, Notes, Time (synced entries) and Analytics. Automation and "Open
-  workspace in browser" are links on the Team page. Tracking status, pause and the profile stay at
-  the bottom while the navigation scrolls; the profile menu has Notifications, Account and Log out.
+- Desktop navigation has Home, Activities (the existing `time` route: this device's own history) and
+  Settings, with the settings pages under it. The heatmap above them opens Activities. Signed in,
+  **Team workspace** lists the team's pages, which open in the same window: Overview, Projects, Tasks, Notes,
+  Time (synced entries) and Analytics. Tracking status, pause and the profile stay at the bottom while
+  the navigation scrolls; the profile menu has Notifications, Account and Log out. Signed out, there is
+  no Team workspace and no profile: **Sign in** takes the profile's place and names the settings page.
   Account opens Settings › Profile, where you sign in and choose the workspace. The version is at the end
   of Settings › General, and `?` lists the shortcuts. Both apps share the sidebar
-  (`sidebar.tsx` in the UI package): Ctrl+B collapses it to icons. Ctrl+K finds pages and settings. Ctrl+1 through Ctrl+7
-  keep the original section shortcuts. Ctrl+Shift+P pauses or resumes.
+  (`sidebar.tsx` in the UI package): Ctrl+B collapses it to icons. Ctrl+K finds pages and settings. Ctrl+1 to
+  Ctrl+5 and Ctrl+7 keep the original section shortcuts (Ctrl+6 was Team). Ctrl+Shift+P pauses or resumes.
 - Activities opens with "Tools over time", a stacked area chart of daily active time in the major
   apps over the last 3 months, 30 or 7 days, apart from the page's own filters. The finished days
   are read once per local day and kept while the window is open; only yesterday (its last interval can
@@ -611,8 +624,9 @@ Phase 2A is built; the full operator guide is [docs/supabase.md](supabase.md).
   device ([supabase.md §6](supabase.md#live-activity)).
 - **Identity**. Sign-in happens in Rust (Supabase Auth REST). The refresh token lives in Windows
   Credential Manager; the access token stays in memory; the webview never sees either. New
-  intervals are stamped with the signed-in user id. Intervals recorded while signed out are
-  uploaded only after an explicit claim. Session expiry never deletes local rows.
+  intervals are stamped with the signed-in user id. Intervals recorded while signed out have no
+  owner until a pass can upload (signed in, workspace chosen): it gives them to that account first.
+  Session expiry never deletes local rows.
 - **Visibility**. Time entries are private to their owner. A workspace owner can let
   owners/admins read members' entries (`time_entry_visibility = 'admins'`).
 - **Phase 2B: team workspace** (`apps/web`, [docs/workspace.md](workspace.md)). A static
@@ -623,7 +637,7 @@ Phase 2A is built; the full operator guide is [docs/supabase.md](supabase.md).
   for idempotent creates, deletion guards that keep history, and an attribution path that can
   only write `project_id` / `task_id` on the caller's own entries. Realtime `postgres_changes`
   (RLS-filtered) triggers refetches. The workspace is online-only, except that note text is
-  kept as a local draft until saved. The desktop links to it through `open_workspace`.
+  kept as a local draft until saved. The desktop shows it in its main window (§7).
 - **Not changed by Phase 2B**: the tracker, idle detection, local storage, sync and every Phase 1
   and 2A command. Measured values (start, end, application, active and idle) stay immutable
   remotely.

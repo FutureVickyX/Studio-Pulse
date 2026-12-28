@@ -240,6 +240,7 @@ export type Database = {
           accepted_by: string | null;
           revoked_at: string | null;
           created_at: string;
+          failed_attempts: number;
         };
         Insert: {
           id?: string;
@@ -253,6 +254,7 @@ export type Database = {
           accepted_by?: string | null;
           revoked_at?: string | null;
           created_at?: string;
+          failed_attempts?: number;
         };
         Update: {
           id?: string;
@@ -266,6 +268,7 @@ export type Database = {
           accepted_by?: string | null;
           revoked_at?: string | null;
           created_at?: string;
+          failed_attempts?: number;
         };
         Relationships: [
           {
@@ -1614,6 +1617,11 @@ export type Database = {
           isOneToOne: true;
           isSetofReturn: false;
         };
+      };
+      join_workspace: {
+        Args: { p_code: string };
+        /** Null: the code is wrong, expired, cancelled or was guessed at too often. */
+        Returns: string | null;
       };
       my_workspaces: {
         Args: never;

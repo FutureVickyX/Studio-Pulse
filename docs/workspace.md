@@ -9,7 +9,7 @@ Supabase project as the desktop app, with the publishable key and the signed-in 
 so Row Level Security decides every read and write.
 
 The desktop tracker is unchanged. It keeps recording and syncing exactly as in Phase 2A. Its
-**Tasks**, **Notes** and **Projects** entries (Ctrl+2, 3, 4) open these pages in a dedicated window when
+**Tasks**, **Notes** and **Projects** entries (Ctrl+2, 3, 4) show these pages in the app's own window when
 the desktop build links to a workspace (§3.3).
 
 ## 1. Pages
@@ -53,10 +53,11 @@ npm run dev:web
 
 4. Open `http://127.0.0.1:5180`. Sign in with an existing account or create one, then create a
    workspace or join one with an invitation code. An owner or admin creates invitations in
-   **Settings › Workspace** or in the desktop app (**Team**). Someone who already has a workspace enters the
+   **Settings › Workspace**. Someone who already has a workspace enters the
    code in **Settings › Profile**.
 
-Without the two values the page explains what is missing instead of failing.
+Without the two values the page says that the site isn't set up yet, and the browser's console names what
+is missing.
 
 ## 3. Build and deploy
 
@@ -122,10 +123,17 @@ $env:STUDIO_PULSE_WORKSPACE_URL = "https://workspace.example.com"
 ```
 
 The address must be `https://` (or `http://` on `localhost` / `127.0.0.1` for development). It is
-compiled in. Rust opens `<url>/#/<section>` in a dedicated WebView2 window with no tracker
-permissions. The small arrow beside Team workspace opens the site in the default browser.
-The front end chooses from fixed routes. Without a configured address, only local navigation
-appears. Debug builds also read the variable at runtime.
+compiled in. Debug builds also read the variable at runtime. Without it the team pages are disabled.
+
+The app shows the site in a frame beside its own sidebar, signed in as the desktop's account (§4).
+There (`lib/embed.ts`, `app/InApp.tsx`):
+
+- One slim bar replaces the sidebar: the workspace's name (a menu when you have several; it changes
+  what is shown, not where the desktop's time goes), search (Ctrl+K), quick create,
+  notifications and **Open on the website**, which opens the same page in the browser.
+- **Settings** and **Automation** are on the website only. Links to them show where they are.
+- The app decides the appearance, and its own shortcuts keep working while the workspace has focus.
+- There is no sign-in form. If signing in fails, the app says so and offers to try again.
 
 ## 4. Security model
 
@@ -135,6 +143,19 @@ appears. Debug builds also read the variable at runtime.
 - **Session.** supabase-js keeps the session in the browser's `localStorage` for this site.
   Anyone who can use that browser profile can use the session until it expires or you log out.
   **Log out** ends the session on this browser only, so other devices stay signed in.
+- **In the desktop app** the page asks the app for a pass: a one-time sign-in that the
+  `workspace-session` function makes for the account signed in there ([supabase.md](supabase.md)). The
+  page exchanges it for a session of its own and refuses one for anybody else. That session is kept in
+  memory only, so it is gone when the person logs out or quits. The page listens to the app alone: the
+  frame around it must be the installed app's address (`http://tauri.localhost`), and every message's
+  sender is checked. The app's side is in [architecture.md §7](architecture.md#7-native-command-surface-allowlist).
+- **A link can't sign anyone in.** Supabase's e-mailed links come back with a session in the
+  address. The page removes it and doesn't use it (`lib/signInLink.ts`), because anyone can write
+  such a link with their own session and silently move people into their account. A confirmed
+  address stays confirmed; people sign in themselves. There is no page for a forgotten password yet.
+- **Headers.** The build writes `_headers` (`apps/web/securityHeaders.ts`), which Cloudflare adds to
+  every response. The page runs only its own scripts, connects only to its own server, and only the
+  desktop app can show it in a frame. Another host needs the same headers set in its own way.
 - **Unsaved note text** (§5.2) is kept in the same `localStorage`, keyed by your account, so
   another account signing in on this browser never sees it. Signing out does not erase it: it is
   offered again when you sign back in here. On a shared computer, don't leave unsaved notes behind.
@@ -293,8 +314,8 @@ add it up, and the UI's own guess about visibility never widens what is shown.
   while a project filter is set) and Sessions tiles; activity over time (by day, week or month, or
   a timeline of your sessions when the range is one day); time by application, project and task;
   your task progress; your open tasks overdue or due in the next 7 days; your assigned projects;
-  and your recent sessions (with *Show more*, and *Only unattributed* while no project filter is
-  set). *Workspace* shows the same totals for everyone whose time you can see, or for one person
+  and your recent sessions (one row per app that opens over its sessions, ten to a page, and *Only
+  unattributed* while no project filter is set). *Workspace* shows the same totals for everyone whose time you can see, or for one person
   chosen under **Time of**, plus task progress and, for everyone, a **Members** table in
   alphabetical order. A note at the top says whose time is included; where the server's answer
   differs from what the page expected, the note follows the server.

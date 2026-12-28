@@ -15,8 +15,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use crate::app_state::AppState;
 use crate::cloud::account::{AccountError, AccountStatus, SignUpResult};
-use crate::cloud::api::{InvitationCreated, WorkspaceRole};
-use crate::cloud::ledger::SyncLedger;
+use crate::cloud::api::{InvitationCreated, WorkspaceRole, WorkspaceSession};
 use crate::cloud::sync::{SyncCommand, SyncOverview};
 use crate::error::{CommandError, CommandResult, ErrorCode};
 use crate::platform::{self, ProcessInfo};
@@ -40,14 +39,12 @@ const ROUTES: &[&str] = &[
     "notes",
     "projects",
     "time",
-    "team",
     "settings",
     "settings/general",
     "settings/appearance",
     "settings/tracking",
     "settings/applications",
     "settings/export",
-    "settings/workspace",
     "settings/profile",
 ];
 
@@ -233,25 +230,17 @@ pub fn set_launch_at_login(
     enabled: bool,
 ) -> CommandResult<StartupStatus> {
     let exe = current_exe()?;
-    let result = if enabled {
-        startup::enable(&state.startup, &exe)
+    let status = if enabled {
+        startup::enable(&state.startup, &exe)?
     } else {
-        startup::disable(&state.startup, &exe)
+        startup::disable(&state.startup, &exe)?
     };
-    match result {
-        Ok(status) => {
-            log::debug!(
-                "launch at login {}: enabled={}",
-                if enabled { "enable" } else { "disable" },
-                status.enabled
-            );
-            Ok(status)
-        }
-        Err(err) => {
-            log::error!("launch at login change failed: {err}");
-            Err(err.into())
-        }
-    }
+    log::debug!(
+        "launch at login {}: enabled={}",
+        if enabled { "enable" } else { "disable" },
+        status.enabled
+    );
+    Ok(status)
 }
 
 // ---- applications ----------------------------------------------------------------------------
@@ -519,7 +508,7 @@ pub struct AppInfo {
     pub platform: String,
     pub data_directory: String,
     pub launched_at_login: bool,
-    /// The team workspace (apps/web) this build links to, if configured (a public URL).
+    /// The team workspace (apps/web) this build shows, if configured (a public URL).
     pub workspace_url: Option<String>,
 }
 
@@ -534,28 +523,6 @@ pub fn get_app_info(app: AppHandle, state: State<'_, AppState>) -> AppInfo {
         launched_at_login: state.launched_at_login,
         workspace_url: crate::workspace_link::configured_base(),
     }
-}
-
-/// Open a fixed team route in the isolated workspace window or the system browser.
-#[tauri::command(async)]
-pub fn open_workspace(
-    app: AppHandle,
-    section: crate::workspace_link::WorkspaceSection,
-    browser: Option<bool>,
-) -> CommandResult<()> {
-    let base = crate::workspace_link::configured_base().ok_or_else(|| {
-        CommandError::new(
-            ErrorCode::NotConfigured,
-            "This build doesn't link to a team workspace.",
-        )
-    })?;
-    let url = crate::workspace_link::link(&base, section);
-    if browser.unwrap_or(false) {
-        crate::workspace_link::open_in_browser(&url)
-    } else {
-        crate::workspace_link::open_window(&app, &url)
-    }
-    .map_err(CommandError::internal)
 }
 
 #[tauri::command]
@@ -719,6 +686,13 @@ pub async fn create_invitation(
     run_blocking(move || account.create_invitation(&workspace_id, &email, role)).await
 }
 
+/// Signs the team workspace in as this account, once. Never log what it returns.
+#[tauri::command]
+pub async fn create_workspace_pass(state: State<'_, AppState>) -> CommandResult<WorkspaceSession> {
+    let account = Arc::clone(&state.account);
+    run_blocking(move || account.workspace_session()).await
+}
+
 #[tauri::command]
 pub fn get_sync_status(state: State<'_, AppState>) -> SyncOverview {
     state.sync.overview()
@@ -738,19 +712,4 @@ pub async fn sync_now(state: State<'_, AppState>) -> CommandResult<SyncOverview>
     })
     .await
     .map_err(|err| CommandError::internal(format!("The request could not run: {err}")))
-}
-
-/// Explicit consent: give intervals recorded while no account was signed in to the signed-in
-/// account, so they are uploaded to its sync workspace.
-#[tauri::command(async)]
-pub fn claim_local_history(state: State<'_, AppState>) -> CommandResult<SyncOverview> {
-    let user_id = state
-        .account
-        .current_user_id()
-        .ok_or_else(|| CommandError::new(ErrorCode::Unauthenticated, "Sign in first."))?;
-    let claimed = SyncLedger::claim_unowned(state.store.as_ref(), &user_id)
-        .map_err(|err| CommandError::new(ErrorCode::Storage, err.to_string()))?;
-    log::debug!("claimed {claimed} interval(s) recorded while signed out");
-    state.sync.send(SyncCommand::AccountChanged);
-    Ok(state.sync.overview())
 }

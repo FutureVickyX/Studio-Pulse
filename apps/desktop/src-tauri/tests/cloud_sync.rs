@@ -13,7 +13,7 @@ use cloud_common::*;
 use studio_pulse_lib::cloud::account::{AccountManager, AccountState};
 use studio_pulse_lib::cloud::api::{
     AuthSession, EntryOutcome, EntryResult, InvitationCreated, LiveInterval, RemoteApi,
-    RemoteError, RemoteTimeEntry, SignUpOutcome, WorkspaceRole, WorkspaceSummary,
+    RemoteError, RemoteTimeEntry, SignUpOutcome, WorkspaceRole, WorkspaceSession, WorkspaceSummary,
 };
 use studio_pulse_lib::cloud::config::ConfigError;
 use studio_pulse_lib::cloud::credentials::{CredentialStore, MemoryCredentialStore};
@@ -355,6 +355,9 @@ fn results_for_ids_that_were_not_sent_are_ignored() {
         fn delete_time_entries(&self, a: &str, ids: &[String]) -> Result<(), RemoteError> {
             self.0.delete_time_entries(a, ids)
         }
+        fn workspace_session(&self, a: &str) -> Result<WorkspaceSession, RemoteError> {
+            self.0.workspace_session(a)
+        }
     }
     let w = World::signed_in_with_workspace();
     let ids = w.ledger.record(2);
@@ -447,6 +450,9 @@ impl RemoteApi for AfterUpload {
     }
     fn delete_time_entries(&self, a: &str, ids: &[String]) -> Result<(), RemoteError> {
         self.inner.delete_time_entries(a, ids)
+    }
+    fn workspace_session(&self, a: &str) -> Result<WorkspaceSession, RemoteError> {
+        self.inner.workspace_session(a)
     }
 }
 
@@ -758,28 +764,79 @@ fn other_users_entries_are_never_uploaded() {
     let someone_else = w
         .ledger
         .record_for(Some("0190a7f0-0000-7000-8000-0000000000ee"), 2);
-    let unowned = w.ledger.record_for(None, 2);
     let mine = w.ledger.record(2);
     let mut core = w.core(settings(100));
 
     assert_eq!(core.run_once(), PassOutcome::Idle);
     assert_eq!(w.remote.entry_ids(), set(&mine));
-    let overview = core.overview();
-    assert_eq!(overview.pending_count, 0);
-    assert_eq!(overview.unclaimed_count, 2);
-
-    // Only an explicit claim makes signed-out history this account's.
-    assert_eq!(w.ledger.claim_unowned(&w.user_id).unwrap(), 2);
-    assert_eq!(core.run_once(), PassOutcome::Idle);
-    let mut expected = set(&mine);
-    expected.extend(unowned.iter().cloned());
-    assert_eq!(w.remote.entry_ids(), expected);
+    assert_eq!(core.overview().pending_count, 0);
 
     let sent: HashSet<String> = w.remote.sync_batches().concat().into_iter().collect();
     for id in &someone_else {
         assert!(!sent.contains(id), "another account's interval was sent");
         assert_eq!(w.ledger.status_of(id), RowStatus::Pending);
     }
+}
+
+#[test]
+fn history_recorded_while_signed_out_uploads_once_there_is_a_workspace_for_it() {
+    let w = World::new();
+    w.account.restore();
+    let before = w.ledger.record(3);
+    let mut core = w.core(settings(100));
+    assert_eq!(core.run_once(), PassOutcome::Blocked);
+
+    // Signing in alone sends nothing, and the history isn't the account's yet.
+    w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    w.remote
+        .add_membership(&w.user_id, WS_A, "Studio A", WorkspaceRole::Owner);
+    w.account.refresh_workspaces().unwrap();
+    assert_eq!(core.run_once(), PassOutcome::Blocked);
+    assert_eq!(core.overview().phase, SyncPhase::NeedsWorkspace);
+    assert!(w.remote.sync_calls().is_empty());
+    assert!(before.iter().all(|id| w.ledger.row(id).user_id.is_none()));
+
+    // With a workspace chosen it goes there, with nobody asked.
+    w.account.select_sync_workspace(Some(WS_A)).unwrap();
+    assert_eq!(core.run_once(), PassOutcome::Idle);
+    assert_eq!(w.remote.entry_ids(), set(&before));
+    assert_eq!(w.ledger.ids_with(RowStatus::Synced), before);
+    assert_eq!(core.overview().unclaimed_count, 0);
+
+    // The same after signing out, recording and signing in again.
+    w.account.sign_out().unwrap();
+    let later = w.ledger.record(2);
+    assert_eq!(core.run_once(), PassOutcome::Blocked);
+    assert!(later
+        .iter()
+        .all(|id| w.ledger.status_of(id) == RowStatus::Pending));
+    w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    w.account.select_sync_workspace(Some(WS_A)).unwrap();
+    assert_eq!(core.run_once(), PassOutcome::Idle);
+    assert!(later
+        .iter()
+        .all(|id| w.ledger.status_of(id) == RowStatus::Synced));
+}
+
+#[test]
+fn an_interval_that_began_while_signed_out_uploads_when_it_ends() {
+    let w = World::signed_in_with_workspace();
+    let open = w.ledger.record_open();
+    {
+        let mut state = w.ledger.state();
+        state.rows.last_mut().unwrap().user_id = None;
+    }
+    let mut core = w.core(settings(100));
+    assert_eq!(core.run_once(), PassOutcome::Idle);
+    assert!(w.remote.sync_calls().is_empty());
+    assert_eq!(
+        w.ledger.row(&open).user_id.as_deref(),
+        Some(w.user_id.as_str())
+    );
+
+    w.ledger.state().rows.last_mut().unwrap().closed = true;
+    assert_eq!(core.run_once(), PassOutcome::Idle);
+    assert_eq!(w.ledger.status_of(&open), RowStatus::Synced);
 }
 
 // ---- phases without an upload ---------------------------------------------------------------

@@ -393,7 +393,7 @@ function ProjectInsightsSection({ project }: { project: Project }) {
     'Active time excludes idle periods.',
     totals ? `Overlapping time from several devices is counted once${overlapClause(totals.overlapMs)}.` : null,
     timeZone !== preferredZone
-      ? `Days are counted in UTC: this database doesn’t know the time zone ${preferredZone}.`
+      ? `Days are counted in UTC: Studio Pulse doesn’t know the time zone ${preferredZone}.`
       : timeZone !== TIME_ZONE
         ? `Days follow the reporting time zone saved in Analytics (${timeZone}).`
         : null,

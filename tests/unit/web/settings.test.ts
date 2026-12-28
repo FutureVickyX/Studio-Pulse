@@ -7,10 +7,12 @@ import { keys, WorkspaceContext } from '../../../apps/web/src/app/workspace';
 import type { WorkspaceContextValue } from '../../../apps/web/src/app/workspace';
 import type { Note, Project, Task, WorkspaceInfo } from '../../../apps/web/src/lib/model';
 import type { SettingsTab } from '../../../apps/web/src/lib/router';
+import { formatLongDate } from '../../../apps/web/src/lib/format';
 import { clearQueries, seedQueryData } from '../../../apps/web/src/lib/store';
 import { describeKind } from '../../../apps/web/src/views/settings/ExportSettings';
 import { signInKey } from '../../../apps/web/src/views/settings/parts';
 import { checkPasswords, PASSWORD_MIN } from '../../../apps/web/src/views/settings/SecuritySettings';
+import { invitationNote } from '../../../apps/web/src/views/settings/PeopleCard';
 import { SettingsView } from '../../../apps/web/src/views/settings/SettingsView';
 import { deletionSummary } from '../../../apps/web/src/views/settings/WorkspaceSettings';
 
@@ -168,5 +170,14 @@ describe('Settings › Security', () => {
 describe('Settings › Appearance', () => {
   it('says the choices stay in this browser', () => {
     expect(text(render('appearance'))).toContain('Kept in this browser.');
+  });
+});
+
+describe('invitations still waiting', () => {
+  const invitation = { id: 'i1', email: 'sam@studio.example', role: 'member' as const, expiresAt: '2026-12-30T12:00:00Z' };
+
+  it('say when they expire, or that the code no longer works', () => {
+    expect(invitationNote({ ...invitation, locked: false })).toBe(`Member · Expires ${formatLongDate(invitation.expiresAt)}`);
+    expect(invitationNote({ ...invitation, locked: true })).toBe('Member · Too many wrong codes. Invite them again.');
   });
 });

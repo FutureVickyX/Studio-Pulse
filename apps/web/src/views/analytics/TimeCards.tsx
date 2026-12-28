@@ -10,7 +10,6 @@ import {
   BarList,
   Button,
   Card,
-  Disclosure,
   IconApps,
   IconChart,
   IconClock,
@@ -25,14 +24,12 @@ import {
 } from '@studio-pulse/ui';
 import type { BarListRow, LegendItem } from '@studio-pulse/ui';
 
-import { MEASUREMENTS, periodTitle, scopedLabel } from '../../lib/analytics';
+import { MEASUREMENTS, scopedLabel } from '../../lib/analytics';
 import type {
   ApplicationItem,
   BucketChoice,
   MemberItem,
-  PeriodPoint,
   ProjectItem,
-  ProjectProgressRow,
   ReportBucket,
   TaskItem,
   TimeFigures,
@@ -198,53 +195,35 @@ export interface ActivityCardProps {
   who: string | null;
   loading: boolean;
   stale?: boolean;
-  /** `periodSeries(...)`: one point per bucket. */
-  points: ReadonlyArray<PeriodPoint>;
-  /** `toolsOverTime(...)`: the same buckets split by application. It loads after `points`. */
+  /** The report has recorded time in this range. */
+  hasTime: boolean;
+  /** `toolsOverTime(...)`: time per bucket and application. It loads after the report. */
   tools: ToolsOverTimeState;
-  /** The bucket the points use (`resolveBucket`). */
+  /** The bucket the report uses (`resolveBucket`). */
   bucket: ReportBucket;
   bucketChoice: BucketChoice;
   /** `allowedBuckets(range.days)`. */
   bucketOptions: ReadonlyArray<ReportBucket>;
   onBucketChange: (choice: BucketChoice) => void;
-  /** Today in the reporting zone, for labels. */
-  today: string;
-  /** "3–9 Nov" / "Last 7 days": named in the chart's and table's accessible names. */
+  /** "3–9 Nov" / "Last 7 days": named in the chart's accessible name. */
   rangeLabel: string;
   /** Set for a single-day range in My work: the day's timeline replaces the chart. */
   timeline?: ActivityTimelineState | null;
 }
 
-const ACTIVITY_COLUMNS = (bucket: ReportBucket, today: string): ReadonlyArray<TableColumn<PeriodPoint>> => [
-  {
-    id: 'period',
-    header: BUCKET_LABEL[bucket],
-    rowHeader: true,
-    cell: (point) => `${periodTitle(point.bucketStart, bucket, today)}${point.partial ? ' (partial)' : ''}`,
-  },
-  { id: 'active', header: 'Active', align: 'end', cell: (point) => formatDuration(point.activeMs) },
-  { id: 'idle', header: 'Idle', align: 'end', cell: (point) => formatDuration(point.idleMs) },
-  { id: 'foreground', header: 'In foreground', align: 'end', cell: (point) => formatDuration(point.foregroundMs) },
-  { id: 'sessions', header: 'Sessions', title: SESSIONS_NOTE, align: 'end', cell: (point) => point.sessions },
-];
-
 export const ActivityCard = memo(function ActivityCard({
   who,
   loading,
   stale = false,
-  points,
+  hasTime,
   tools,
   bucket,
   bucketChoice,
   bucketOptions,
   onBucketChange,
-  today,
   rangeLabel,
   timeline = null,
 }: ActivityCardProps) {
-  const columns = useMemo(() => ACTIVITY_COLUMNS(bucket, today), [bucket, today]);
-  const hasTime = points.some((point) => point.foregroundMs > 0);
   const chartNoun = BUCKET_NOUN[tools.bucket ?? bucket];
   const options = [
     { value: 'auto' as BucketChoice, label: bucketChoice === 'auto' ? `Auto (${BUCKET_NOUN[bucket]})` : 'Auto' },
@@ -323,17 +302,6 @@ export const ActivityCard = memo(function ActivityCard({
           ) : null}
         </CardBody>
       )}
-      {!loading && points.length > 0 && hasTime ? (
-        <Disclosure summary="Show as a table">
-          <DataTable
-            caption={`${scopedLabel(who, 'Recorded time')} per ${BUCKET_NOUN[bucket]}, ${rangeLabel}`}
-            columns={columns}
-            rows={points}
-            rowKey={(point) => point.bucketStart}
-            stale={stale}
-          />
-        </Disclosure>
-      ) : null}
     </Card>
   );
 });
@@ -399,55 +367,12 @@ export const ApplicationsCard = memo(function ApplicationsCard({ who, loading, s
 // Projects
 // ---------------------------------------------------------------------------------------------
 
-function tasksDone(row: ProjectProgressRow): string {
-  return row.tasksTotal === 0 ? DASH : `${row.tasksDone} of ${row.tasksTotal}`;
-}
-
-const figure = (row: ProjectProgressRow, pick: (time: TimeFigures) => string | number) => (row.time ? pick(row.time) : DASH);
-
-function progressColumns(showTime: boolean): ReadonlyArray<TableColumn<ProjectProgressRow>> {
-  const time: ReadonlyArray<TableColumn<ProjectProgressRow>> = [
-    { id: 'active', header: 'Active', align: 'end', cell: (row) => figure(row, (t) => formatDuration(t.activeMs)) },
-    { id: 'foreground', header: 'In foreground', align: 'end', cell: (row) => figure(row, (t) => formatDuration(t.foregroundMs)) },
-    { id: 'sessions', header: 'Sessions', title: SESSIONS_NOTE, align: 'end', cell: (row) => figure(row, (t) => t.sessions) },
-  ];
-  return [
-    { id: 'project', header: 'Project', rowHeader: true, cell: (row) => row.label },
-    ...(showTime ? time : []),
-    { id: 'done', header: 'Tasks done', title: 'Done of all tasks, current status', align: 'end', cell: tasksDone },
-    { id: 'review', header: 'In review', align: 'end', cell: (row) => row.inReview },
-    { id: 'overdue', header: 'Overdue', title: 'Not done, due before today', align: 'end', cell: (row) => row.overdue },
-  ];
-}
-
-export interface ProjectProgressTableProps {
-  /** `projectProgressRows(...)`. */
-  rows: ReadonlyArray<ProjectProgressRow>;
-  /** False for the tasks-only table (teammates' time not visible): no time columns at all. */
-  showTime: boolean;
-  caption: string;
-  captionHidden?: boolean;
-  stale?: boolean;
-}
-
-/** "Projects: time and progress", or tasks only. Task counts are the current status. */
-export function ProjectProgressTable({ rows, showTime, caption, captionHidden = false, stale = false }: ProjectProgressTableProps) {
-  const columns = useMemo(() => progressColumns(showTime), [showTime]);
-  return <DataTable caption={caption} captionHidden={captionHidden} columns={columns} rows={rows} rowKey={(row) => row.key} stale={stale} />;
-}
-
 export interface ProjectsCardProps {
   who: string | null;
   loading: boolean;
   stale?: boolean;
   /** `projectItems(...)`: projects by active time, "No project (task time)", then "Unattributed" last. */
   items: ReadonlyArray<ProjectItem>;
-  /** `projectProgressRows(...)` for the table view. */
-  progressRows: ReadonlyArray<ProjectProgressRow>;
-  /** The task list behind the table's task columns (an independent source). */
-  tasks: SourceState;
-  /** Caption of the table view: "Projects: time and progress". */
-  tableCaption?: string;
   /** `#/time`, or null to leave the link out (time that is not the viewer's own). */
   attributeHref?: string | null;
 }
@@ -457,9 +382,6 @@ export const ProjectsCard = memo(function ProjectsCard({
   loading,
   stale = false,
   items,
-  progressRows,
-  tasks,
-  tableCaption = 'Projects: time and progress',
   attributeHref = null,
 }: ProjectsCardProps) {
   const rows = useMemo<BarListRow[]>(
@@ -502,23 +424,6 @@ export const ProjectsCard = memo(function ProjectsCard({
           </a>
         </p>
       ) : null}
-      {loading ? null : (
-        <Disclosure summary="Show as a table">
-          <CardBody
-            loading={tasks.loading}
-            loadingLabel="Loading task progress"
-            skeletonLines={3}
-            problem={tasks.problem}
-            onRetry={tasks.onRetry}
-            problemTitle="Couldn’t load the tasks"
-            empty={progressRows.length === 0}
-            emptyTitle="No projects with time or tasks"
-          >
-            <ProjectProgressTable rows={progressRows} showTime caption={tableCaption} stale={stale} />
-            <p className="web-footnote">Task counts: {MEASUREMENTS.taskProgress}</p>
-          </CardBody>
-        </Disclosure>
-      )}
     </Card>
   );
 });
@@ -533,27 +438,13 @@ function estimateText(minutes: number | null): string {
   return minutes === null ? DASH : formatDuration(minutes * 60_000);
 }
 
-const TASK_COLUMNS: ReadonlyArray<TableColumn<TaskItem>> = [
-  { id: 'task', header: 'Task', rowHeader: true, cell: (item) => item.label },
-  { id: 'project', header: 'Project', cell: (item) => item.projectLabel },
-  { id: 'active', header: 'Active', align: 'end', cell: (item) => formatDuration(item.activeMs) },
-  { id: 'foreground', header: 'In foreground', align: 'end', cell: (item) => formatDuration(item.foregroundMs) },
-  {
-    id: 'estimate',
-    header: 'Estimate (task)',
-    title: 'The task’s own estimate. Projects have no budgets.',
-    align: 'end',
-    cell: (item) => estimateText(item.estimateMinutes),
-  },
-];
-
 export interface TimeByTaskCardProps {
   who: string | null;
   loading: boolean;
   stale?: boolean;
-  /** `taskItems(...)`: tasks by active time, then time without a task, then "Unattributed". */
+  /** `taskItems(...)`: tasks by active time. Time without a task is not shown here. */
   items: ReadonlyArray<TaskItem>;
-  /** Leave the Project column out (Project Insights: every row is this project's). */
+  /** Leave the project's name out (Project Insights: every row is this project's). */
   hideProject?: boolean;
   headingLevel?: 2 | 3;
 }
@@ -589,11 +480,10 @@ export const TimeByTaskCard = memo(function TimeByTaskCard({
       })),
     [tasks, who, hideProject],
   );
-  const columns = useMemo(() => (hideProject ? TASK_COLUMNS.filter((column) => column.id !== 'project') : TASK_COLUMNS), [hideProject]);
   return (
     <Card
       title={scopedLabel(who, 'Time by task')}
-      description={tasks.length > TOP_TASKS ? `The ${TOP_TASKS} tasks with the most active time; the table lists all ${tasks.length}.` : 'Active time per task.'}
+      description={tasks.length > TOP_TASKS ? `The ${TOP_TASKS} of ${tasks.length} tasks with the most active time.` : 'Active time per task.'}
       headingLevel={headingLevel}
     >
       <CardBody
@@ -606,19 +496,6 @@ export const TimeByTaskCard = memo(function TimeByTaskCard({
       >
         <BarList className="web-analytics-bars" rows={rows} stale={stale} aria-label={`${scopedLabel(who, 'Active time')} per task`} />
       </CardBody>
-      {!loading && items.length > 0 ? (
-        <Disclosure summary="Show as a table">
-          <DataTable
-            caption={scopedLabel(who, 'Time by task')}
-            captionHidden
-            columns={columns}
-            rows={items}
-            rowKey={(item) => item.key}
-            stale={stale}
-          />
-          <p className="web-footnote">{MEASUREMENTS.estimates}</p>
-        </Disclosure>
-      ) : null}
     </Card>
   );
 });

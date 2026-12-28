@@ -165,7 +165,7 @@ describe('allowlist', () => {
     expect(allowedBy(webIndex, 'sb-secret-prefix', [{ kinds: ['sb-secret-prefix'], reason: 'x' }])).toBeUndefined();
   });
 
-  it.each(['automation-worker', 'integration-worker', 'integrations'])('excuses only the two reference kinds in the generated %s bundle, at its exact path', (name) => {
+  it.each(['automation-worker', 'integration-worker', 'integrations', 'workspace-session'])('excuses only the two reference kinds in the generated %s bundle, at its exact path', (name) => {
     const worker = join(REPO_ROOT, `supabase/functions/${name}/index.ts`);
     expect(allowedBy(worker, 'sb-secret-prefix', DEFAULT_ALLOWLIST)).toBeDefined();
     expect(allowedBy(worker, 'service-role-mention', DEFAULT_ALLOWLIST)).toBeDefined();

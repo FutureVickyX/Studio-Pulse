@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AccountStatus } from '@studio-pulse/shared-types';
 import { nextSetupTask } from '@studio-pulse/ui';
-import { gettingStartedTasks, loaded } from '../../../apps/desktop/src/lib/gettingStarted';
+import { gettingStartedTasks, loaded, skippedSteps } from '../../../apps/desktop/src/lib/gettingStarted';
 import type { SetupFacts } from '../../../apps/desktop/src/lib/gettingStarted';
 
 const signedOut: AccountStatus = {
@@ -29,6 +29,11 @@ describe('getting started', () => {
     expect(task('applications', {})?.detail).toBe('1 application is tracked');
     expect(task('applications', { applications: [{ enabled: true }, { enabled: true }] })?.detail).toBe('2 applications are tracked');
     expect(task('applications', { applications: [{ enabled: false }] })?.done).toBe(false);
+  });
+
+  it('lets people skip starting with Windows and the account, not the apps or the first activity', () => {
+    const optional = (facts: Partial<SetupFacts>) => tasks(facts).filter((item) => item.optional).map((item) => item.id);
+    expect(optional({})).toEqual(['startup', 'account', 'workspace']);
   });
 
   it('is empty once everything is done', () => {
@@ -60,6 +65,13 @@ describe('getting started', () => {
     const undecided = { account: { ...signedIn, syncWorkspaceId: null } };
     expect(task('account', undecided)).toMatchObject({ done: true, detail: 'Sam Park' });
     expect(task('workspace', undecided)).toMatchObject({ done: false, action: { label: 'Choose workspace' } });
+  });
+
+  it('leaves the workspace out with a skipped sign-in, and brings it back after signing in', () => {
+    expect(skippedSteps(['account'], signedOut)).toEqual(['account', 'workspace']);
+    expect(skippedSteps(['account'], signedIn)).toEqual(['account']);
+    expect(skippedSteps(['startup'], signedOut)).toEqual(['startup']);
+    expect(skippedSteps(['account'], null)).toEqual(['account']);
   });
 
   it('names the chosen workspace, if this device knows its name', () => {

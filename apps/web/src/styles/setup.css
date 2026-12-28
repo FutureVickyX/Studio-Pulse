@@ -33,20 +33,14 @@
 .web-choice__label { font-weight: 550; }
 .web-choice__note { margin-top: 2px; color: var(--sp-text-muted); }
 
-.web-invite, .web-invite__codes { display: flex; flex-direction: column; gap: 14px; }
+.web-invite { display: flex; flex-direction: column; gap: 14px; }
 .web-invite__form, .web-invite__end { display: flex; align-items: flex-start; gap: 10px; }
 /* Where it's narrow, the role and the button go under the address together. */
 .web-invite__form { flex-wrap: wrap; }
 .web-invite__form > .sp-field { flex: 1 1 160px; }
 /* Level with the fields, whose labels stand above them. */
 .web-invite__end > .sp-btn { margin-top: calc(var(--sp-text-sm) * 1.45 + 6px); }
-.web-invite__code { display: flex; flex-direction: column; gap: 4px; padding: 10px 0; overflow-wrap: anywhere; }
-.web-invite__code + .web-invite__code { border-top: var(--web-panel-border); }
-.web-invite__code:first-child { padding-top: 0; }
-.web-invite__code:last-child { padding-bottom: 0; }
-/* A long code wraps beside its copy button rather than pushing it to the next line. */
-.web-invite__code .sp-copy code { flex: 1 1 0; }
-.web-invite__note { color: var(--sp-text-muted); }
+.web-invite__code code { font: 550 var(--sp-text-3xl)/1.2 var(--sp-font-ui); font-variant-numeric: tabular-nums; }
 
 @media (max-width: 560px) {
   .web-setup__steps { padding: 16px 16px 0; }

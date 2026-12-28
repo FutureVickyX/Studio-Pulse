@@ -3,7 +3,7 @@ import { motion } from 'motion/react';
 import { useReduce } from './uistacks/useReduce';
 import { Button, IconButton } from './Button';
 import { cx } from './cx';
-import { IconAlert, IconAlertCircle, IconCheckCircle, IconChevronRight, IconClose, IconInfo, IconRefresh } from './icons';
+import { IconAlert, IconAlertCircle, IconCheckCircle, IconClose, IconInfo, IconRefresh } from './icons';
 
 // ---------------------------------------------------------------------------------------------
 // Card
@@ -227,31 +227,5 @@ export function SkeletonLines({ lines = 3, label = 'Loading' }: { lines?: number
         />
       ))}
     </div>
-  );
-}
-
-// ---------------------------------------------------------------------------------------------
-// Disclosure
-// ---------------------------------------------------------------------------------------------
-
-export function Disclosure({
-  summary,
-  children,
-  defaultOpen = false,
-  className,
-}: {
-  summary: ReactNode;
-  children: ReactNode;
-  defaultOpen?: boolean;
-  className?: string;
-}) {
-  return (
-    <details className={cx('sp-disclosure', className)} open={defaultOpen || undefined}>
-      <summary>
-        <IconChevronRight size={14} className="sp-disclosure__chevron" />
-        {summary}
-      </summary>
-      <div className="sp-disclosure__body">{children}</div>
-    </details>
   );
 }

@@ -108,7 +108,7 @@ export type Connection = Pick<
 >;
 
 /** This database doesn't have the integrations tables: the web app is newer than it. */
-export const NEEDS_MIGRATION = 'Integrations need the latest database update. Ask the workspace owner to apply migration 17.';
+export const NEEDS_MIGRATION = 'Integrations aren’t available here yet. Studio Pulse needs an update first.';
 
 function failTable(error: unknown): never {
   const code = (error as { code?: unknown }).code;

@@ -7,7 +7,6 @@ import {
   Card,
   Field,
   IconCloud,
-  IconLock,
   IconPlus,
   IconRefresh,
   Select,
@@ -19,7 +18,6 @@ import type { SelectOption } from '@studio-pulse/ui';
 import { ErrorBanner, InlineError, SettingRow } from '../../components/common';
 import { storeAccount, storeSyncOverview, useAccount, useCommandAction, useFreshMemberships, useSyncStatus } from '../../hooks/useCloud';
 import type { CloudResource } from '../../hooks/useCloud';
-import { useAppInfo } from '../../hooks/useLive';
 import {
   accountName,
   addedWorkspaces,
@@ -33,12 +31,14 @@ import {
 } from '../../lib/account';
 import { call } from '../../lib/api';
 import { count, plural } from '../../lib/format';
-import { claimDismissKey, claimPrompt, claimQuestion, uploadProblem } from '../../lib/sync';
+import { uploadProblem, waitingNote } from '../../lib/sync';
 import { AuthCard, SignOutButton } from './accountForms';
-import type { WorkspaceSettingsProps } from './WorkspaceSettings';
 
-/** Settings › Profile: your account, the workspace your time goes to, and creating or joining one. */
-export function ProfileSettings(props: WorkspaceSettingsProps) {
+/**
+ * Settings › Profile: your account, the workspace your time goes to, and creating or joining one.
+ * Without an account this page is called Sign in, and is where you do that.
+ */
+export function ProfileSettings() {
   const account = useAccount();
   const sync = useSyncStatus();
 
@@ -53,18 +53,20 @@ export function ProfileSettings(props: WorkspaceSettingsProps) {
   const status = account.data;
   switch (status.state) {
     case 'notConfigured':
-      return <NotConfigured configurationError={status.configurationError} />;
-    case 'signedOut':
+      return <NotConfigured />;
+    case 'signedOut': {
+      const waiting = waitingNote(status.state, sync.data, { formatCount: count });
       return (
         <>
           <AuthCard
             key="sign-in"
             title="Sign in"
-            description="Sign in to show your time in a workspace. Until you sign in and choose one, nothing leaves this device."
+            description="Sign in to show your time in a workspace. Until then, nothing leaves this device."
           />
-          <SignedOutHistoryNote overview={sync.data} />
+          {waiting ? <p className="app-footnote">{waiting}</p> : null}
         </>
       );
+    }
     case 'sessionExpired':
       return (
         <>
@@ -89,15 +91,15 @@ export function ProfileSettings(props: WorkspaceSettingsProps) {
         </>
       );
     case 'signedIn':
-      return <SignedIn account={status} sync={sync} {...props} />;
+      return <SignedIn account={status} sync={sync} />;
   }
 }
 
 // ---------------------------------------------------------------------------------------------
-// Not configured / signed out
+// Not configured
 // ---------------------------------------------------------------------------------------------
 
-function NotConfigured({ configurationError }: { configurationError: string | null }) {
+function NotConfigured() {
   return (
     <Card>
       <div className="app-phase-note">
@@ -107,33 +109,12 @@ function NotConfigured({ configurationError }: { configurationError: string | nu
         <div>
           <p className="app-phase-note__title">Signing in isn’t available in this build</p>
           <p className="app-phase-note__text">
-            This copy of Studio Pulse has no usable server configuration, so there is nothing to sign in to.
-            Tracking works normally and everything stays on this device.
+            This copy of Studio Pulse works on its own, without accounts or workspaces. Tracking works normally and
+            everything stays on this device.
           </p>
-          {configurationError ? (
-            <p className="app-setting__mono app-cloud__detail">
-              <span className="sp-faint">Details </span>
-              <code className="sp-mono">{configurationError}</code>
-            </p>
-          ) : null}
         </div>
       </div>
     </Card>
-  );
-}
-
-/**
- * While signed out, what can be waiting is history linked to no account (recorded while signed
- * out). It uploads only after a sign-in and an explicit claim, so this is a note, not an alert.
- */
-function SignedOutHistoryNote({ overview }: { overview: SyncOverview | undefined }) {
-  if (!overview || overview.unclaimedCount === 0) return null;
-  return (
-    <p className="app-footnote">
-      {plural(overview.unclaimedCount, 'interval', 'intervals')} recorded on this device{' '}
-      {overview.unclaimedCount === 1 ? 'isn’t' : 'aren’t'} linked to any account. After you sign in, you decide whether to
-      upload {overview.unclaimedCount === 1 ? 'it' : 'them'}.
-    </p>
   );
 }
 
@@ -141,34 +122,10 @@ function SignedOutHistoryNote({ overview }: { overview: SyncOverview | undefined
 // Signed in
 // ---------------------------------------------------------------------------------------------
 
-function SignedIn({
-  account,
-  sync,
-  onNavigate,
-  onOpenWorkspace,
-  linkError,
-}: WorkspaceSettingsProps & {
-  account: AccountStatus;
-  sync: CloudResource<SyncOverview>;
-}) {
-  const linked = Boolean(useAppInfo().data?.workspaceUrl);
-  const [claimedNotice, setClaimedNotice] = useState<string | null>(null);
+function SignedIn({ account, sync }: { account: AccountStatus; sync: CloudResource<SyncOverview> }) {
   return (
     <>
-      <Card
-        title="Account"
-        actions={
-          <>
-            {linked ? (
-              <Button size="sm" variant="ghost" icon={<IconLock size={14} />} title="Open Password and security in the workspace window"
-                onClick={() => onOpenWorkspace('security')}>
-                Password and security
-              </Button>
-            ) : null}
-            <SignOutButton />
-          </>
-        }
-      >
+      <Card title="Account" actions={<SignOutButton />}>
         <div className="app-account">
           <span className="app-account__avatar" aria-hidden="true">
             {accountName(account).charAt(0).toUpperCase()}
@@ -180,21 +137,11 @@ function SignedIn({
             ) : null}
           </div>
         </div>
-        {linkError ? <p className="app-inline-error" role="alert">{linkError}</p> : null}
       </Card>
 
       <UploadProblem sync={sync} />
 
-      {sync.data ? (
-        <ClaimHistoryCard account={account} overview={sync.data} onClaimed={setClaimedNotice} />
-      ) : null}
-      {claimedNotice ? (
-        <Banner tone="success" compact>
-          {claimedNotice}
-        </Banner>
-      ) : null}
-
-      <WorkspaceCard account={account} onNavigate={onNavigate} />
+      <WorkspaceCard account={account} overview={sync.data} />
 
       <AddWorkspaceCard account={account} />
     </>
@@ -229,91 +176,12 @@ function UploadProblem({ sync }: { sync: CloudResource<SyncOverview> }) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Consent: intervals recorded while signed out (never uploaded automatically)
-// ---------------------------------------------------------------------------------------------
-
-/**
- * "Keep local only" answers, for this app session only: the question comes back after a restart.
- * Module scope (not component state) so switching settings tabs doesn't ask again.
- */
-const dismissedClaims = new Set<string>();
-
-function ClaimHistoryCard({
-  account,
-  overview,
-  onClaimed,
-}: {
-  account: AccountStatus;
-  overview: SyncOverview;
-  onClaimed: (notice: string) => void;
-}) {
-  const [, rerender] = useState(0);
-  const claim = useCommandAction(() => call('claim_local_history'));
-  const titleId = useId();
-  const prompt = claimPrompt(account, overview, dismissedClaims);
-  if (prompt.kind === 'none') return null;
-
-  const n = prompt.count;
-  if (prompt.kind === 'chooseWorkspace') {
-    return (
-      <Banner tone="info" title="Earlier history on this device">
-        {plural(n, 'interval was', 'intervals were')} recorded on this device while no account was signed in. Choose a
-        workspace below first; then you decide whether to upload {n === 1 ? 'it' : 'them'}. Nothing is uploaded
-        without your consent.
-      </Banner>
-    );
-  }
-
-  const { workspaceName } = prompt;
-  // Captured now: the answer applies to exactly the history the user was asked about.
-  const dismissKey = claimDismissKey(account.userId, n);
-
-  // Only this click uploads earlier history; nothing calls `claim_local_history` on its own.
-  async function upload() {
-    const result = await claim.run();
-    if (!result) return;
-    storeSyncOverview(result);
-    onClaimed(
-      `The earlier history now belongs to your account and uploads to ${workspaceName ? `“${workspaceName}”` : 'your workspace'}.`,
-    );
-  }
-
-  function keepLocal() {
-    dismissedClaims.add(dismissKey);
-    rerender((value) => value + 1);
-  }
-
-  return (
-    <section className="app-consent" aria-labelledby={titleId}>
-      <h2 className="app-consent__title" id={titleId}>
-        Upload earlier history?
-      </h2>
-      <p className="app-consent__text">{claimQuestion(n, workspaceName, { formatCount: count })}</p>
-      <p className="app-consent__hint">
-        Uploading adds {n === 1 ? 'it' : 'them'} to your account with the same fields and privacy as everything else you
-        share. If you keep {n === 1 ? 'it' : 'them'} local, nothing is uploaded; you’ll be asked again the next time Studio
-        Pulse starts.
-      </p>
-      <div className="app-button-row">
-        <Button variant="primary" icon={<IconCloud size={14} />} pending={claim.pending} onClick={() => void upload()}>
-          Upload
-        </Button>
-        <Button disabled={claim.pending} onClick={keepLocal}>
-          Keep local only
-        </Button>
-      </div>
-      <InlineError error={claim.error} />
-    </section>
-  );
-}
-
-// ---------------------------------------------------------------------------------------------
 // The workspace this device's time goes to
 // ---------------------------------------------------------------------------------------------
 
 const NO_WORKSPACE = '';
 
-function WorkspaceCard({ account, onNavigate }: Pick<WorkspaceSettingsProps, 'onNavigate'> & { account: AccountStatus }) {
+function WorkspaceCard({ account, overview }: { account: AccountStatus; overview: SyncOverview | undefined }) {
   const select = useCommandAction((workspaceId: string | null) => call('select_sync_workspace', { workspaceId }));
   const refresh = useCommandAction(() => call('refresh_workspaces'));
   const fresh = useFreshMemberships(account.state === 'signedIn');
@@ -321,6 +189,7 @@ function WorkspaceCard({ account, onNavigate }: Pick<WorkspaceSettingsProps, 'on
   useEffect(refresh.clearError, [account, refresh.clearError]);
   const selectedId = account.syncWorkspaceId ?? NO_WORKSPACE;
   const known = account.workspaces.some((workspace) => workspace.id === selectedId);
+  const waiting = selectedId === NO_WORKSPACE ? waitingNote(account.state, overview, { formatCount: count }) : null;
 
   const options: SelectOption<string>[] = [
     { value: NO_WORKSPACE, label: 'None (keep everything on this device)' },
@@ -353,12 +222,12 @@ function WorkspaceCard({ account, onNavigate }: Pick<WorkspaceSettingsProps, 'on
       {account.workspaces.length === 0 && selectedId === NO_WORKSPACE ? (
         <p className="app-setting__status">
           No workspace is known for this account yet. Create one or join with an invitation code below. If you already
-          belong to one, choose Refresh.
+          belong to one, choose Refresh.{waiting ? ` ${waiting}` : null}
         </p>
       ) : (
         <SettingRow
           title="Show my time in"
-          description={describeSharing(account, fresh)}
+          description={[describeSharing(account, fresh), waiting].filter(Boolean).join(' ')}
           control={({ controlId, descriptionId }) => (
             <Select<string>
               id={controlId}
@@ -377,15 +246,6 @@ function WorkspaceCard({ account, onNavigate }: Pick<WorkspaceSettingsProps, 'on
             </p>
           ) : null}
           <InlineError error={select.error} />
-          {known ? (
-            <p className="app-setting__status">
-              Manage this workspace on the{' '}
-              <button type="button" className="app-link" onClick={() => onNavigate('settings/workspace')}>
-                Team page
-              </button>
-              .
-            </p>
-          ) : null}
         </SettingRow>
       )}
       <InlineError error={refresh.error} />
@@ -515,9 +375,8 @@ function JoinWorkspaceForm({ account }: { account: AccountStatus }) {
           id={id}
           mono
           value={code}
-          autoComplete="off"
-          autoCapitalize="off"
-          spellCheck={false}
+          inputMode="numeric"
+          autoComplete="one-time-code"
           readOnly={accept.pending}
           invalid={showError && error !== null}
           aria-describedby={showError && error ? `${id}-error` : undefined}

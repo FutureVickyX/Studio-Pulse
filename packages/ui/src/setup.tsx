@@ -1,6 +1,5 @@
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import type { ReactNode } from 'react';
-import { Badge } from './layout';
 import { Button } from './Button';
 import { IconCheck } from './icons';
 import { Separator } from './Separator';
@@ -38,6 +37,8 @@ export interface SetupTask {
   readonly done: boolean;
   /** When it was done, if that is known. */
   readonly when?: string | undefined;
+  /** People can take it off the list without doing it. */
+  readonly optional?: boolean | undefined;
   /** Leave out where the person can't do it themselves. */
   readonly action?: { readonly label: string; readonly onSelect: () => void } | undefined;
 }
@@ -47,8 +48,30 @@ export function nextSetupTask(tasks: readonly SetupTask[]): SetupTask | undefine
   return tasks.find((task) => !task.done && task.action);
 }
 
-export function SetupChecklist({ title, tasks, onHide }: { title: string; tasks: readonly SetupTask[]; onHide: () => void }) {
+/** The ids stored by `onSkip`, for `usePreference`. */
+export function parseSkipped(text: string | null): readonly string[] {
+  try {
+    const ids: unknown = JSON.parse(text ?? '');
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** What is left to show: nothing once every step is done or skipped. */
+export function withoutSkipped(tasks: readonly SetupTask[], skipped: readonly string[]): SetupTask[] {
+  const shown = tasks.filter((task) => task.done || !task.optional || !skipped.includes(task.id));
+  return shown.every((task) => task.done) ? [] : shown;
+}
+
+export function SetupChecklist({ title, tasks, onHide, onSkip }: {
+  title: string;
+  tasks: readonly SetupTask[];
+  onHide: () => void;
+  onSkip: (id: string) => void;
+}) {
   const heading = useId();
+  const titleRef = useRef<HTMLHeadingElement>(null);
   const done = tasks.filter((task) => task.done).length;
   const next = nextSetupTask(tasks);
   return (
@@ -56,7 +79,7 @@ export function SetupChecklist({ title, tasks, onHide }: { title: string; tasks:
       <header className="sp-setup__header">
         <Ring done={done} total={tasks.length} />
         <div>
-          <h2 className="sp-setup__title" id={heading}>{title}</h2>
+          <h2 className="sp-setup__title" id={heading} ref={titleRef} tabIndex={-1}>{title}</h2>
           <p className="sp-setup__note">{done} of {tasks.length} done</p>
         </div>
         <Button size="sm" variant="ghost" onClick={onHide}>Hide</Button>
@@ -72,7 +95,13 @@ export function SetupChecklist({ title, tasks, onHide }: { title: string; tasks:
             </div>
             {task.done ? (task.when ? <span className="sp-setup__when">{task.when}</span> : null) : (
               <div className="sp-setup__action">
-                {task === next ? <Badge tone="subtle">Up next</Badge> : null}
+                {task.optional ? (
+                  <Button size="sm" variant="ghost" aria-label={`Skip: ${task.title}`} onClick={() => {
+                    // The button goes with its step, so focus moves to the list's heading.
+                    titleRef.current?.focus();
+                    onSkip(task.id);
+                  }}>Skip</Button>
+                ) : null}
                 {task.action ? (
                   <Button size="sm" variant={task === next ? 'primary' : 'ghost'} onClick={task.action.onSelect}>{task.action.label}</Button>
                 ) : null}

@@ -63,11 +63,77 @@
 }
 
 .web-main {
+  /* Holds the text only screen readers get, which would otherwise make the page itself scroll. */
+  position: relative;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   outline: none;
+}
+
+/* In the desktop app, which has the sidebar: this app's own is one row of tools. */
+.web-shell[data-in-app] {
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.web-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--web-topbar-h);
+  padding: 0 14px;
+}
+
+.web-bar__name {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-sm);
+}
+
+.web-bar__name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* With another workspace to switch to. Its text starts where the plain name would. */
+.web-bar__name button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: var(--web-control-height);
+  margin-left: -8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: var(--sp-radius-md);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.web-bar__name button:is(:hover, [aria-expanded='true']) {
+  background: var(--sp-hover);
+  color: var(--sp-text);
+}
+
+.web-bar .web-find {
+  flex: 0 1 220px;
+}
+
+/* Quiet like the bell between them. */
+.web-bar .web-side-square {
+  border: 0;
+  background: none;
+  color: var(--sp-text);
+}
+
+.web-bar .web-side-square:is(:hover, [aria-expanded='true']) {
+  background: var(--sp-hover);
 }
 
 /* Narrow screens: a top bar and a slide-over sidebar. */
@@ -1402,11 +1468,6 @@ button.web-row:hover .web-row__title {
   font-size: var(--sp-text-sm);
 }
 
-.web-analytics-more {
-  display: flex;
-  justify-content: center;
-  margin-top: 12px;
-}
 
 .web-analytics-num {
   font-variant-numeric: tabular-nums;
@@ -1622,6 +1683,72 @@ button.web-row:hover .web-row__title {
   text-align: right;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+/* Recent sessions: an application's row opens over its own sessions (one <tbody> per group). */
+.web-table--stacked tbody:not(:last-child) tr:last-child > * {
+  border-bottom: var(--web-panel-border);
+}
+
+.web-table__opened[data-stale='true'] {
+  opacity: 0.6;
+}
+
+.web-table__stack {
+  cursor: pointer;
+}
+
+.web-table__stack:hover > * {
+  background: var(--sp-hover);
+}
+
+.web-table__stack button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.web-table__stack button:focus-visible {
+  outline: 2px solid var(--sp-focus);
+  outline-offset: 2px;
+  border-radius: var(--sp-radius-sm);
+}
+
+.web-table__stack svg {
+  flex: none;
+  color: var(--sp-text-faint);
+  transition: rotate var(--sp-duration) var(--sp-ease);
+}
+
+.web-table__stack [aria-expanded='true'] svg {
+  rotate: 180deg;
+}
+
+.web-table__count {
+  color: var(--sp-text-muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.web-pager {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.web-table-wrap + .web-pager {
+  margin-top: 12px;
 }
 
 /* 760–1100px: the card pairs are already one column (.web-grid-2); tiles go two by two. */

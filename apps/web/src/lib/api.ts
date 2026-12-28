@@ -149,10 +149,16 @@ export async function createWorkspace(client: StudioPulseClient, name: string): 
   return must(await client.rpc('create_workspace', { p_name: name.trim() })).id;
 }
 
-export async function acceptInvitation(client: StudioPulseClient, token: string): Promise<string> {
-  return must(await client.rpc('accept_invitation', { p_token: token.trim() }));
+/** `code` as `readInviteCode` gives it. Which way six digits were wrong is never said, so guessing teaches nothing. */
+export async function acceptInvitation(client: StudioPulseClient, code: string): Promise<string> {
+  if (code.length > 6) return must(await client.rpc('accept_invitation', { p_token: code }));
+  const { data, error } = await client.rpc('join_workspace', { p_code: code });
+  if (error) fail(error);
+  if (data === null) throw new ProblemError({ kind: 'invalid', message: 'That code isn’t valid. Check it, or ask for a new one.' });
+  return data;
 }
 
+/** `token` is the code to send. It can't be read again later. */
 export async function createInvitation(
   client: StudioPulseClient,
   workspaceId: string,

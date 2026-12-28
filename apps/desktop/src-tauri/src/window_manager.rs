@@ -1,6 +1,7 @@
 //! Main and indicator windows: startup view, show/hide, tray anchoring, close-to-tray.
 //! docs/architecture.md §8 rule 6 and §9.
 
+use tauri::webview::NewWindowResponse;
 use tauri::{
     AppHandle, Manager, PhysicalPosition, PhysicalSize, Rect, Runtime, Theme, WebviewUrl,
     WebviewWindow, WebviewWindowBuilder, WindowEvent,
@@ -11,6 +12,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use crate::settings::{Settings, ThemePreference};
+use crate::workspace_link;
 
 pub const MAIN: &str = "main";
 pub const INDICATOR: &str = "indicator";
@@ -88,6 +90,23 @@ pub fn apply_startup_view<R: Runtime>(app: &AppHandle<R>, view: StartupView) {
         StartupView::Main => show_main(app),
         StartupView::Indicator => show_indicator(app, None, false),
     }
+}
+
+/// The main window, hidden until `apply_startup_view`. It never opens another one: links that ask
+/// for a new window, such as the team workspace's, go to the browser.
+pub fn create_main<R: Runtime>(app: &AppHandle<R>) -> Result<(), Box<dyn std::error::Error>> {
+    let windows = &app.config().app.windows;
+    let config = windows
+        .iter()
+        .find(|window| window.label == MAIN)
+        .ok_or("the main window isn't configured")?;
+    WebviewWindowBuilder::from_config(app, config)?
+        .on_new_window(|next, _| {
+            workspace_link::open_outside(&next);
+            NewWindowResponse::Deny
+        })
+        .build()?;
+    Ok(())
 }
 
 pub fn show_main<R: Runtime>(app: &AppHandle<R>) {

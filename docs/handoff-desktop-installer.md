@@ -8,6 +8,24 @@ owner's Figma changes, on the branch `feat/figma-interface-updates`. If `origin/
 branch: it is `release/desktop-installer` plus those two. Where this document says `20ea9b5` or
 `release/desktop-installer`, use the one you build from.
 
+**Update, 28 December:** 0.3.0 was built and installed. It links to the site's old address and asks for a
+second sign-in in the workspace window. That window is gone, too: the team pages now show inside the main
+one. The order matters, and each of the first three steps needs the owner's go-ahead:
+
+1. Apply `20261228150000_invitation_codes.sql`. The new site and app need it.
+2. Build and deploy the Edge function `workspace-session`, with JWT verification on
+   ([supabase.md](supabase.md)). Without it the team pages can't open in the app.
+3. Merge `fix/desktop-signed-out` into `main`, right after step 1: that publishes the site, and the old
+   one can't take the 6-digit codes made in between.
+4. Build the installer from `origin/main` with a new version number (0.4.0 fits), back up from 0.3.0
+   instead of 0.2.1, and run checks 16 to 19 of
+   [testing.md §3](testing.md#3-manual-windows-verification-checklist).
+5. After installing over 0.3.0, have the owner use **Sign out everywhere else** on the website once
+   (Settings › Security), then sign in to the desktop again. The old workspace window kept its own sign-in
+   on this PC, and nothing in the new app can end it.
+
+§1 below describes 0.3.0, also where it says that the database needs nothing.
+
 **Task:** build a new Windows installer from `origin/main`, prove it holds the current app, install it over
 0.2.1 and hand it to the owner. No new features.
 
@@ -99,21 +117,19 @@ wrong quietly:
 
 | Variable | If it is missing |
 | --- | --- |
-| `STUDIO_PULSE_WORKSPACE_URL` | The team pages are greyed out ("Workspace links are unavailable in this build") |
+| `STUDIO_PULSE_WORKSPACE_URL` | The team pages are greyed out ("The team workspace isn't available in this build") |
 | `STUDIO_PULSE_SUPABASE_URL`, `STUDIO_PULSE_SUPABASE_PUBLISHABLE_KEY` | Signing in isn't available |
 | `CARGO_TARGET_DIR` | Several GB are written into the OneDrive folder |
 
-The block takes the workspace address from the installed app, so the new build links to the same site
-as 0.2.1. It prints no keys. All three values are public ones; never use the secret or service-role key.
+The workspace address is the site's own domain. Don't take it from an installed app: 0.3.0 and earlier hold
+the old one. The block prints no keys. All three values are public ones; never use the secret or service-role key.
 
 ```powershell
-$text = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes("$env:LOCALAPPDATA\Studio Pulse\studio-pulse.exe"))
-$site = [regex]::Match($text, 'https://[a-z0-9.-]+\.workers\.dev').Value
+$site = 'https://pulse.wehmutstudio.com'
 $public = @{}
 foreach ($line in Get-Content '..\studio-pulse\apps\web\.env.local') {
   if ($line -match '^\s*(VITE_SUPABASE_URL|VITE_SUPABASE_PUBLISHABLE_KEY)\s*=\s*"?([^"]+?)"?\s*$') { $public[$Matches[1]] = $Matches[2] }
 }
-if (-not $site) { throw 'No workspace address in the installed app.' }
 if (-not $public['VITE_SUPABASE_URL']) { throw 'No Supabase address in the env file.' }
 if ($public['VITE_SUPABASE_PUBLISHABLE_KEY'] -notlike 'sb_publishable_*') { throw 'That is not a publishable key.' }
 
@@ -140,14 +156,15 @@ function Show-Build($exe) {
   [pscustomobject]@{
     Version   = (Get-Item $exe).VersionInfo.ProductVersion
     MissingUI = @($ui | Where-Object { -not $text.Contains("/assets/$($_.Name)") }).Count
-    Workspace = [regex]::Match($text, 'https://[a-z0-9.-]+\.workers\.dev').Value
+    Workspace = [regex]::Match($text, 'https://pulse\.wehmutstudio\.com').Value
+    OldAddress = $text.Contains('.workers.dev')
     Supabase  = [regex]::Match($text, 'https://[a-z0-9]+\.supabase\.co').Value
   }
 }
 Show-Build "$env:LOCALAPPDATA\studio-pulse-build\target\release\studio-pulse.exe" | Format-List
 ```
 
-Expected: `Version` 0.3.0, `MissingUI` 0, and both addresses filled in. Any other `MissingUI` means
+Expected: `Version` is the one you set, `MissingUI` 0, both addresses filled in and `OldAddress` False. Any other `MissingUI` means
 the program holds an older interface than the one just built.
 
 ## 5. Back up, install, hand over
@@ -215,16 +232,15 @@ signing in:
    list. Turn on Terminal, keep a terminal window in front for 30 seconds, check that it appears on Home
    and Activities, then turn it off again. Tell the owner about that test entry. Claude Code, Codex
    CLI, Copilot CLI and Grok Build CLI record nothing unless terminal detection is on too.
-7. Tasks, Notes and Projects (Ctrl+2, 3 and 4) open the live site in a window of its own, not in the
-   browser.
+7. Signed out, the sidebar has no team pages and shows **Sign in** where the profile would be.
 8. Closing the window leaves the app tracking in the tray, and starting it again brings the same
    window back.
 
 These need the owner's account, so leave them to the owner and never ask for the password:
 
 9. Signing in on Settings › Profile, then choosing the workspace.
-10. The profile menu's Notifications opens the workspace window with the notifications panel over the
-    Overview. That window has its own sign-in.
+10. Tasks, Notes and Projects (Ctrl+2, 3 and 4) show the live site inside the app's window, and the
+    profile menu's Notifications opens the panel over it, all without a second sign-in or window.
 11. While a tracked app is in front, the web app's Overview shows it under "Right now", with the
     seconds counting.
 

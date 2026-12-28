@@ -7,14 +7,16 @@
 import { SupabaseConfigError, createStudioPulseClient, readSupabaseConfig } from '@studio-pulse/database';
 import type { StudioPulseClient } from '@studio-pulse/database';
 
-export type ClientSetup = { ok: true; client: StudioPulseClient } | { ok: false; reason: string };
+import { embedded } from './embed';
+
+export type ClientSetup = { ok: true; client: StudioPulseClient } | { ok: false };
 
 export interface WorkspaceEnv {
   readonly VITE_SUPABASE_URL?: string | undefined;
   readonly VITE_SUPABASE_PUBLISHABLE_KEY?: string | undefined;
 }
 
-/** Why the build cannot talk to Supabase, in words for the person who deploys it. */
+/** Why the build cannot talk to Supabase, for the person who deploys it (apps/web/README.md). */
 function describeConfigError(error: unknown): string {
   if (error instanceof SupabaseConfigError) {
     switch (error.code) {
@@ -31,16 +33,29 @@ function describeConfigError(error: unknown): string {
   return 'The Supabase configuration could not be read.';
 }
 
+/** The page only says it isn't set up; the reason (never a value) goes to the browser's console. */
+function refuse(error: unknown): ClientSetup {
+  console.error(`Studio Pulse: ${describeConfigError(error)}`);
+  return { ok: false };
+}
+
 export function setUpClient(env: WorkspaceEnv): ClientSetup {
   try {
     const config = readSupabaseConfig({
       SUPABASE_URL: env.VITE_SUPABASE_URL,
       SUPABASE_PUBLISHABLE_KEY: env.VITE_SUPABASE_PUBLISHABLE_KEY,
     });
-    // A browser app keeps the session across reloads and refreshes it in the background.
-    return { ok: true, client: createStudioPulseClient(config, { persistSession: true, detectSessionInUrl: true }) };
+    // A browser keeps the session across reloads and refreshes it in the background. In the desktop app
+    // it is kept in memory only: the app signs in again each time, so logging out there leaves nothing
+    // here. A session in the address is never used (lib/signInLink.ts).
+    return {
+      ok: true,
+      client: createStudioPulseClient(config, embedded
+        ? { persistSession: false, autoRefreshToken: true, detectSessionInUrl: false, storage: memoryStorage() }
+        : { persistSession: true, detectSessionInUrl: false }),
+    };
   } catch (error) {
-    return { ok: false, reason: describeConfigError(error) };
+    return refuse(error);
   }
 }
 
@@ -60,11 +75,11 @@ export function setUpPublicClient(env: WorkspaceEnv): ClientSetup {
       client: createStudioPulseClient(config, { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storage: memoryStorage() }),
     };
   } catch (error) {
-    return { ok: false, reason: describeConfigError(error) };
+    return refuse(error);
   }
 }
 
-/** Storage that forgets everything: nothing of a share-link visit is written to the browser. */
+/** Storage that forgets everything: nothing is written to the browser. */
 function memoryStorage(): { getItem(key: string): string | null; setItem(key: string, value: string): void; removeItem(key: string): void } {
   const values = new Map<string, string>();
   return {

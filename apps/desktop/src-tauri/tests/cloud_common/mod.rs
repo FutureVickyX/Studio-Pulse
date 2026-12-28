@@ -14,7 +14,7 @@ use studio_pulse_lib::cloud::account::AccountManager;
 use studio_pulse_lib::cloud::api::{
     AuthSession, AuthUser, EntryOutcome, EntryResult, InvitationCreated, LiveInterval, RemoteApi,
     RemoteError, RemoteTimeEntry, SignUpOutcome, TimeEntryVisibility, WorkspaceRole,
-    WorkspaceSummary,
+    WorkspaceSession, WorkspaceSummary,
 };
 use studio_pulse_lib::cloud::config::SupabaseConfig;
 use studio_pulse_lib::cloud::credentials::{CredentialStore, MemoryCredentialStore, StoredSession};
@@ -415,6 +415,7 @@ pub enum Call {
         entry_id: Option<String>,
         uploaded: bool,
     },
+    WorkspaceSession,
 }
 
 #[derive(Debug, Clone)]
@@ -447,7 +448,7 @@ pub struct RemoteState {
     pub entries: HashMap<String, ServerEntry>,
     /// Every insert, in order (a duplicate id here would be a duplicate row).
     pub inserts: Vec<String>,
-    /// Invitation tokens → (workspace id, workspace name, role).
+    /// Invitation codes → (workspace id, workspace name, role).
     pub invitations: HashMap<String, (String, String, WorkspaceRole)>,
 
     // failure injection
@@ -471,6 +472,10 @@ pub struct RemoteState {
     pub delete_failures: VecDeque<RemoteError>,
     /// Returned (in order) by `set_live_activity` before doing anything.
     pub live_failures: VecDeque<RemoteError>,
+    /// Returned (in order) by `workspace_session` before doing anything.
+    pub workspace_session_failures: VecDeque<RemoteError>,
+    /// `workspace_session` answers for this user instead of the caller.
+    pub workspace_session_user: Option<String>,
     /// Sign-up answers without a session (email confirmation on).
     pub require_confirmation: bool,
 
@@ -759,7 +764,7 @@ impl RemoteApi for FakeRemote {
         });
         let user = Self::user_for_access(&state, access_token, now)?;
         let (workspace_id, name, role) = state.invitations.remove(token).ok_or_else(|| {
-            RemoteError::NotFound("this invitation is invalid or has expired".into())
+            RemoteError::Rejected("That code isn't valid. Check it, or ask for a new one.".into())
         })?;
         state
             .memberships
@@ -796,7 +801,7 @@ impl RemoteApi for FakeRemote {
             .cloned();
         match membership {
             Some(w) if w.role != WorkspaceRole::Member => {
-                let token = format!("{:064x}", state.token_counter + 0xabc);
+                let token = format!("{:06}", state.token_counter + 317);
                 state
                     .invitations
                     .insert(token.clone(), (w.id.clone(), w.name.clone(), role));
@@ -940,6 +945,20 @@ impl RemoteApi for FakeRemote {
             }
         }
         Ok(())
+    }
+
+    fn workspace_session(&self, access_token: &str) -> Result<WorkspaceSession, RemoteError> {
+        let now = self.clock.now();
+        let mut state = self.state();
+        state.calls.push(Call::WorkspaceSession);
+        if let Some(err) = state.workspace_session_failures.pop_front() {
+            return Err(err);
+        }
+        let user = Self::user_for_access(&state, access_token, now)?;
+        Ok(WorkspaceSession {
+            token_hash: "one-time-hash".into(),
+            user_id: state.workspace_session_user.clone().unwrap_or(user),
+        })
     }
 }
 

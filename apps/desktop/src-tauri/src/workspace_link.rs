@@ -1,52 +1,19 @@
-//! Links from the desktop to the team workspace (`apps/web`, docs/workspace.md).
+//! The team workspace (`apps/web`, docs/workspace.md), which the app's page shows in a frame.
 //!
-//! The desktop opens the configured site in a dedicated window with no native capabilities.
-//! Only the main tracker may request a route. No URL, credentials, local history or Tauri
-//! permissions are shared with the workspace. The system browser is an explicit fallback.
+//! It is another site, so no native command answers it: capabilities name only the app's own
+//! windows, never a remote address (docs/architecture.md §7). The frame may show the configured
+//! site alone, and what the site opens in a new window goes to the person's browser.
 
-use serde::Deserialize;
+use tauri::utils::config::{Config, Csp};
+use tauri::Url;
 
 /// The build-time variable (debug builds also read it at runtime, like the Supabase settings).
 pub const WORKSPACE_URL_ENV: &str = "STUDIO_PULSE_WORKSPACE_URL";
 
-/// Where a link lands in the workspace.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum WorkspaceSection {
-    Overview,
-    Projects,
-    Tasks,
-    Notes,
-    Time,
-    Analytics,
-    Notifications,
-    Automation,
-    WorkspaceSettings,
-    Security,
-}
-
-impl WorkspaceSection {
-    /// The workspace's hash route (apps/web/src/lib/router.ts).
-    fn route(self) -> &'static str {
-        match self {
-            Self::Overview => "#/",
-            Self::Projects => "#/projects",
-            Self::Tasks => "#/tasks",
-            Self::Notes => "#/notes",
-            Self::Time => "#/time",
-            Self::Analytics => "#/analytics",
-            Self::Notifications => "#/notifications",
-            Self::Automation => "#/automation",
-            Self::WorkspaceSettings => "#/settings/workspace",
-            Self::Security => "#/settings/security",
-        }
-    }
-}
-
 /// `https://…`, or plain `http://` on this computer only; no credentials, query or fragment. The
 /// returned base has no trailing slash.
 pub fn validate_base(raw: &str) -> Result<String, &'static str> {
-    let url = reqwest::Url::parse(raw.trim()).map_err(|_| "not a URL")?;
+    let url = Url::parse(raw.trim()).map_err(|_| "not a URL")?;
     let local = matches!(url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"));
     match url.scheme() {
         "https" => {}
@@ -86,56 +53,41 @@ pub fn configured_base() -> Option<String> {
     }
 }
 
-pub fn link(base: &str, section: WorkspaceSection) -> String {
-    format!("{base}/{}", section.route())
-}
-
-// A dedicated label, absent from both capabilities files. Never navigate this webview
-// to the tracker origin or let an external redirect replace the workspace.
-const WORKSPACE: &str = "team-workspace";
-
-fn same_site(base: &tauri::Url, next: &tauri::Url) -> bool {
-    base.origin() == next.origin() && next.username().is_empty() && next.password().is_none()
-}
-
-/// Called off the UI thread because WebView2 window creation blocks on the event loop.
-pub fn open_window(app: &tauri::AppHandle, url: &str) -> Result<(), String> {
-    use tauri::{webview::NewWindowResponse, Manager, Theme, WebviewUrl, WebviewWindowBuilder};
-    let target = tauri::Url::parse(url).map_err(|_| "Invalid team workspace address.")?;
-    let failed = |_| "Couldn’t open the workspace window. Try Open in browser.".to_string();
-    if let Some(window) = app.get_webview_window(WORKSPACE) {
-        // Hash-only navigation keeps the workspace session and active React app intact.
-        window.navigate(target).map_err(failed)?;
-        window.unminimize().map_err(failed)?;
-        window.show().map_err(failed)?;
-        return window.set_focus().map_err(failed);
+/// Lets the app's page show the workspace in a frame, and still no other site.
+pub fn allow_frame(config: &mut Config, base: &str) {
+    let Ok(url) = Url::parse(base) else { return };
+    if let Some(Csp::Policy(policy)) = &mut config.app.security.csp {
+        policy.push_str("; frame-src ");
+        policy.push_str(&url.origin().ascii_serialization());
     }
-    WebviewWindowBuilder::new(app, WORKSPACE, WebviewUrl::External(target.clone()))
-        .title("Studio Pulse — Workspace")
-        .inner_size(1240.0, 820.0)
-        .min_inner_size(760.0, 540.0)
-        .center()
-        .theme(Some(Theme::Dark))
-        .background_color(tauri::window::Color(15, 4, 18, 255))
-        .disable_drag_drop_handler()
-        .on_navigation(move |next| same_site(&target, next))
-        // Project resources use ordinary HTTPS links in a separate WebView2 popup.
-        // No ShellExecute or native permissions are available to the site.
-        .on_new_window(|next, _| {
-            if next.scheme() == "https" && next.username().is_empty() && next.password().is_none() {
-                NewWindowResponse::Allow
-            } else {
-                NewWindowResponse::Deny
-            }
-        })
-        .build()
-        .map(|_| ())
-        .map_err(failed)
 }
 
-/// Open `url` (a validated workspace link) in the default browser.
+/// What a page may hand to the browser: a web page over https, or one of the workspace's own (which
+/// is on this computer while developing). Anything else could start a program.
+fn is_web_page(next: &Url, base: Option<&str>) -> bool {
+    let own = base
+        .and_then(|base| Url::parse(base).ok())
+        .is_some_and(|base| base.origin() == next.origin());
+    (next.scheme() == "https" || own) && next.username().is_empty() && next.password().is_none()
+}
+
+/// A link that asked for a new window. Off the UI thread, which must not wait for the browser.
+pub fn open_outside(next: &Url) {
+    if !is_web_page(next, configured_base().as_deref()) {
+        log::warn!("a link that isn't a web page was not opened");
+        return;
+    }
+    let address = next.to_string();
+    std::thread::spawn(move || {
+        if let Err(error) = open_in_browser(&address) {
+            log::warn!("{error}");
+        }
+    });
+}
+
+/// Open `url` (checked by `is_web_page`) in the default browser.
 #[cfg(windows)]
-pub fn open_in_browser(url: &str) -> Result<(), String> {
+fn open_in_browser(url: &str) -> Result<(), String> {
     use windows::core::{w, HSTRING, PCWSTR};
     use windows::Win32::UI::Shell::ShellExecuteW;
     use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
@@ -165,7 +117,7 @@ pub fn open_in_browser(url: &str) -> Result<(), String> {
 }
 
 #[cfg(not(windows))]
-pub fn open_in_browser(_url: &str) -> Result<(), String> {
+fn open_in_browser(_url: &str) -> Result<(), String> {
     Err("opening the browser is only implemented on Windows".into())
 }
 
@@ -211,74 +163,56 @@ mod tests {
         }
     }
 
-    #[test]
-    fn links_are_the_base_plus_a_fixed_route() {
-        let base = "https://studio.example.com";
-        assert_eq!(
-            link(base, WorkspaceSection::Overview),
-            "https://studio.example.com/#/"
-        );
-        assert_eq!(
-            link(base, WorkspaceSection::Tasks),
-            "https://studio.example.com/#/tasks"
-        );
-        assert_eq!(
-            link(base, WorkspaceSection::Projects),
-            "https://studio.example.com/#/projects"
-        );
-        assert_eq!(
-            link(base, WorkspaceSection::Notes),
-            "https://studio.example.com/#/notes"
-        );
-        assert_eq!(
-            link(base, WorkspaceSection::Time),
-            "https://studio.example.com/#/time"
-        );
+    /// The shipped configuration, so a change to its policy is checked too.
+    fn shipped() -> Config {
+        serde_json::from_str(include_str!("../tauri.conf.json")).unwrap()
+    }
+
+    fn policy(config: &Config) -> Vec<String> {
+        let policy = config.app.security.csp.as_ref().unwrap().to_string();
+        policy
+            .split(';')
+            .map(|part| part.trim().to_owned())
+            .collect()
     }
 
     #[test]
-    fn workspace_navigation_is_pinned_to_the_configured_origin() {
-        let base = tauri::Url::parse("https://studio.example.com/#/").unwrap();
-        assert!(same_site(&base, &base.join("#/tasks").unwrap()));
-        for next in [
-            "https://studio.example.com.example.org",
-            "https://studio.example.com:3000/",
-            "http://studio.example.com",
-            "https://user@studio.example.com",
-            "http://tauri.localhost/",
-            "tauri://localhost/",
-            "file:///C:/",
+    fn the_app_shows_only_the_workspace_in_a_frame() {
+        let mut config = shipped();
+        let before = policy(&config);
+        assert!(before.contains(&"default-src 'self'".to_owned()));
+        assert!(before.contains(&"frame-ancestors 'none'".to_owned()));
+        allow_frame(&mut config, "https://studio.example.com/team");
+        let mut after = policy(&config);
+        assert_eq!(
+            after.pop().as_deref(),
+            Some("frame-src https://studio.example.com")
+        );
+        assert_eq!(after, before);
+    }
+
+    #[test]
+    fn only_web_pages_go_to_the_browser() {
+        let page = |next: &str, base| is_web_page(&Url::parse(next).unwrap(), base);
+        let live = Some("https://studio.example.com");
+        assert!(page("https://studio.example.com/#/settings/team", live));
+        assert!(page("https://www.figma.com/design/abc", live));
+        assert!(page("https://www.figma.com/design/abc", None));
+        let local = Some("http://localhost:5180");
+        assert!(page("http://localhost:5180/#/settings/team", local));
+        for refused in [
+            "http://studio.example.com/",
+            "http://localhost:3000/",
+            "https://user:pass@studio.example.com/",
+            "file:///C:/Windows/System32/calc.exe",
+            "javascript:alert(1)",
+            "data:text/html,x",
+            "about:blank",
+            "ms-settings:privacy",
+            "search-ms:query=x",
         ] {
-            assert!(
-                !same_site(&base, &tauri::Url::parse(next).unwrap()),
-                "{next}"
-            );
+            assert!(!page(refused, live), "{refused}");
+            assert!(!page(refused, None), "{refused}");
         }
-    }
-
-    #[test]
-    fn workspace_tools_use_fixed_routes() {
-        for (name, route) in [
-            ("analytics", "analytics"),
-            ("notifications", "notifications"),
-            ("automation", "automation"),
-            ("workspaceSettings", "settings/workspace"),
-            ("security", "settings/security"),
-        ] {
-            let section = serde_json::from_value(serde_json::json!(name)).unwrap();
-            assert_eq!(
-                link("https://studio.example.com", section),
-                format!("https://studio.example.com/#/{route}")
-            );
-        }
-    }
-
-    #[test]
-    fn sections_deserialize_from_camel_case_only() {
-        assert_eq!(
-            serde_json::from_str::<WorkspaceSection>("\"tasks\"").unwrap(),
-            WorkspaceSection::Tasks
-        );
-        assert!(serde_json::from_str::<WorkspaceSection>("\"https://evil.example\"").is_err());
     }
 }

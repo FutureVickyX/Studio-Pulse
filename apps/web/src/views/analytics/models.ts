@@ -10,7 +10,7 @@ import { timelineTicks, timelineWindow } from '@studio-pulse/ui/scales';
 import { OTHER_COLOR } from '@studio-pulse/ui/seriesColors';
 
 import { UNATTRIBUTED_LABEL, formatDayRange } from '../../lib/analytics';
-import type { ReportLabels } from '../../lib/analytics';
+import type { ApplicationItem, ReportLabels } from '../../lib/analytics';
 import type { MySession } from '../../lib/api';
 import type { Problem } from '../../lib/errors';
 import { UI_LOCALE } from '../../lib/locale';
@@ -56,7 +56,8 @@ export interface SessionRow {
   /** The local day the session started (`YYYY-MM-DD`) and its label ("12 Nov"). */
   readonly day: string;
   readonly dayLabel: string;
-  /** Local start and end ("09:05 – 10:20"), in the reporting zone. */
+  /** Local start ("09:05"), and start and end ("09:05 – 10:20"), in the reporting zone. */
+  readonly startText: string;
   readonly timeText: string;
   /** The end's day label when the session ends on another local day, else null. */
   readonly endDayLabel: string | null;
@@ -67,7 +68,7 @@ export interface SessionRow {
   readonly unattributed: boolean;
 }
 
-/** Rows for the Recent sessions table, in the order given (newest first from the API). */
+/** One row per session, in the order given (newest first from the API). */
 export function sessionRows(
   sessions: readonly MySession[],
   labels: Pick<ReportLabels, 'project' | 'task'>,
@@ -91,6 +92,7 @@ export function sessionRows(
       kind: session.kind === 'idle' ? 'idle' : 'active',
       day,
       dayLabel: formatDayRange(day, day, today),
+      startText: clockText(startMs, timeZone),
       timeText: timeRange(startMs, endMs, timeZone),
       endDayLabel: endDay === day ? null : formatDayRange(endDay, endDay, today),
       durationMs: session.active_ms + session.idle_ms,
@@ -98,6 +100,68 @@ export function sessionRows(
       unattributed,
     };
   });
+}
+
+/** Rows per page: applications in the card, sessions in an opened application. */
+export const SESSIONS_PER_PAGE = 10;
+
+/** An application's row in Recent sessions. */
+export interface SessionGroup {
+  readonly applicationId: string;
+  readonly application: string;
+  /** Its sessions in the range, under the page's filters. */
+  readonly sessions: number;
+  /** Its time in the range (active + idle), as the Applications card counts it. */
+  readonly totalMs: number;
+  readonly latest: SessionRow;
+}
+
+/**
+ * One row per application in `newest`, the one used last first. `newest` holds each one's newest
+ * sessions, one more than a page. Counts and totals are the report's (`applicationItems`), but it
+ * leaves out a session that ran entirely under another device's: so when these are all the sessions
+ * they are counted themselves, and an application the report has no time for adds up its own.
+ */
+export function sessionGroups(
+  applications: readonly ApplicationItem[],
+  newest: ReadonlyMap<string, readonly MySession[]>,
+  labels: Pick<ReportLabels, 'project' | 'task'>,
+  options: { readonly timeZone: string; readonly today: string },
+): SessionGroup[] {
+  const reported = new Map(applications.map((application) => [application.applicationId, application]));
+  return [...newest]
+    .flatMap(([applicationId, sessions]) => {
+      const [latest] = sessions;
+      const report = reported.get(applicationId);
+      return latest ? [{ applicationId, sessions, latest, report, label: report?.label ?? latest.application_name }] : [];
+    })
+    .sort((a, b) => Date.parse(b.latest.started_at) - Date.parse(a.latest.started_at) || a.label.localeCompare(b.label))
+    .map(({ applicationId, sessions, latest, report, label }) => ({
+      applicationId,
+      application: label,
+      sessions: sessions.length > SESSIONS_PER_PAGE ? Math.max(sessions.length, report?.sessions ?? 0) : sessions.length,
+      totalMs: report?.foregroundMs ?? sessions.reduce((sum, session) => sum + session.active_ms + session.idle_ms, 0),
+      latest: sessionRows([latest], labels, options)[0]!,
+    }));
+}
+
+/** "11–20 of 24", and whether there is a page after it. */
+export interface PageRange {
+  readonly first: number;
+  readonly last: number;
+  readonly total: number;
+  readonly hasNext: boolean;
+}
+
+/**
+ * Page `index` of an application's sessions, read with one more than it shows. `counted`: the row's
+ * count. The last page knows the real end.
+ */
+export function sessionPage(read: readonly MySession[], index: number, counted: number): PageRange & { readonly sessions: readonly MySession[] } {
+  const sessions = read.slice(0, SESSIONS_PER_PAGE);
+  const hasNext = read.length > sessions.length;
+  const last = index * SESSIONS_PER_PAGE + sessions.length;
+  return { sessions, first: index * SESSIONS_PER_PAGE + 1, last, total: hasNext ? Math.max(counted, last + 1) : last, hasNext };
 }
 
 // ---------------------------------------------------------------------------------------------

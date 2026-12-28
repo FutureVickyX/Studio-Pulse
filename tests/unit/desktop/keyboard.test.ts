@@ -3,13 +3,12 @@ import { describe, expect, it } from 'vitest';
 import {
   digitOf,
   matchShortcut,
-  SHORTCUTS,
-  workspaceShortcutNote,
+  shortcutList,
 } from '../../../apps/desktop/src/lib/keyboard';
 import type { KeyContext, KeyInput } from '../../../apps/desktop/src/lib/keyboard';
 import { NAV_ITEMS } from '../../../apps/desktop/src/lib/routes';
 
-const NORMAL: KeyContext = { typing: false, modalOpen: false };
+const NORMAL: KeyContext = { typing: false, modalOpen: false, team: true };
 
 function press(partial: Partial<KeyInput> & { key: string }): KeyInput {
   return { code: '', ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...partial };
@@ -25,7 +24,7 @@ const ctrlComma = press({ key: ',', code: 'Comma', ctrlKey: true });
 const ctrlB = press({ key: 'b', code: 'KeyB', ctrlKey: true });
 const questionMark = press({ key: '?', code: 'Slash', shiftKey: true });
 
-describe('matchShortcut: Ctrl+1…7 sections', () => {
+describe('matchShortcut: Ctrl+digit sections', () => {
   it('maps the available sections to their routes', () => {
     expect(matchShortcut(ctrlDigit(1), NORMAL)).toEqual({ type: 'navigate', route: 'home' });
     expect(matchShortcut(ctrlDigit(5), NORMAL)).toEqual({ type: 'navigate', route: 'time' });
@@ -46,11 +45,12 @@ describe('matchShortcut: Ctrl+1…7 sections', () => {
     }
   });
 
-  it('Ctrl+6 goes to Team', () => {
-    expect(matchShortcut(ctrlDigit(6), NORMAL)).toEqual({ type: 'navigate', route: 'team' });
+  it('without an account, ignores the digits of the team pages', () => {
+    const device = { ...NORMAL, team: false };
+    expect([1, 2, 3, 4, 5, 6, 7].filter((digit) => matchShortcut(ctrlDigit(digit), device))).toEqual([1, 5, 7]);
   });
 
-  it.each([0, 8, 9])('ignores Ctrl+%i (no section)', (digit) => {
+  it.each([0, 6, 8, 9])('ignores Ctrl+%i (no section)', (digit) => {
     expect(matchShortcut(ctrlDigit(digit), NORMAL)).toBeNull();
   });
 
@@ -203,13 +203,21 @@ describe('digitOf', () => {
   });
 });
 
-describe('SHORTCUTS sheet', () => {
+describe('shortcuts sheet', () => {
+  const SHORTCUTS = shortcutList(true);
   const keysOf = (description: string) => SHORTCUTS.filter((s) => s.description === description).map((s) => s.keys.join('+'));
 
   it('lists one Ctrl+digit row per section, marking the team-workspace ones', () => {
     const digitRows = SHORTCUTS.filter((s) => s.keys.length === 2 && s.keys[0] === 'Ctrl' && /^[0-9]$/.test(s.keys[1] ?? ''));
     expect(digitRows.map((s) => s.keys[1])).toEqual(NAV_ITEMS.map((i) => String(i.digit)));
     expect(digitRows.filter((s) => s.description.endsWith('(team workspace)')).map((s) => s.keys[1])).toEqual(['2', '3', '4']);
+  });
+
+  it('without an account, leaves out the team pages', () => {
+    const left = shortcutList(false).filter((row) => !SHORTCUTS.some((s) => s.description === row.description));
+    expect(left).toEqual([]);
+    expect(SHORTCUTS.filter((row) => !shortcutList(false).some((s) => s.description === row.description)).map((s) => s.keys[1]))
+      .toEqual(['2', '3', '4']);
   });
 
   it('documents Ctrl+, Ctrl+Shift+P and ?', () => {
@@ -231,9 +239,5 @@ describe('SHORTCUTS sheet', () => {
       });
       expect(matchShortcut(input, NORMAL), combo).not.toBeNull();
     }
-  });
-
-  it('explains which sections open the team workspace', () => {
-    expect(workspaceShortcutNote()).toBe('Tasks, Notes and Projects open in the workspace window when configured.');
   });
 });

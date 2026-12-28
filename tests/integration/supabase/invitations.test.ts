@@ -1,8 +1,8 @@
 /**
  * workspace_invitations: owners invite admins/members, admins invite members, nobody invites an
- * owner. The token is returned once and only its SHA-256 is stored (and never readable by
- * clients). Accepting requires the invited email; expired, revoked, used and unknown tokens are
- * rejected alike. Invitations are visible to owners/admins only and change only through RPCs.
+ * owner. The 6-digit code is returned once and only a hash is stored (never readable by clients).
+ * Joining requires the invited, confirmed address; expired, cancelled, used, unknown and
+ * over-guessed codes are all answered with null. Invitations are visible to owners/admins only and change only through RPCs.
  */
 
 import { createHash, randomBytes } from 'node:crypto';
@@ -24,7 +24,7 @@ import {
   uniqueEmail,
   useDatabase,
 } from './fixtures';
-import type { Role } from './fixtures';
+import type { Role, World } from './fixtures';
 import type { TestUser } from './harness';
 
 const db = useDatabase();
@@ -78,17 +78,24 @@ async function expire(invitationId: string): Promise<void> {
   );
 }
 
-const INVALID = /invalid or has expired/;
+/** What the row holds for a code: bound to the invitation, so equal codes don't collide. */
+const codeHash = (invitation: { invitationId: string; token: string }): string => sha256(`${invitation.invitationId}:${invitation.token}`);
+
+/** A code that isn't this one. */
+const other = (code: string): string => String((Number(code) + 1) % 1_000_000).padStart(6, '0');
+
+const failedAttempts = async (id: string): Promise<number> =>
+  only(await db().admin<{ failed_attempts: number }>(`select failed_attempts from public.workspace_invitations where id = $1`, [id])).failed_attempts;
 
 describe('create_invitation', () => {
-  it('returns a one-time token and stores only its SHA-256', async () => {
+  it('returns a 6-digit code once and stores only a hash of it', async () => {
     const w = await buildWorld(db());
     const email = uniqueEmail('newbie');
     const invitation = ok(await invite(db(), w.alice, w.wsA, email, 'admin'));
-    expect(invitation.token).toMatch(/^[0-9a-f]{64}$/);
+    expect(invitation.token).toMatch(/^[0-9]{6}$/);
 
     const row = await stored(invitation.invitationId);
-    expect(row.token_hash).toBe(sha256(invitation.token));
+    expect(row.token_hash).toBe(codeHash(invitation));
     expect(row).toMatchObject({
       workspace_id: w.wsA,
       email,
@@ -106,17 +113,54 @@ describe('create_invitation', () => {
     );
     expect(lifetime?.seven_days).toBe(true);
 
-    // The token itself is stored nowhere in the row.
+    // The code itself is stored nowhere in the row (compared without the ids and hash, whose digits could contain it).
     const [json] = await db().admin<{ row: string }>(
-      `select row_to_json(i)::text as row from public.workspace_invitations i where id = $1`,
+      `select (to_jsonb(i) - array['id', 'workspace_id', 'invited_by', 'token_hash', 'expires_at', 'created_at'])::text as row
+         from public.workspace_invitations i where id = $1`,
       [invitation.invitationId],
     );
     expect(json?.row).not.toContain(invitation.token);
 
-    // Every invitation gets its own token.
+    // Every invitation gets its own hash, even when two happen to get the same code.
     const again = ok(await invite(db(), w.alice, w.wsA, email, 'admin'));
-    expect(again.token).not.toBe(invitation.token);
-    expect((await stored(again.invitationId)).token_hash).toBe(sha256(again.token));
+    expect((await stored(again.invitationId)).token_hash).toBe(codeHash(again));
+  });
+
+  it('replaces the invitation still waiting for that address in this workspace, and no other', async () => {
+    const w = await buildWorld(db());
+    const email = w.mallory.email!;
+    const first = ok(await invite(db(), w.alice, w.wsA, email, 'admin'));
+    const inB = ok(await invite(db(), w.erin, w.wsB, email, 'member'));
+    const someone = ok(await invite(db(), w.alice, w.wsA, uniqueEmail('someone'), 'member'));
+    const second = ok(await invite(db(), w.bob, w.wsA, email, 'member'));
+    expect((await stored(first.invitationId)).revoked_at).toBeInstanceOf(Date);
+    for (const kept of [inB, someone, second]) expect((await stored(kept.invitationId)).revoked_at).toBeNull();
+  });
+
+  it('refuses a flood of invitations to one address from one account', async () => {
+    const w = await buildWorld(db());
+    const inviteFromNew = async (email: string) => {
+      const [row] = ok(await db().query<{ id: string }>(w.frank, `select id from public.create_workspace('Flood')`));
+      return invite(db(), w.frank, row!.id, email, 'member');
+    };
+    for (let i = 0; i < 5; i += 1) ok(await inviteFromNew(w.mallory.email!));
+    fails(await inviteFromNew(w.mallory.email!), '54000', /too many invitations/);
+    // Somebody else can still invite them, and this account can still invite others.
+    ok(await invite(db(), w.alice, w.wsA, w.mallory.email!, 'member'));
+    ok(await inviteFromNew(uniqueEmail('other')));
+  });
+
+  it('draws codes from the whole range, keeping leading zeros', async () => {
+    const w = await buildWorld(db());
+    const codes = ok(await db().query<{ token: string }>(
+      w.alice,
+      `select i.token from generate_series(1, 400) n, lateral public.create_invitation($1, 'n' || n || '@example.test', 'member') i`,
+      [w.wsA],
+    )).map((row) => row.token);
+    expect(codes.every((code) => /^[0-9]{6}$/.test(code))).toBe(true);
+    // Every first digit turns up (400 draws miss one with probability below 1e-17).
+    expect(new Set(codes.map((code) => code[0])).size).toBe(10);
+    expect(new Set(codes).size).toBeGreaterThan(390);
   });
 
   it('normalizes and validates the email', async () => {
@@ -221,7 +265,7 @@ describe('reading invitations', () => {
   it('token_hash is never readable or usable as a filter, not even by the owner', async () => {
     const w = await buildWorld(db());
     const invitation = ok(await invite(db(), w.alice, w.wsA, uniqueEmail('x'), 'member'));
-    const hash = sha256(invitation.token);
+    const hash = codeHash(invitation);
     for (const sql of [
       `select token_hash from public.workspace_invitations`,
       `select * from public.workspace_invitations`,
@@ -289,8 +333,8 @@ describe('reading invitations', () => {
   });
 });
 
-describe('accept_invitation', () => {
-  it('adds the invitee with the invited role; the token works once', async () => {
+describe('join_workspace', () => {
+  it('adds the invitee with the invited role; the code works once', async () => {
     const w = await buildWorld(db());
     const newbie = await newUser(db(), 'newbie');
     const invitation = ok(await invite(db(), w.alice, w.wsA, newbie.email!, 'admin'));
@@ -306,19 +350,39 @@ describe('accept_invitation', () => {
     );
     expect(mine).toEqual([{ workspace_id: w.wsA, role: 'admin' }]);
 
-    fails(await accept(db(), newbie, invitation.token), 'P0002', INVALID);
+    expect(ok(await accept(db(), newbie, invitation.token))).toBeNull();
   });
 
-  it('is bound to the invited email: another account holding the token cannot use it', async () => {
+  it('takes the code however it was typed', async () => {
+    const w = await buildWorld(db());
+    const invitation = ok(await invite(db(), w.alice, w.wsA, w.mallory.email!, 'member'));
+    const { token } = invitation;
+    expect(ok(await accept(db(), w.mallory, ` ${token.slice(0, 3)}-${token.slice(3)} `))).toBe(w.wsA);
+  });
+
+  it('answers only its own address, so no other request can wrap it and undo the count', async () => {
+    const w = await buildWorld(db());
+    const invitation = ok(await invite(db(), w.alice, w.wsA, w.mallory.email!, 'member'));
+    const via = (path: string) => db().asClaims('authenticated', { sub: w.mallory.id, role: 'authenticated', email: w.mallory.email }, async (session) => {
+      await session.query(`select set_config('request.path', $1, true)`, [path]);
+      return (await session.query<{ ws: string | null }>(`select public.join_workspace($1) as ws`, [invitation.token]))[0]?.ws;
+    });
+    fails(await via('/rpc/graphql'), '42501');
+    expect((await stored(invitation.invitationId)).accepted_at).toBeNull();
+    expect(ok(await via('/rpc/join_workspace'))).toBe(w.wsA);
+  });
+
+  it('is bound to the invited email: another account holding the code cannot use it, or use up its tries', async () => {
     const w = await buildWorld(db());
     const invitation = ok(await invite(db(), w.alice, w.wsA, w.mallory.email!, 'admin'));
     for (const thief of [w.frank, w.erin, w.carol]) {
-      fails(await accept(db(), thief, invitation.token), '42501', /different email address/);
+      for (let i = 0; i < 12; i += 1) expect(ok(await accept(db(), thief, invitation.token))).toBeNull();
     }
     expect(await membership(db(), w.wsA, w.frank)).toBeUndefined();
     expect(await membership(db(), w.wsA, w.erin)).toBeUndefined();
     expect(await membership(db(), w.wsA, w.carol)).toEqual({ role: 'member', status: 'active' });
     expect((await stored(invitation.invitationId)).accepted_at).toBeNull();
+    expect(await failedAttempts(invitation.invitationId)).toBe(0);
 
     // The rightful invitee can still accept.
     expect(ok(await accept(db(), w.mallory, invitation.token))).toBe(w.wsA);
@@ -335,15 +399,76 @@ describe('accept_invitation', () => {
     expect(ok(await accept(db(), shouty, invitation.token))).toBe(w.wsA);
   });
 
+  it('needs a confirmed address, and goes by the account rather than by what the token still says', async () => {
+    const w = await buildWorld(db());
+    const invitation = ok(await invite(db(), w.alice, w.wsA, w.mallory.email!, 'admin'));
+    await db().admin(`update auth.users set email_confirmed_at = null where id = $1`, [w.mallory.id]);
+    fails(await accept(db(), w.mallory, invitation.token), '42501', /confirm your email address/);
+
+    // The address was changed since the session began: the token still names the old one.
+    await db().admin(`update auth.users set email_confirmed_at = now(), email = $2 where id = $1`, [w.mallory.id, uniqueEmail('moved')]);
+    expect(ok(await accept(db(), w.mallory, invitation.token))).toBeNull();
+    expect(await membership(db(), w.wsA, w.mallory)).toBeUndefined();
+  });
+
+  it('counts wrong tries and stops working after ten, even for the right code', async () => {
+    const w = await buildWorld(db());
+    const invitation = ok(await invite(db(), w.alice, w.wsA, w.mallory.email!, 'member'));
+    const wrong = other(invitation.token);
+    for (let i = 1; i <= 9; i += 1) {
+      expect(ok(await accept(db(), w.mallory, wrong))).toBeNull();
+      expect(await failedAttempts(invitation.invitationId)).toBe(i);
+    }
+    // Not a code at all: nothing was guessed.
+    for (const text of ['', null, '12345', '1234567', 'abcdef']) expect(ok(await accept(db(), w.mallory, text))).toBeNull();
+    expect(await failedAttempts(invitation.invitationId)).toBe(9);
+    expect(ok(await accept(db(), w.mallory, wrong))).toBeNull();
+    expect(ok(await accept(db(), w.mallory, invitation.token))).toBeNull();
+    expect(await membership(db(), w.wsA, w.mallory)).toBeUndefined();
+    expect(await failedAttempts(invitation.invitationId)).toBe(10);
+
+    // A new invitation starts over.
+    const fresh = ok(await invite(db(), w.alice, w.wsA, w.mallory.email!, 'member'));
+    expect(ok(await accept(db(), w.mallory, fresh.token))).toBe(w.wsA);
+  });
+
+  it('counts a wrong try on every invitation it could have been for', async () => {
+    const w = await buildWorld(db());
+    const inA = ok(await invite(db(), w.alice, w.wsA, w.mallory.email!, 'member'));
+    const inB = ok(await invite(db(), w.erin, w.wsB, w.mallory.email!, 'member'));
+    const elsewhere = ok(await invite(db(), w.alice, w.wsA, uniqueEmail('else'), 'member'));
+    const used = new Set([inA.token, inB.token]);
+    const wrong = ['000001', '000002', '000003'].find((code) => !used.has(code))!;
+    expect(ok(await accept(db(), w.mallory, wrong))).toBeNull();
+    expect(await failedAttempts(inA.invitationId)).toBe(1);
+    expect(await failedAttempts(inB.invitationId)).toBe(1);
+    expect(await failedAttempts(elsewhere.invitationId)).toBe(0);
+    // Each code still leads to its own workspace.
+    expect(ok(await accept(db(), w.mallory, inB.token))).toBe(w.wsB);
+    expect(ok(await accept(db(), w.mallory, inA.token))).toBe(w.wsA);
+  });
+
+  it('joins neither workspace when two invitations happen to share a code', async () => {
+    const w = await buildWorld(db());
+    const real = ok(await invite(db(), w.alice, w.wsA, w.mallory.email!, 'member'));
+    const twin = ok(await invite(db(), w.erin, w.wsB, w.mallory.email!, 'member'));
+    await db().admin(`update public.workspace_invitations set token_hash = $2 where id = $1`, [
+      twin.invitationId, codeHash({ ...twin, token: real.token }),
+    ]);
+    expect(ok(await accept(db(), w.mallory, real.token))).toBeNull();
+    expect(await membership(db(), w.wsA, w.mallory)).toBeUndefined();
+    expect(await membership(db(), w.wsB, w.mallory)).toBeUndefined();
+  });
+
   it('an account without an email (phone sign-up) cannot accept', async () => {
     const w = await buildWorld(db());
     const phoneUser = await db().createUser(null, { label: 'phone' });
     const invitation = ok(await invite(db(), w.alice, w.wsA, uniqueEmail('phone'), 'member'));
-    fails(await accept(db(), phoneUser, invitation.token), '42501', /different email address/);
+    fails(await accept(db(), phoneUser, invitation.token), '42501', /confirm your email address/);
     expect(await membership(db(), w.wsA, phoneUser)).toBeUndefined();
   });
 
-  it('rejects unknown, empty, hashed, expired and revoked tokens with one indistinguishable error', async () => {
+  it('answers unknown, hashed, expired and revoked codes alike', async () => {
     const w = await buildWorld(db());
     const email = w.mallory.email!;
     const expired = ok(await invite(db(), w.alice, w.wsA, email, 'member'));
@@ -352,20 +477,13 @@ describe('accept_invitation', () => {
     ok(await revokeInvitation(db(), w.alice, revoked.invitationId));
     const pending = ok(await invite(db(), w.alice, w.wsA, email, 'member'));
 
-    const messages = new Set<string>();
-    for (const token of [
-      randomBytes(32).toString('hex'),
-      '',
-      null,
-      sha256(pending.token), // knowing the stored hash is useless
-      pending.token.toUpperCase(),
-      ` ${pending.token}`,
-      expired.token,
-      revoked.token,
+    for (const code of [
+      other(pending.token),
+      codeHash(pending), // knowing the stored hash is useless
+      ...[expired.token, revoked.token].filter((code) => code !== pending.token),
     ]) {
-      messages.add(fails(await accept(db(), w.mallory, token), 'P0002', INVALID).message);
+      expect(ok(await accept(db(), w.mallory, code))).toBeNull();
     }
-    expect(messages.size).toBe(1);
     expect(await membership(db(), w.wsA, w.mallory)).toBeUndefined();
     expect((await stored(expired.invitationId)).accepted_at).toBeNull();
     expect((await stored(revoked.invitationId)).accepted_at).toBeNull();
@@ -404,21 +522,21 @@ describe('accept_invitation', () => {
     const used = ok(await invite(db(), w.alice, w.wsA, w.mallory.email!, 'member'));
     ok(await accept(db(), w.mallory, used.token));
     // Unrelated pending invitations: another address in A, and mallory in B.
-    const other = ok(await invite(db(), w.alice, w.wsA, uniqueEmail('other'), 'member'));
+    const unrelated = ok(await invite(db(), w.alice, w.wsA, uniqueEmail('other'), 'member'));
     const elsewhere = ok(await invite(db(), w.erin, w.wsB, w.mallory.email!, 'member'));
 
     ok(await removeMember(db(), w.alice, w.wsA, w.mallory));
-    fails(await accept(db(), w.mallory, stale.token), 'P0002', INVALID);
+    expect(ok(await accept(db(), w.mallory, stale.token))).toBeNull();
     expect(await membership(db(), w.wsA, w.mallory)).toEqual({ role: 'member', status: 'removed' });
     expect((await stored(stale.invitationId)).revoked_at).toBeInstanceOf(Date);
-    expect((await stored(other.invitationId)).revoked_at).toBeNull();
+    expect((await stored(unrelated.invitationId)).revoked_at).toBeNull();
     expect((await stored(elsewhere.invitationId)).revoked_at).toBeNull();
     expect(ok(await accept(db(), w.mallory, elsewhere.token))).toBe(w.wsB);
 
     // Leaving voluntarily is no way around it either (leave, then rejoin as admin).
     const carolStale = ok(await invite(db(), w.alice, w.wsA, w.carol.email!, 'admin'));
     ok(await removeMember(db(), w.carol, w.wsA, w.carol));
-    fails(await accept(db(), w.carol, carolStale.token), 'P0002', INVALID);
+    expect(ok(await accept(db(), w.carol, carolStale.token))).toBeNull();
     expect(await membership(db(), w.wsA, w.carol)).toEqual({ role: 'member', status: 'removed' });
 
     // Only a new invitation brings them back.
@@ -431,8 +549,50 @@ describe('accept_invitation', () => {
     const w = await buildWorld(db());
     const invitation = ok(await invite(db(), w.alice, w.wsA, w.mallory.email!, 'member'));
     expect(ok(await db().affected(w.alice, `delete from public.workspaces where id = $1`, [w.wsA]))).toBe(1);
-    fails(await accept(db(), w.mallory, invitation.token), 'P0002', INVALID);
+    expect(ok(await accept(db(), w.mallory, invitation.token))).toBeNull();
     expect(ok(await db().query(w.mallory, `select * from public.my_workspaces()`))).toEqual([]);
+  });
+});
+
+describe('accept_invitation (long codes from before the 6-digit ones)', () => {
+  const oldAccept = (who: TestUser, token: string) => db().query<{ ws: string }>(who, `select public.accept_invitation($1) as ws`, [token]);
+
+  const longCode = async (w: World) => {
+    const token = randomBytes(32).toString('hex');
+    await db().admin(
+      `insert into public.workspace_invitations (workspace_id, email, role, token_hash, invited_by) values ($1, $2, 'member', $3, $4)`,
+      [w.wsA, w.mallory.email, sha256(token), w.alice.id],
+    );
+    return token;
+  };
+
+  it('says the same for a short code whether it is right or wrong, however it is wrapped', async () => {
+    const w = await buildWorld(db());
+    const short = ok(await invite(db(), w.alice, w.wsA, w.mallory.email!, 'admin'));
+    for (const who of [w.mallory, w.alice]) {
+      for (const code of [short.token, other(short.token)]) {
+        for (const text of [code, `${short.invitationId}:${code}`]) fails(await oldAccept(who, text), 'P0002', /invalid or has expired/);
+      }
+    }
+    expect(await membership(db(), w.wsA, w.mallory)).toBeUndefined();
+  });
+
+  it('needs a confirmed address, and goes by the account rather than by what the token still says', async () => {
+    const w = await buildWorld(db());
+    const token = await longCode(w);
+    await db().admin(`update auth.users set email_confirmed_at = null where id = $1`, [w.mallory.id]);
+    fails(await oldAccept(w.mallory, token), '42501', /confirm your email address/);
+    await db().admin(`update auth.users set email_confirmed_at = now(), email = $2 where id = $1`, [w.mallory.id, uniqueEmail('moved')]);
+    fails(await oldAccept(w.mallory, token), '42501', /different email address/);
+    expect(await membership(db(), w.wsA, w.mallory)).toBeUndefined();
+  });
+
+  it('still takes a long code that is waiting', async () => {
+    const w = await buildWorld(db());
+    const token = await longCode(w);
+    fails(await oldAccept(w.frank, token), '42501', /different email address/);
+    expect(only(ok(await oldAccept(w.mallory, token))).ws).toBe(w.wsA);
+    expect(await membership(db(), w.wsA, w.mallory)).toEqual({ role: 'member', status: 'active' });
   });
 });
 
@@ -440,14 +600,14 @@ describe('revoke_invitation', () => {
   it('owners and admins revoke pending invitations, which then cannot be accepted', async () => {
     const w = await buildWorld(db());
     const byOwner = ok(await invite(db(), w.alice, w.wsA, w.mallory.email!, 'admin'));
-    const byAdmin = ok(await invite(db(), w.alice, w.wsA, w.mallory.email!, 'member'));
+    const byAdmin = ok(await invite(db(), w.alice, w.wsA, w.frank.email!, 'member'));
     ok(await revokeInvitation(db(), w.alice, byOwner.invitationId));
     ok(await revokeInvitation(db(), w.bob, byAdmin.invitationId));
-    for (const invitation of [byOwner, byAdmin]) {
+    for (const [who, invitation] of [[w.mallory, byOwner], [w.frank, byAdmin]] as const) {
       expect((await stored(invitation.invitationId)).revoked_at).toBeInstanceOf(Date);
-      fails(await accept(db(), w.mallory, invitation.token), 'P0002', INVALID);
+      expect(ok(await accept(db(), who, invitation.token))).toBeNull();
+      expect(await membership(db(), w.wsA, who)).toBeUndefined();
     }
-    expect(await membership(db(), w.wsA, w.mallory)).toBeUndefined();
   });
 
   it('members, other workspaces, the invitee and strangers get "not found" and change nothing', async () => {

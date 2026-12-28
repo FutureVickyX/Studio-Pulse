@@ -103,7 +103,7 @@ export const DEFAULT_ALLOWLIST = Object.freeze([
     kinds: ['sb-secret-prefix', 'service-role-mention'],
     reason: "the workspace bundle's copy of the key-rejection rule (@studio-pulse/database config.ts)",
   },
-  ...['automation-worker', 'integration-worker', 'integrations'].map((name) => ({
+  ...['automation-worker', 'integration-worker', 'integrations', 'workspace-session'].map((name) => ({
     path: `supabase/functions/${name}/index.ts`,
     kinds: ['sb-secret-prefix', 'service-role-mention'],
     reason: "a server-only Edge function bundle: supabase-js's key-format check and the runtime name of the function's built-in service credential (Deno.env, no value)",

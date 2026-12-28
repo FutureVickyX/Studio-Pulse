@@ -17,7 +17,7 @@
   border-radius: var(--sp-radius-lg);
 }
 
-.app-hero, .app-invite-code {
+.app-hero {
   border-radius: var(--sp-radius-lg);
 }
 
@@ -95,12 +95,34 @@
 }
 
 .app-main {
+  /* Holds the text only screen readers get, which would otherwise make the window itself scroll. */
+  position: relative;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
   outline: none;
 }
+
+/* The team workspace, in the same place. Hidden it keeps its size, so nothing in it is laid out again. */
+.app-main, .app-workspace { grid-area: 1 / 2; }
+
+.app-workspace {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+}
+.app-workspace > * { grid-area: 1 / 1; }
+.app-workspace:not([data-shown]), .app-workspace__frame:not([data-open]) { visibility: hidden; }
+
+.app-workspace__frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.app-workspace__cover { padding: 28px; }
 
 /* Sidebar footer (the rest is @studio-pulse/ui/sidebar.css) -------------------------------- */
 
@@ -271,11 +293,6 @@
   max-width: 760px;
 }
 
-.app-break {
-  overflow-wrap: anywhere;
-  word-break: break-all;
-}
-
 .app-dialog-text {
   color: var(--sp-text-muted);
   font-size: var(--sp-text-md);
@@ -379,41 +396,6 @@
 
 .app-legend-below {
   margin-top: 10px;
-}
-
-/* Text twins of charts (table / list), collapsed under the chart inside a padded card body. */
-.app-chart-table {
-  margin-top: 12px;
-}
-
-.app-chart-table > summary {
-  font-size: var(--sp-text-sm);
-  padding: 8px 0 6px;
-}
-
-.app-chart-table .app-intervals {
-  padding: 0;
-}
-
-.app-chart-table .app-table th:first-child,
-.app-chart-table .app-table td:first-child {
-  padding-left: 0;
-}
-
-.app-chart-table .app-table th:last-child,
-.app-chart-table .app-table td:last-child {
-  padding-right: 0;
-}
-
-.app-chart-table .app-table-wrap,
-.app-chart-table .app-intervals {
-  max-height: 320px;
-  overflow-y: auto;
-}
-
-.app-table--compact th,
-.app-table--compact td {
-  height: 32px;
 }
 
 /* Intervals list ------------------------------------------------------------------------ */
@@ -823,17 +805,6 @@
   color: var(--sp-text-muted);
 }
 
-.app-setting__mono {
-  font-size: var(--sp-text-sm);
-  overflow-wrap: anywhere;
-}
-
-.app-setting__mono code {
-  font-size: var(--sp-text-xs);
-  color: var(--sp-text-muted);
-  word-break: break-all;
-}
-
 .app-number {
   display: inline-flex;
   align-items: center;
@@ -1033,9 +1004,6 @@
 .app-running__item {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    'exe badge'
-    'path badge';
   align-items: center;
   column-gap: 10px;
   width: 100%;
@@ -1057,29 +1025,15 @@
 }
 
 /* Already recognised: still selectable (a custom entry outranks a built-in on a tie), but quieter. */
-.app-running__item[data-matched='true'] .app-running__exe {
+.app-running__item[data-matched='true'] .app-running__name {
   color: var(--sp-text-muted);
 }
 
-.app-running__exe {
-  grid-area: exe;
+.app-running__name {
   font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.app-running__path {
-  grid-area: path;
-  font-size: var(--sp-text-xs);
-  color: var(--sp-text-faint);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .app-running__item .sp-badge {
-  grid-area: badge;
   max-width: 220px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1176,14 +1130,14 @@
 }
 
 /* Eyebrow labels over each value. */
-:is(.app-facts, .app-fact) dt {
+.app-facts dt {
   font-size: var(--sp-text-sm);
   font-weight: 500;
   color: var(--sp-text-faint);
   margin-bottom: 4px;
 }
 
-:is(.app-facts, .app-fact) dd {
+.app-facts dd {
   margin: 0;
   color: var(--sp-text);
   min-width: 0;
@@ -1527,37 +1481,6 @@
   color: var(--sp-text-muted);
 }
 
-/* Explicit consent for history recorded while signed out: a flat panel in the accent tint. */
-.app-consent {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 16px;
-  border: var(--sp-hairline) solid var(--sp-accent-border);
-  background: var(--sp-accent-soft);
-}
-
-.app-consent__title {
-  font-size: var(--sp-text-sm);
-  font-weight: 600;
-  color: var(--sp-text);
-}
-
-.app-consent__text {
-  color: var(--sp-text);
-  max-width: 640px;
-}
-
-.app-consent__hint {
-  font-size: var(--sp-text-md);
-  color: var(--sp-text-muted);
-  max-width: 640px;
-}
-
-.app-consent .app-button-row {
-  margin-top: 4px;
-}
-
 .app-cloud__select {
   width: 300px;
   max-width: 100%;
@@ -1572,79 +1495,4 @@
 
 .app-cloud__form .app-list-title {
   margin: 0;
-}
-
-.app-cloud__detail {
-  margin-top: 8px;
-}
-
-.app-cloud__note-actions {
-  margin-top: 12px;
-}
-
-.app-cloud__note-actions:empty {
-  display: none;
-}
-
-.app-facts__note {
-  margin-top: 4px;
-  font-size: var(--sp-text-md);
-  color: var(--sp-text-faint);
-  max-width: 420px;
-}
-
-.app-invite {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 150px auto;
-  align-items: end;
-  gap: 12px;
-  max-width: 640px;
-}
-
-.app-invite__submit {
-  display: flex;
-}
-
-@media (max-width: 760px) {
-  .app-invite {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-.app-invite-code {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 16px;
-  padding: 16px;
-  border: var(--sp-hairline) solid var(--sp-border-strong);
-  background: var(--sp-surface-2);
-  max-width: 720px;
-}
-
-/* Holds the invitee's email and the workspace name: sentence case. */
-.app-invite-code__title {
-  color: var(--sp-text);
-}
-
-.app-invite-code__row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.app-invite-code__value {
-  flex: 1;
-  min-width: 0;
-}
-
-.app-invite-code__notes {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-left: 18px;
-  list-style: disc;
-  font-size: var(--sp-text-md);
-  color: var(--sp-text-muted);
 }

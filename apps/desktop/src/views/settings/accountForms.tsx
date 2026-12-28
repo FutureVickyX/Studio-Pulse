@@ -194,9 +194,7 @@ export function AuthCard({
             </span>
           ) : null}
         </div>
-        <p className="app-footnote">
-          Studio Pulse never stores your password. It keeps only a sign-in session, in Windows Credential Manager.
-        </p>
+        <p className="app-footnote">Studio Pulse never stores your password.</p>
       </form>
     </Card>
   );
@@ -240,8 +238,8 @@ export function SignOutDialog({ onClose }: { onClose: () => void }) {
         Intervals that haven’t uploaded yet stay here and upload the next time you sign in with this account.
       </p>
       <p className="app-dialog-text">
-        While you’re logged out, new intervals are kept on this device only. Nothing is deleted locally or in your
-        workspaces.
+        While you’re logged out, new intervals stay on this device. They upload to the workspace of whoever signs in here
+        next. Nothing is deleted locally or in your workspaces.
       </p>
     </Dialog>
   );

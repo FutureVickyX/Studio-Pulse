@@ -51,8 +51,8 @@ export function ExportSettings() {
           </Button>
         </div>
         {result ? (
-          <Banner tone="success" compact title={`Exported ${plural(result.count, 'interval', 'intervals')}`}>
-            <code className="sp-mono app-break">{result.path}</code>
+          <Banner tone="success" compact>
+            Exported {plural(result.count, 'interval', 'intervals')} to the file you chose.
           </Banner>
         ) : null}
         {result === null ? <p className="app-setting__status" role="status">Export cancelled. Nothing was saved.</p> : null}

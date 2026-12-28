@@ -17,6 +17,7 @@ import {
   toolReports,
 } from '../../../apps/web/src/lib/api';
 import type { AnalyticsSummaryParams, MySession, MySessionsQuery } from '../../../apps/web/src/lib/api';
+import { newestSessions } from '../../../apps/web/src/views/analytics/newestSessions';
 import { ProblemError, REPORT_NEEDS_MIGRATION, REPORT_TOO_SLOW } from '../../../apps/web/src/lib/errors';
 
 const WS = '0190a7f0-1111-7000-8000-00000000abcd';
@@ -633,6 +634,31 @@ describe('my sessions, page after page (keyset)', () => {
     ];
     const { sessions } = await listAllMySessions(server(rows).client, RANGE, 100);
     expect(ids(sessions)).toEqual([idOf(4), idOf(1), idOf(2), idOf(8)]);
+  });
+
+  it('reads the newest eleven sessions of each application, under the same filters, in few requests', async () => {
+    const apps = ['figma', 'blender', 'photoshop', 'miro'];
+    const rows = Array.from({ length: 60 }, (_, i) => session(i, i, { application_id: apps[i % 4]!, ...(i === 56 ? { project_id: PROJECT } : {}) }));
+    const few = server(rows);
+    const newest = await newestSessions(few.client, { ...RANGE, unattributedOnly: true }, apps);
+    expect([...newest.keys()]).toEqual(apps);
+    expect(ids(newest.get('blender') ?? [])).toEqual(Array.from({ length: 11 }, (_, i) => idOf(57 - i * 4)));
+    expect(ids(newest.get('figma') ?? [])[0]).toBe(idOf(52)); // 56 has a project
+    expect(few.requests).toHaveLength(1);
+
+    // More than one request holds: those with too few among the newest are asked for on their own.
+    const many = server(Array.from({ length: 400 }, (_, i) => session(i, i, { application_id: i < 20 ? 'blender' : i === 390 ? 'miro' : 'figma' })));
+    const all = await newestSessions(many.client, RANGE, ['blender', 'figma', 'miro']);
+    expect(ids(all.get('figma') ?? [])).toHaveLength(11);
+    expect(ids(all.get('miro') ?? [])).toEqual([idOf(390)]);
+    expect(ids(all.get('blender') ?? [])).toEqual(Array.from({ length: 11 }, (_, i) => idOf(19 - i)));
+    expect(many.requests.map((request) => request.limit)).toEqual([200, 11, 11]);
+
+    // Applications the report has no time for are found among the sessions.
+    const unreported = server(rows);
+    expect([...(await newestSessions(unreported.client, RANGE, ['miro'])).keys()].sort()).toEqual([...apps].sort());
+    expect(unreported.requests).toHaveLength(1);
+    expect((await newestSessions(server([]).client, RANGE, [])).size).toBe(0);
   });
 
   it('unattributedOnly keeps sessions with neither a project nor a task', async () => {

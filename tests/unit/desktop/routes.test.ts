@@ -8,10 +8,11 @@ import {
   navItemForDigit,
   resolveNavigation,
   sectionOf,
-  sidebarSection,
   SETTINGS_TABS,
   settingsRoute,
   settingsTabOf,
+  settingsTabs,
+  visibleRoute,
 } from '../../../apps/desktop/src/lib/routes';
 
 /** Every `Route` in shared-types (the `app://navigate` contract). */
@@ -21,32 +22,29 @@ const ALL_ROUTES: readonly Route[] = [
   'notes',
   'projects',
   'time',
-  'team',
   'settings',
   'settings/general',
   'settings/appearance',
   'settings/tracking',
   'settings/applications',
   'settings/export',
-  'settings/workspace',
   'settings/profile',
 ];
 
 describe('NAV_ITEMS', () => {
-  it('is Home, Tasks, Notes, Projects, Activities, Team, Settings on Ctrl+1…7 (architecture §12)', () => {
+  it('is Home, Tasks, Notes, Projects, Activities on Ctrl+1…5 and Settings on Ctrl+7 (architecture §12)', () => {
     expect(NAV_ITEMS.map((item) => [item.section, item.digit])).toEqual([
       ['home', 1],
       ['tasks', 2],
       ['notes', 3],
       ['projects', 4],
       ['time', 5],
-      ['team', 6],
       ['settings', 7],
     ]);
   });
 
-  it('in-app pages are Home, Activities, Team and Settings; Tasks, Notes and Projects open the team workspace', () => {
-    expect(NAV_ITEMS.filter((item) => item.available).map((item) => item.section)).toEqual(['home', 'time', 'team', 'settings']);
+  it('in-app pages are Home, Activities and Settings; Tasks, Notes and Projects open the team workspace', () => {
+    expect(NAV_ITEMS.filter((item) => item.available).map((item) => item.section)).toEqual(['home', 'time', 'settings']);
     expect(NAV_ITEMS.filter((item) => item.workspace).map((item) => [item.section, item.workspace])).toEqual([
       ['tasks', 'tasks'],
       ['notes', 'notes'],
@@ -60,12 +58,6 @@ describe('Desktop sidebar', () => {
     expect(navItemForDigit(5)).toMatchObject({ label: 'Activities', section: 'time', available: true });
     expect(resolveNavigation('home', 'time')).toBe('time');
   });
-
-  it('selects Team on the membership page and the settings icon for other settings', () => {
-    expect(sidebarSection(resolveNavigation('home', 'team'))).toBe('team');
-    expect(sidebarSection('settings/profile')).toBe('settings');
-    expect(sidebarSection('time')).toBe('time');
-  });
 });
 
 describe('isRoute', () => {
@@ -73,7 +65,7 @@ describe('isRoute', () => {
     expect(isRoute(route)).toBe(true);
   });
 
-  it.each([['settings/unknown'], ['settings/sync'], ['settings/about'], ['settings/privacy'], ['Home'], [''], ['/home'], ['settings/'], [null], [undefined], [7], [{ route: 'home' }]])(
+  it.each([['settings/unknown'], ['team'], ['settings/workspace'], ['settings/sync'], ['settings/about'], ['settings/privacy'], ['Home'], [''], ['/home'], ['settings/'], [null], [undefined], [7], [{ route: 'home' }]])(
     'rejects %o (untrusted navigate payloads)',
     (value) => {
       expect(isRoute(value)).toBe(false);
@@ -113,7 +105,6 @@ describe('isSectionAvailable', () => {
     ['notes', false],
     ['projects', false],
     ['time', true],
-    ['team', true],
     ['settings', true],
   ] as const)('%s → %s', (section, available) => {
     expect(isSectionAvailable(section)).toBe(available);
@@ -136,14 +127,12 @@ describe('resolveNavigation', () => {
     expect(resolveNavigation('settings/profile', requested)).toBe('settings/profile');
   });
 
-  it('opens the membership page for Team, which has the same name as a tab of Settings', () => {
-    expect(resolveNavigation('home', 'team')).toBe('settings/workspace');
-    expect(SETTINGS_TABS.find(({ tab }) => tab === 'workspace')?.label).toBe(navItemForDigit(6)?.label);
+  it('allows the profile tab', () => {
+    expect(resolveNavigation('home', 'settings/profile')).toBe('settings/profile');
   });
 
-  it('allows the workspace and profile settings tabs', () => {
-    expect(resolveNavigation('home', 'settings/workspace')).toBe('settings/workspace');
-    expect(resolveNavigation('home', 'settings/profile')).toBe('settings/profile');
+  it.each(['team', 'nowhere'])('stays where it is for a page that doesn’t exist (%s)', (requested) => {
+    expect(resolveNavigation('time', requested as Route)).toBe('time');
   });
 
   it('never resolves to an unavailable section, from any route', () => {
@@ -155,16 +144,43 @@ describe('resolveNavigation', () => {
   });
 });
 
+describe('without an account', () => {
+  const device = ['general', 'appearance', 'tracking', 'applications', 'export'];
+
+  it('Settings has no Profile; it offers to sign in once that is known', () => {
+    for (const state of ['signedIn', 'sessionExpired'] as const) expect(settingsTabs(state)).toEqual(SETTINGS_TABS);
+    for (const state of ['signedOut', 'notConfigured'] as const) {
+      expect(settingsTabs(state).map(({ tab }) => tab)).toEqual([...device, 'profile']);
+      expect(settingsTabs(state).at(-1)?.label).toBe('Sign in');
+    }
+    expect(settingsTabs(undefined).map(({ tab }) => tab)).toEqual(device);
+  });
+
+  it('the profile’s page is where you sign in, and isn’t shown before that is known', () => {
+    expect(visibleRoute('settings/profile', 'signedOut')).toBe('settings/profile');
+    expect(visibleRoute('settings/profile', undefined)).toBe('settings/general');
+  });
+
+  it('always shows a page Settings lists, and changes no other', () => {
+    for (const state of ['signedIn', 'sessionExpired', 'signedOut', 'notConfigured', undefined] as const) {
+      for (const route of ALL_ROUTES) {
+        const shown = visibleRoute(route, state);
+        const tab = settingsTabOf(shown);
+        if (tab) expect(settingsTabs(state).map((item) => item.tab)).toContain(tab);
+        if (route !== 'settings/profile') expect(shown).toBe(route);
+      }
+    }
+  });
+});
+
 describe('navItemForDigit', () => {
-  it('finds the item for 1…7', () => {
-    for (let digit = 1; digit <= 7; digit += 1) {
+  it('finds the item for 1…5 and 7', () => {
+    for (const digit of [1, 2, 3, 4, 5, 7]) {
       expect(navItemForDigit(digit)?.digit).toBe(digit);
     }
   });
 
   it('returns undefined for other digits', () => {
-    expect(navItemForDigit(0)).toBeUndefined();
-    expect(navItemForDigit(8)).toBeUndefined();
-    expect(navItemForDigit(9)).toBeUndefined();
+    for (const digit of [0, 6, 8, 9]) expect(navItemForDigit(digit), String(digit)).toBeUndefined();
   });
 });

@@ -573,7 +573,7 @@ export function publishFailure(problem: Problem): { readonly withdraw: boolean; 
         maybeStored: true,
         problem: {
           ...problem,
-          message: 'Couldn’t reach Supabase, so the report may not have been published. It’s safe to publish again: if it was, you get that same report, not a copy.',
+          message: 'Couldn’t reach Studio Pulse, so the report may not have been published. It’s safe to publish again: if it was, you get that same report, not a copy.',
         },
       };
     default:

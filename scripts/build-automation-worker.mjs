@@ -14,6 +14,7 @@ const FUNCTIONS=[
   {name:'automation-worker',entry:'server/automation/entry.ts',source:'server/automation'},
   {name:'integration-worker',entry:'server/integrations/workerEntry.ts',source:'server/integrations'},
   {name:'integrations',entry:'server/integrations/apiEntry.ts',source:'server/integrations'},
+  {name:'workspace-session',entry:'server/session/entry.ts',source:'server/session'},
 ];
 const connector=process.argv.includes('--connector');
 const root=fileURLToPath(new URL('../',import.meta.url));

@@ -22,7 +22,7 @@ export type {
   TextAreaProps,
   TextInputProps,
 } from './controls';
-export { Badge, Banner, Card, Disclosure, EmptyState, Kbd, Skeleton, SkeletonLines, StatusDot } from './layout';
+export { Badge, Banner, Card, EmptyState, Kbd, Skeleton, SkeletonLines, StatusDot } from './layout';
 export type { BadgeTone, BannerProps, BannerTone, CardProps, StatusTone } from './layout';
 export { Dialog, InfoTip, Menu, Tooltip, placeFloating } from './overlay';
 export { Separator, type SeparatorProps } from './Separator';
@@ -65,5 +65,5 @@ export { AppearancePanel, type AppearancePanelProps } from './AppearancePanel';
 export { DEFAULT_APPEARANCE, parseAppearance, TEXT_SIZE, useAppearance, useApplyAppearance, useDeviceTheme } from './appearance';
 export type { Appearance, Density, ThemeChoice } from './appearance';
 export { CopyText, PanelRow, SplitPanel } from './panel';
-export { usePreference } from './prefs';
-export { nextSetupTask, SetupChecklist, Stepper, type SetupTask } from './setup';
+export { storePreference, usePreference } from './prefs';
+export { nextSetupTask, parseSkipped, SetupChecklist, Stepper, withoutSkipped, type SetupTask } from './setup';

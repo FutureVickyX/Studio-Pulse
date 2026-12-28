@@ -86,14 +86,14 @@ describe('notification and automation screens',()=>{
     expect(html).toContain('Preferred time zone');
     expect(html).not.toContain('Save workspace rules');
     expect(html).not.toContain('Recent automation outcomes');
-    expect(html).toContain('does not install or verify the server scheduler');
+    expect(html).toContain('not by email or as Windows notifications');
   });
   it('exposes safe operational outcomes and rule controls for administrators',()=>{
     state.role='admin';
     const html=renderToStaticMarkup(createElement(AutomationView));
     expect(html).toContain('Recent automation outcomes');
     expect(html).toContain('Save workspace rules');
-    expect(html).toContain('without private payloads');
+    expect(html).toContain('Not what they said, or to whom.');
     expect(html).not.toContain('SUPABASE_SERVICE_ROLE_KEY');
   });
   it('lists outcomes in the shared accessible table with readable labels and no private timing',()=>{
@@ -106,7 +106,7 @@ describe('notification and automation screens',()=>{
     const html=renderToStaticMarkup(createElement(AutomationView));
     expect(html).toContain('role="region"');
     expect(html).toContain('tabindex="0"');
-    expect(html).toContain('Recent automation jobs');
+    expect(html).toContain('<caption');
     expect(html).toContain('Due soon');
     expect(html).toContain('Awaiting review');
     expect(html).not.toContain('due_soon');
@@ -114,7 +114,8 @@ describe('notification and automation screens',()=>{
     expect(html).toContain('Scheduled');
     // An older server's 'skipped' is shown as processed, never as a distinct (preference-revealing) state.
     expect(html).not.toContain('Skipped');
-    expect(html).toContain('delivery_failed');
+    expect(html).toContain('Couldn’t be delivered');
+    expect(html).not.toContain('delivery_failed');
     // Day-level creation renders as that date in every viewer zone, with no time of day.
     expect(html).toContain(formatDay('2026-11-18'));
     expect(html).toContain(formatDay('2026-11-17'));

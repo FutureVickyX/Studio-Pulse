@@ -44,19 +44,28 @@ pub struct StartupStatus {
     pub registered: bool,
     pub approved_by_windows: Option<bool>,
     pub points_to_current_executable: bool,
-    pub command: Option<String>,
-    pub is_development_build: bool,
-    pub message: Option<String>,
 }
 
+/// The text is for people; [`StartupError::detail`] is for the log.
 #[derive(Debug, thiserror::Error)]
 pub enum StartupError {
-    #[error("Windows registry error: {0}")]
+    #[error("Windows didn't let Studio Pulse read or change this setting.")]
     Registry(String),
-    #[error("startup registration could not be verified: {0}")]
+    #[error("The change didn't take effect. Try again.")]
     Verification(String),
-    #[error("launch at login is only supported on Windows")]
+    #[error("Launch at login is only available on Windows.")]
     Unsupported,
+}
+
+impl StartupError {
+    /// What failed, naming registry keys and values but never the command: it holds the user's
+    /// profile path.
+    pub fn detail(&self) -> &str {
+        match self {
+            Self::Registry(detail) | Self::Verification(detail) => detail,
+            Self::Unsupported => "not supported on this platform",
+        }
+    }
 }
 
 /// The `StartupApproved` value Explorer writes for an enabled entry: flag byte `0x02` followed by
@@ -207,73 +216,20 @@ fn normalize_path_text(text: &str) -> String {
 
 /// Interpret a registration for the executable `exe`.
 fn evaluate(registration: &Registration, exe: &Path) -> StartupStatus {
-    evaluate_with(registration, exe, cfg!(debug_assertions))
-}
-
-fn evaluate_with(
-    registration: &Registration,
-    exe: &Path,
-    is_development_build: bool,
-) -> StartupStatus {
     let registered = registration.run_present;
     let approved_by_windows = registration.approved.as_deref().and_then(approved_state);
-    let registered_exe = registration.command.as_deref().and_then(command_executable);
-    let points_to_current_executable =
-        registered_exe.is_some_and(|path| same_executable(Path::new(path), exe));
+    let points_to_current_executable = registration
+        .command
+        .as_deref()
+        .and_then(command_executable)
+        .is_some_and(|path| same_executable(Path::new(path), exe));
     let enabled = registered && approved_by_windows != Some(false) && points_to_current_executable;
-    let message = (registered && !enabled).then(|| {
-        explain(
-            approved_by_windows,
-            points_to_current_executable,
-            registered_exe,
-            is_development_build,
-        )
-    });
     StartupStatus {
         enabled,
         registered,
         approved_by_windows,
         points_to_current_executable,
-        command: registration.command.clone(),
-        is_development_build,
-        message,
     }
-}
-
-/// Why a registered entry is not effective, for the settings page.
-fn explain(
-    approved_by_windows: Option<bool>,
-    points_to_current_executable: bool,
-    registered_exe: Option<&str>,
-    is_development_build: bool,
-) -> String {
-    let mut parts = Vec::new();
-    if approved_by_windows == Some(false) {
-        parts.push(
-            "Windows has disabled Studio Pulse in Startup apps (Task Manager or Settings > Apps > \
-             Startup). Turning launch at login on here enables it again."
-                .to_string(),
-        );
-    }
-    if !points_to_current_executable {
-        parts.push(match registered_exe {
-            Some(path) => format!(
-                "Registered for a different copy at {path}. Turn launch at login on to register \
-                 this copy instead."
-            ),
-            None => "The startup entry has a command Studio Pulse does not recognise. Turn launch \
-                     at login on to replace it."
-                .to_string(),
-        });
-        if is_development_build {
-            parts.push(
-                "This is a development build, which runs from a different path than the installed \
-                 app."
-                    .to_string(),
-            );
-        }
-    }
-    parts.join(" ")
 }
 
 /// Read-back check after [`enable`]: the exact command and an "enabled" StartupApproved flag.
@@ -282,9 +238,10 @@ fn verify_enabled(registration: &Registration, expected_command: &str) -> Result
         Some(command) if command == expected_command => {}
         Some(_) => {
             // The values are deliberately not included: the command contains the user's
-            // profile path, and this message is logged and shown in the UI.
+            // profile path, and this message is logged.
             return Err(
-                "the Run value reads back differently from what was written (another program may                  have changed it)"
+                "the Run value reads back differently from what was written (another program may \
+                 have changed it)"
                     .to_string(),
             );
         }
@@ -528,7 +485,7 @@ mod tests {
 
     #[test]
     fn not_registered() {
-        let status = evaluate_with(&registration(None, None), Path::new(CURRENT), false);
+        let status = evaluate(&registration(None, None), Path::new(CURRENT));
         assert_eq!(
             status,
             StartupStatus {
@@ -536,109 +493,69 @@ mod tests {
                 registered: false,
                 approved_by_windows: None,
                 points_to_current_executable: false,
-                command: None,
-                is_development_build: false,
-                message: None,
             }
         );
         // A leftover approval flag alone does not count as registered.
-        let status = evaluate_with(
+        let status = evaluate(
             &registration(None, Some(&disabled_by_task_manager())),
             Path::new(CURRENT),
-            false,
         );
         assert!(!status.registered && !status.enabled);
         assert_eq!(status.approved_by_windows, Some(false));
-        assert_eq!(status.message, None);
     }
 
     #[test]
     fn registered_and_approved_is_enabled() {
         let command = command_line(Path::new(CURRENT));
-        let status = evaluate_with(
+        let status = evaluate(
             &registration(Some(&command), Some(&APPROVED_ENABLED_VALUE)),
             Path::new(CURRENT),
-            false,
         );
         assert!(status.enabled && status.registered && status.points_to_current_executable);
         assert_eq!(status.approved_by_windows, Some(true));
-        assert_eq!(status.command.as_deref(), Some(command.as_str()));
-        assert_eq!(status.message, None);
     }
 
     #[test]
     fn registered_without_approval_flag_is_enabled() {
         let command = command_line(Path::new(CURRENT));
-        let status = evaluate_with(
-            &registration(Some(&command), None),
-            Path::new(CURRENT),
-            false,
-        );
+        let status = evaluate(&registration(Some(&command), None), Path::new(CURRENT));
         assert!(status.enabled);
         assert_eq!(status.approved_by_windows, None);
     }
 
     #[test]
-    fn disabled_by_windows_is_explained() {
+    fn disabled_by_windows_is_off() {
         let command = command_line(Path::new(CURRENT));
-        let status = evaluate_with(
+        let status = evaluate(
             &registration(Some(&command), Some(&disabled_by_task_manager())),
             Path::new(CURRENT),
-            false,
         );
         assert!(status.registered && !status.enabled);
         assert_eq!(status.approved_by_windows, Some(false));
-        let message = status.message.expect("message");
-        assert!(
-            message.contains("Windows has disabled Studio Pulse"),
-            "{message}"
-        );
     }
 
     #[test]
-    fn other_copy_is_explained() {
+    fn another_copy_is_off() {
         let other = r#""D:\Portable\Studio Pulse.exe" --autostart"#;
-        let status = evaluate_with(
+        let status = evaluate(
             &registration(Some(other), Some(&APPROVED_ENABLED_VALUE)),
             Path::new(CURRENT),
-            false,
         );
         assert!(status.registered && !status.enabled && !status.points_to_current_executable);
-        let message = status.message.expect("message");
-        assert!(
-            message.contains(r"Registered for a different copy at D:\Portable\Studio Pulse.exe"),
-            "{message}"
-        );
-        assert!(!message.contains("development build"));
-
-        let dev = evaluate_with(&registration(Some(other), None), Path::new(CURRENT), true);
-        assert!(dev.is_development_build);
-        assert!(dev.message.expect("message").contains("development build"));
     }
 
     #[test]
-    fn unparseable_or_non_text_command_is_explained() {
-        let status = evaluate_with(&registration(Some(""), None), Path::new(CURRENT), false);
+    fn unparseable_or_non_text_command_is_off() {
+        let status = evaluate(&registration(Some(""), None), Path::new(CURRENT));
         assert!(status.registered && !status.enabled);
-        assert!(status
-            .message
-            .expect("message")
-            .contains("does not recognise"));
 
         let non_text = Registration {
             run_present: true,
             command: None,
             approved: None,
         };
-        let status = evaluate_with(&non_text, Path::new(CURRENT), false);
-        assert!(status.registered && !status.enabled && status.command.is_none());
-        assert!(status.message.is_some());
-    }
-
-    #[test]
-    fn development_flag_follows_the_build_profile() {
-        let status = evaluate(&registration(None, None), Path::new(CURRENT));
-        assert_eq!(status.is_development_build, cfg!(debug_assertions));
+        let status = evaluate(&non_text, Path::new(CURRENT));
+        assert!(status.registered && !status.enabled);
     }
 
     #[test]
@@ -683,8 +600,22 @@ mod tests {
     }
 
     #[test]
+    fn what_goes_wrong_is_said_in_plain_words() {
+        for err in [
+            StartupError::Registry(r"could not open HKCU\Software: Access is denied.".into()),
+            StartupError::Verification("the Run value is missing after writing it".into()),
+        ] {
+            let text = err.to_string();
+            assert!(
+                !text.contains("HKCU") && !text.contains("Run value"),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
     fn status_serializes_in_camel_case() {
-        let status = evaluate_with(&registration(None, None), Path::new(CURRENT), true);
+        let status = evaluate(&registration(None, None), Path::new(CURRENT));
         let json = serde_json::to_value(&status).expect("serialize");
         assert_eq!(
             json,
@@ -693,9 +624,6 @@ mod tests {
                 "registered": false,
                 "approvedByWindows": null,
                 "pointsToCurrentExecutable": false,
-                "command": null,
-                "isDevelopmentBuild": true,
-                "message": null,
             })
         );
     }

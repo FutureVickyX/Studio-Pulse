@@ -3,9 +3,9 @@ import type { ReactNode } from 'react';
 import type { AccountStatus, Route, WorkspaceSection } from '@studio-pulse/shared-types';
 import { currentTimeZone, formatDayLabel, formatDuration, groupActivityByHour } from '@studio-pulse/time-engine';
 import {
-  ActivityGrid, Dialog, IconApps, IconBell, IconChart, IconCheckCircle, IconClock, IconExternal, IconHome,
-  IconKeyboard, IconLock, IconMonitor, IconNotes, IconProjects, IconPulse, IconSettings, IconSignOut, IconTasks, IconTeam,
-  IconUser, SearchInput, Separator, SidebarAlert, SidebarFrame, SidebarNav, SidebarProfile, SidebarRetry, SidebarTip, StatusDot,
+  ActivityGrid, Dialog, IconApps, IconBell, IconChart, IconCheckCircle, IconClock, IconHome,
+  IconKeyboard, IconNotes, IconProjects, IconPulse, IconSettings, IconSignOut, IconTasks, IconUser,
+  SearchInput, Separator, SidebarAlert, SidebarFrame, SidebarNav, SidebarProfile, SidebarRetry, SidebarTip, StatusDot,
 } from '@studio-pulse/ui';
 import type { MenuItem, NavItem, SidebarControls } from '@studio-pulse/ui';
 import { LiveDuration, StatusLabel } from '../components/common';
@@ -13,16 +13,16 @@ import { PauseControl } from '../components/PauseControl';
 import { useAccount, useSyncStatus } from '../hooks/useCloud';
 import { useReport } from '../hooks/useEvents';
 import { useAppInfo, useNow, useTrackerStatus } from '../hooks/useLive';
-import { selectedWorkspace } from '../lib/account';
+import { accountName, hasAccount, selectedWorkspace } from '../lib/account';
 import { clockTime, count, duration, UI_LOCALE } from '../lib/format';
-import { NAV_ITEMS, SETTINGS_TABS, settingsRoute, settingsTabOf, sidebarSection } from '../lib/routes';
+import { NAV_ITEMS, sectionOf, settingsRoute, settingsTabOf, settingsTabs } from '../lib/routes';
 import { describeStatus, hasLiveSession, lastSessionMs } from '../lib/status';
 import { sidebarSyncLabel } from '../lib/sync';
 import { SignOutDialog } from '../views/settings/accountForms';
 
 const icons = {
   home: IconHome, tasks: IconTasks, notes: IconNotes, projects: IconProjects,
-  time: IconPulse, team: IconTeam, settings: IconSettings,
+  time: IconPulse, settings: IconSettings,
 };
 
 /** For the page search. Notifications is listed in the profile menu instead of the navigation. */
@@ -36,16 +36,15 @@ interface SidebarProps {
   controls: SidebarControls;
   route: Route;
   onNavigate: (route: Route) => void;
-  onOpenWorkspace: (section: WorkspaceSection, browser?: boolean) => void;
+  /** The team workspace is showing, on this page (null: one that isn't listed here). */
+  workspaceShown: boolean;
+  workspacePage: WorkspaceSection | null;
+  onOpenWorkspace: (section: WorkspaceSection) => void;
   searchOpen: boolean;
   onSearch: (open: boolean) => void;
-  linkError: string | null;
   onShowShortcuts: () => void;
   shortcutError: string | null;
 }
-
-/** Under Settings and in the page search. The workspace tab is the Team page, listed on its own. */
-const settingsPages = SETTINGS_TABS.filter(({ tab }) => tab !== 'workspace');
 
 /** A page search result. */
 interface Destination {
@@ -56,13 +55,18 @@ interface Destination {
 }
 
 export function Sidebar({
-  controls, route, onNavigate, onOpenWorkspace, searchOpen, onSearch, linkError, onShowShortcuts, shortcutError,
+  controls, route, onNavigate, workspaceShown, workspacePage, onOpenWorkspace, searchOpen, onSearch, onShowShortcuts, shortcutError,
 }: SidebarProps) {
   const [loggingOut, setLoggingOut] = useState(false);
   const { collapsed } = controls;
   const info = useAppInfo();
   const linked = Boolean(info.data?.workspaceUrl);
-  const section = sidebarSection(route);
+  const section = workspaceShown ? null : sectionOf(route);
+  const account = useAccount();
+  // The profile and the team workspace exist only with an account.
+  const user = account.data && hasAccount(account.data.state) ? account.data : null;
+  /** Under Settings and in the page search. */
+  const settingsPages = settingsTabs(account.data?.state);
 
   const local = NAV_ITEMS.filter((item) => item.available).map((item): NavItem => {
     const Icon = icons[item.section];
@@ -79,8 +83,8 @@ export function Sidebar({
     };
   });
   const team = workspacePages.map(([target, label, Icon]): NavItem => ({
-    id: target, label, icon: <Icon size={18} />, disabled: !linked,
-    title: linked ? `Open ${label} in the workspace window` : info.data ? `${label} isn’t available in this build` : label,
+    id: target, label, icon: <Icon size={18} />, disabled: !linked, current: workspacePage === target,
+    title: linked || !info.data ? label : `${label} isn’t available in this build`,
     onSelect: () => onOpenWorkspace(target),
   }));
 
@@ -89,17 +93,7 @@ export function Sidebar({
   }));
   const pages: Destination[] = [
     ...results('This device', local),
-    // The rest are links on the Team page and in Settings › Profile; the sidebar leaves them out.
-    ...(linked ? [
-      ...results('Team workspace', team),
-      { name: 'Automation', group: 'Team workspace', icon: <IconSettings size={18} />, open: () => onOpenWorkspace('automation') },
-      { name: 'Workspace settings', group: 'Team workspace', icon: <IconTeam size={18} />, open: () => onOpenWorkspace('workspaceSettings') },
-      { name: 'Password and security', group: 'Team workspace', icon: <IconLock size={18} />, open: () => onOpenWorkspace('security') },
-      {
-        name: 'Open workspace in browser', group: 'Team workspace', icon: <IconExternal size={18} />,
-        open: () => onOpenWorkspace('overview', true),
-      },
-    ] : []),
+    ...(user && linked ? results('Team workspace', team) : []),
     ...settingsPages.map(({ label, tab }) => ({
       name: label, group: 'Settings', icon: <IconSettings size={18} />, open: () => onNavigate(settingsRoute(tab)),
     })),
@@ -114,22 +108,28 @@ export function Sidebar({
           <>
             <TrackerFooter collapsed={collapsed} />
             {shortcutError && <SidebarAlert>{shortcutError}</SidebarAlert>}
-            {/* Here rather than beside the team pages, which can be scrolled out of sight. */}
-            {linkError && <SidebarAlert>{linkError}</SidebarAlert>}
-            <Profile linked={linked} unlinked={Boolean(info.data) && !linked} onNavigate={onNavigate}
-              onOpenWorkspace={onOpenWorkspace} onLogOut={() => setLoggingOut(true)} />
+            {user
+              ? <Profile user={user} error={account.error} linked={linked} unlinked={Boolean(info.data) && !linked}
+                  onNavigate={onNavigate} onOpenWorkspace={onOpenWorkspace} onLogOut={() => setLoggingOut(true)} />
+              : account.data?.state === 'signedOut' ? <SignIn collapsed={collapsed} onClick={() => onNavigate('settings/profile')} />
+                : !account.data && account.error ? <SidebarRetry label="Retry account status" onClick={() => void account.reload()} />
+                  : null}
           </>
         }
       >
         <LocalActivity onOpen={() => onNavigate('time')} />
         <Separator />
         <SidebarNav label="Main" labelHidden items={local} />
-        <Separator />
-        <SidebarNav label="Team workspace" items={team.filter((page) => page.id !== 'notifications')}>
-          {!linked && (info.error
-            ? <SidebarRetry label="Retry workspace link" onClick={() => void info.reload()} />
-            : info.data && !collapsed ? <p className="web-side-note">Workspace links are unavailable in this build.</p> : null)}
-        </SidebarNav>
+        {user && (
+          <>
+            <Separator />
+            <SidebarNav label="Team workspace" items={team.filter((page) => page.id !== 'notifications')}>
+              {!linked && (info.error
+                ? <SidebarRetry label="Retry workspace link" onClick={() => void info.reload()} />
+                : info.data && !collapsed ? <p className="web-side-note">The team workspace isn’t available in this build.</p> : null)}
+            </SidebarNav>
+          </>
+        )}
       </SidebarFrame>
       {searchOpen && <PageSearch pages={pages} close={() => onSearch(false)} />}
       {loggingOut && <SignOutDialog onClose={() => setLoggingOut(false)} />}
@@ -189,49 +189,58 @@ function TrackerFooter({ collapsed }: { collapsed: boolean }) {
   );
 }
 
-interface ProfileProps extends Pick<SidebarProps, 'onNavigate' | 'onOpenWorkspace'> {
+/** Signed out, in the profile's place. */
+function SignIn({ collapsed, onClick }: { collapsed: boolean; onClick: () => void }) {
+  return (
+    <SidebarTip text="Sign in">
+      <button type="button" className="web-side-card" title={collapsed ? undefined : 'Sign in to share your time with a workspace'} onClick={onClick}>
+        <span className="web-side-avatar" aria-hidden="true"><IconUser size={17} /></span>
+        <span className={collapsed ? 'sp-visually-hidden' : 'web-side-name'}>Sign in</span>
+      </button>
+    </SidebarTip>
+  );
+}
+
+interface ProfileMenuProps extends Pick<SidebarProps, 'onNavigate' | 'onOpenWorkspace'> {
   linked: boolean;
   /** Known to have no workspace link, as opposed to not known yet. */
   unlinked: boolean;
   onLogOut: () => void;
 }
 
-export function profileItems(state: AccountStatus['state'] | undefined, { linked, unlinked, onNavigate, onOpenWorkspace, onLogOut }: ProfileProps): MenuItem[] {
-  // An expired session still belongs to an account: signing in again and logging out both apply.
-  const expired = state === 'sessionExpired';
+/** An expired session still belongs to an account: signing in again and logging out both apply. */
+export function profileItems(expired: boolean, { linked, unlinked, onNavigate, onOpenWorkspace, onLogOut }: ProfileMenuProps): MenuItem[] {
   return [
     {
       id: 'notifications', label: 'Notifications', icon: <IconBell />, disabled: !linked,
       hint: unlinked ? 'Not in this build' : undefined, onSelect: () => onOpenWorkspace('notifications'),
     },
     {
-      id: 'account', label: 'Account', icon: <IconUser />, hint: expired || state === 'signedOut' ? 'Sign in' : undefined,
+      id: 'account', label: 'Account', icon: <IconUser />, hint: expired ? 'Sign in' : undefined,
       onSelect: () => onNavigate('settings/profile'),
     },
-    ...(expired || state === 'signedIn' ? [{ id: 'log-out', label: 'Log out', icon: <IconSignOut />, separated: true, onSelect: onLogOut }] : []),
+    { id: 'log-out', label: 'Log out', icon: <IconSignOut />, separated: true, onSelect: onLogOut },
   ];
 }
 
-function Profile(props: ProfileProps) {
-  const account = useAccount();
+function Profile({ user, error, ...menu }: ProfileMenuProps & { user: AccountStatus; error: Error | null }) {
   const sync = useSyncStatus();
   const now = useNow(30_000);
-  const user = account.data;
-  const workspace = user && selectedWorkspace(user);
-  const name = user?.displayName?.trim() || user?.email || 'This device';
+  const workspace = selectedWorkspace(user);
+  const name = accountName(user);
   const initials = name.split(/\s+/).slice(0, 2).map((part) => Array.from(part)[0]).join('').toLocaleUpperCase();
-  const label = sidebarSyncLabel({ account: user?.state, overview: sync.data, nowMs: now, formatCount: count });
-  const failure = account.error ?? (user?.state === 'signedIn' ? sync.error : null);
+  const label = sidebarSyncLabel({ account: user.state, overview: sync.data, nowMs: now, formatCount: count });
+  const failure = error ?? (user.state === 'signedIn' ? sync.error : null);
   const status = failure ? 'Upload status unavailable' : label?.text ?? 'Checking…';
   // Every switch of application uploads: only a problem is worth a line, or it would flicker.
-  const upToDate = !failure && user?.state === 'signedIn' && (sync.data?.phase === 'idle' || sync.data?.phase === 'syncing')
+  const upToDate = !failure && user.state === 'signedIn' && (sync.data?.phase === 'idle' || sync.data?.phase === 'syncing')
     && sync.data.rejectedCount === 0 && sync.data.workspaceId === workspace?.id;
 
   return (
     <SidebarProfile
-      avatar={user?.userId ? initials : <IconMonitor size={17} />}
+      avatar={initials}
       name={name}
-      email={user ? user.email ?? 'Not signed in' : failure ? 'Account status unavailable' : 'Checking account…'}
+      email={user.email}
       detail={
         <span className="app-sync" data-emphasis={failure ? 'attention' : label?.emphasis}>
           {workspace && upToDate ? <><IconCheckCircle size={13} /><span>{workspace.name}</span></> : <span>{status}</span>}
@@ -240,7 +249,7 @@ function Profile(props: ProfileProps) {
       detailText={[workspace?.name, status].filter(Boolean).join('. ')}
       attention={Boolean(failure) || label?.emphasis === 'attention'}
       title={[name, workspace?.name, status, failure?.message ?? label?.title].filter(Boolean).join(' · ')}
-      items={profileItems(user?.state, props)}
+      items={profileItems(user.state === 'sessionExpired', menu)}
     />
   );
 }

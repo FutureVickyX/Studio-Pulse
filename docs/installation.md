@@ -54,8 +54,8 @@ stays in `%APPDATA%\com.studiopulse.desktop` until you delete that folder. You c
 - Unfinished intervals from the previous session (power loss, crash) are closed at their last
   checkpoint on start. Sleep, shutdown and powered-off time are never counted.
 
-Development builds register the development executable. The setting shows a "development build"
-note. Turn the setting off before deleting a dev build.
+Development builds register the development executable. Turn the setting off before deleting a dev
+build.
 
 ## 3. Build from source
 
@@ -141,15 +141,14 @@ $env:STUDIO_PULSE_WORKSPACE_URL = "https://workspace.example.com"
 
 Use HTTPS in a release. Local development can use HTTP on `localhost` or `127.0.0.1`.
 Debug builds can also read this address at runtime. A linked build shows a **Team workspace**
-section in the tracker. Select **Overview** to open the live workspace in its own Studio Pulse
-window. **Ctrl+2**, **Ctrl+3** and **Ctrl+4** go directly to Tasks, Notes and Projects.
-**Team** has links to open the site in your browser and to Automation. The profile at the bottom
-leads to notifications, the account and logging out.
+section in the tracker once you are signed in. Its pages open in the same window, beside the
+sidebar. **Ctrl+2**, **Ctrl+3** and **Ctrl+4** go directly to Tasks, Notes and Projects. The profile at the bottom leads to notifications, the account and logging out.
 The heatmap and **Activities** (Ctrl+5) open device history. **Team workspace › Time**
 opens synced sessions for the workspace. Ctrl+K still finds pages and settings.
-The desktop account controls tracker sync. The workspace has its own sign-in.
+Signing in to the desktop app signs you in to the team workspace there too. A browser has its own
+sign-in. Workspace settings, integrations and automation are on the website.
 
-A website deployment updates the content in the workspace window. Changes to the tracker,
+A website deployment updates the team pages in the app as well. Changes to the tracker,
 native sidebar or shared controls bundled with Windows require a new installer. Build it from
 the intended Git revision with `npm run build`, then run `npm run check:secrets`.
 

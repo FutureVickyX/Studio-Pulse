@@ -55,6 +55,7 @@ const BOOTSTRAP: readonly string[] = [
   `create table auth.users (
      id uuid primary key,
      email text,
+     email_confirmed_at timestamptz,
      raw_user_meta_data jsonb default '{}'::jsonb,
      created_at timestamptz default now()
    )`,
@@ -105,7 +106,7 @@ export function asQueryable(pg: PGlite): Queryable {
 /** Insert an auth user the way GoTrue does (fires the profile trigger). */
 export async function createAuthUser(pg: PGlite, email: string): Promise<string> {
   const id = randomUUID();
-  await pg.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, '{}'::jsonb)`, [id, email]);
+  await pg.query(`insert into auth.users (id, email, email_confirmed_at, raw_user_meta_data) values ($1, $2, now(), '{}'::jsonb)`, [id, email]);
   return id;
 }
 

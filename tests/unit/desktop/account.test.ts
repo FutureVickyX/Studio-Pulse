@@ -4,14 +4,11 @@ import type { AccountStatus, TimeEntryVisibility, WorkspaceRole, WorkspaceSummar
 import {
   accountName,
   addedWorkspaces,
-  canInvite,
   describeSharing,
-  describeVisibility,
   displayNameError,
   emailError,
   INVITE_CODE_LENGTH,
   inviteCodeError,
-  inviteRoleOptions,
   NAME_MAX_LENGTH,
   normalizeEmail,
   normalizeInviteCode,
@@ -19,16 +16,12 @@ import {
   PASSWORD_MAX_BYTES,
   PASSWORD_MIN_LENGTH,
   passwordError,
-  ROLE_DESCRIPTIONS,
   ROLE_LABELS,
   selectedWorkspace,
   workspaceNameError,
 } from '../../../apps/desktop/src/lib/account';
 
 const ROLES: readonly WorkspaceRole[] = ['owner', 'admin', 'member'];
-
-/** A code shaped exactly like `create_invitation`'s: two UUIDs without dashes. */
-const CODE = 'a1b2c3d4e5f60718293a4b5c6d7e8f90' + '0f1e2d3c4b5a69788796a5b4c3d2e1f0';
 
 function workspace(id: string, role: WorkspaceRole, timeEntryVisibility: TimeEntryVisibility = 'private'): WorkspaceSummary {
   return { id, name: `Studio ${id}`, role, timeEntryVisibility };
@@ -132,71 +125,27 @@ describe('names', () => {
 });
 
 describe('invitation codes', () => {
-  it(`accepts the ${INVITE_CODE_LENGTH}-character lowercase hex code create_invitation returns`, () => {
-    expect(CODE).toHaveLength(INVITE_CODE_LENGTH);
-    expect(inviteCodeError(CODE)).toBeNull();
+  it('are 6 digits, however they were written down', () => {
+    expect(INVITE_CODE_LENGTH).toBe(6);
+    for (const written of ['123456', '123 456', '123-456', ' 123456\r\n', '123\u00a0456']) {
+      expect(inviteCodeError(written), JSON.stringify(written)).toBeNull();
+      expect(normalizeInviteCode(written), JSON.stringify(written)).toBe('123456');
+    }
   });
 
-  it('tolerates pasted whitespace, line breaks and upper case', () => {
-    const pasted = `  ${CODE.slice(0, 32).toUpperCase()}\n${CODE.slice(32)} `;
-    expect(inviteCodeError(pasted)).toBeNull();
-    expect(normalizeInviteCode(pasted)).toBe(CODE);
+  it('keep their leading zeros', () => {
+    expect(normalizeInviteCode('000 042')).toBe('000042');
+    expect(inviteCodeError('000042')).toBeNull();
   });
 
-  it('asks for a code when empty', () => {
-    expect(inviteCodeError('  ')).toMatch(/Paste the invitation code/);
-  });
-
-  it.each([
-    ['too short', CODE.slice(0, 63)],
-    ['too long', `${CODE}0`],
-    ['not hex', `${CODE.slice(0, 63)}g`],
-    ['a dashed UUID', '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0'],
-  ])('rejects a code that is %s', (_, value) => {
-    expect(inviteCodeError(value)).toMatch(/isn’t a complete invitation code/);
+  it.each(['', '   ', 'abcdef', '12345', '1234567', 'a1b2c3d4e5f60718293a4b5c6d7e8f90'])('asks for all 6 digits, and no more, for %o', (raw) => {
+    expect(inviteCodeError(raw)).toBe('Enter the 6-digit code you were sent.');
   });
 });
 
 describe('roles', () => {
-  it('limits invitable roles exactly like create_invitation', () => {
-    expect(inviteRoleOptions('owner')).toEqual(['member', 'admin']);
-    expect(inviteRoleOptions('admin')).toEqual(['member']);
-    expect(inviteRoleOptions('member')).toEqual([]);
-  });
-
-  it('never offers ownership through an invitation', () => {
-    for (const role of ROLES) expect(inviteRoleOptions(role)).not.toContain('owner');
-  });
-
-  it('defaults to the least privileged role', () => {
-    for (const role of ROLES.filter(canInvite)) expect(inviteRoleOptions(role)[0]).toBe('member');
-  });
-
-  it('lets owners and admins invite, and members not', () => {
-    expect(ROLES.filter(canInvite)).toEqual(['owner', 'admin']);
-  });
-
-  it('labels and explains every role', () => {
-    for (const role of ROLES) {
-      expect(ROLE_LABELS[role].trim()).not.toBe('');
-      expect(ROLE_DESCRIPTIONS[role].trim()).not.toBe('');
-    }
-  });
-});
-
-describe('describeVisibility', () => {
-  it('says private is the default and only the owner changes it', () => {
-    const text = describeVisibility('private');
-    expect(text.label).toBe('Private to each member');
-    expect(text.description).toMatch(/visible only to them/);
-    expect(text.description).toMatch(/default/);
-    expect(text.description).toMatch(/only the workspace owner can change it/);
-  });
-
-  it('says plainly who can see entries when the owner widened it', () => {
-    const text = describeVisibility('admins');
-    expect(text.label).toMatch(/Owners and admins can see/);
-    expect(text.description).toMatch(/including yours and what you’re working in right now/);
+  it('labels every role', () => {
+    for (const role of ROLES) expect(ROLE_LABELS[role].trim()).not.toBe('');
   });
 });
 

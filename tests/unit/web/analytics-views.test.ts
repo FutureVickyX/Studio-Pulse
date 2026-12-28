@@ -62,6 +62,7 @@ import {
   ProjectInsights,
   ProjectsCard,
   RecentSessionsCard,
+  SessionPageRows,
   SummaryTiles,
   TaskProgressCard,
   TimeByTaskCard,
@@ -69,6 +70,8 @@ import {
   WorkspacePrivatePanel,
   dayTimeline,
   focusAfterDelete,
+  sessionGroups,
+  sessionPage,
   sessionRows,
   sessionsDescription,
   taskListItems,
@@ -260,14 +263,12 @@ function rangeOf(preset: 'today' | 'yesterday' | 'last7'): ReportRange {
 }
 
 const WEEK = rangeOf('last7');
-const POINTS = periodSeries(MINE.periods, { fromDay: WEEK.fromDay, toDay: WEEK.toDay, bucket: 'day' });
 const COLORS = applicationColors(MINE.applications);
 const APPLICATIONS = applicationItems(MINE.applications);
 const PROJECT_ITEMS = projectItems(MINE.projects, LABELS);
 const TASK_ITEMS = taskItems(MINE.tasks, LABELS);
 const MY_SELECTION = { projectFilter: { kind: 'all' as const }, assigneeId: ME };
 const ALL_SELECTION = { projectFilter: { kind: 'all' as const }, assigneeId: null };
-const PROGRESS_ROWS = projectProgressRows({ projects: PROJECTS, tasks: TASKS, selection: MY_SELECTION, projectRows: MINE.projects, labels: LABELS, today: TODAY });
 
 const NETWORK: Problem = { kind: 'network', message: 'You appear to be offline. Check the connection and try again.' };
 const READY = { loading: false, problem: null };
@@ -451,74 +452,62 @@ describe('ActivityCard', () => {
   const base: ActivityCardProps = {
     who: null,
     loading: false,
-    points: POINTS,
+    hasTime: true,
     tools: { ...READY, chart },
     bucket: 'day',
     bucketChoice: 'auto',
     bucketOptions: allowedBuckets(WEEK.days),
     onBucketChange: noop,
-    today: TODAY,
     rangeLabel: WEEK.label,
   };
 
-  it('stacks the applications with an accessible name and a legend, and offers the totals as a table', () => {
+  it('stacks the applications with an accessible name and a legend, and no table under it', () => {
     const html = render(ActivityCard, base);
     expect(inner(html, 'h2')).toEqual(['Tools over time']);
     expect(ariaLabels(html, 'div', 'sp-area')).toEqual([`Active time per day by app, ${WEEK.label}. Use the arrow keys to step through the points.`]);
     expect(inner(html, 'li', 'sp-legend__item')).toEqual(['Figma', 'Adobe Photoshop']);
-    expect(inner(html, 'summary')).toEqual(['Show as a table']);
-    expect(captions(html)).toEqual([`Recorded time per day, ${WEEK.label}`]);
-    expect(columnHeaders(html)).toEqual(['Day', 'Active', 'Idle', 'In foreground', 'Sessions']);
-    expect(rowHeaders(html)).toHaveLength(7);
+    expect(html).not.toMatch(/<details|<table/);
     expect(tags(html, 'select').map((tag) => attribute(tag, 'aria-label'))).toEqual(['Bucket']);
     expect(loadingLabels(html)).toEqual([]);
     expect(emptyTitles(html)).toEqual([]);
   });
 
-  it('shows a skeleton while loading: no chart, no table', () => {
-    const html = render(ActivityCard, { ...base, loading: true, points: [], tools: { ...LOADING, chart: null } });
+  it('shows a skeleton while loading, and no chart', () => {
+    const html = render(ActivityCard, { ...base, loading: true, hasTime: false, tools: { ...LOADING, chart: null } });
     expect(loadingLabels(html)).toEqual(['Loading tools over time']);
     expect(html).not.toContain('sp-area');
-    expect(html).not.toContain('<table');
   });
 
   it('describes the chart it shows, also while that is still the one of the last choice', () => {
     const html = render(ActivityCard, { ...base, bucket: 'week', rangeLabel: 'Last 90 days', tools: { ...READY, chart, bucket: 'day', rangeLabel: WEEK.label, stale: true } });
     expect(ariaLabels(html, 'div', 'sp-area')[0]).toContain(`Active time per day by app, ${WEEK.label}`);
     expect(text(html)).toContain('Active time per day in the most used apps.');
-    expect(captions(html)).toEqual(['Recorded time per week, Last 90 days']);
   });
 
-  it('keeps the totals readable while the time per application loads or fails', () => {
-    const loading = render(ActivityCard, { ...base, tools: { ...LOADING, chart: null } });
-    expect(loadingLabels(loading)).toEqual(['Loading tools over time']);
-    expect(rowHeaders(loading)).toHaveLength(7);
-
+  it('has its own loading and failed states for the time per application', () => {
+    expect(loadingLabels(render(ActivityCard, { ...base, tools: { ...LOADING, chart: null } }))).toEqual(['Loading tools over time']);
     const failed = render(ActivityCard, { ...base, tools: { ...FAILED, chart: null } });
     expect(text(failed)).toContain('Couldn’t load the time per app');
     expect(inner(failed, 'button')).toEqual(['Retry']);
     expect(failed).not.toContain('sp-area');
-    expect(rowHeaders(failed)).toHaveLength(7);
   });
 
   it('says so when the range has no recorded time', () => {
-    const html = render(ActivityCard, { ...base, points: periodSeries([], { fromDay: WEEK.fromDay, toDay: WEEK.toDay, bucket: 'day' }) });
+    const html = render(ActivityCard, { ...base, hasTime: false });
     expect(emptyTitles(html)).toEqual(['No recorded time in this range']);
     expect(html).not.toContain('sp-area');
-    expect(html).not.toContain('<table');
   });
 
-  it('names the group in the title, the chart and the table when the time is not the viewer’s', () => {
+  it('names the group in the title and the chart when the time is not the viewer’s', () => {
     const html = render(ActivityCard, { ...base, who: 'Everyone you can see' });
     expect(inner(html, 'h2')).toEqual(['Everyone you can see · Tools over time']);
     expect(ariaLabels(html, 'div', 'sp-area')[0]).toContain('Everyone you can see · Active time per day by app');
-    expect(captions(html)[0]).toContain('Everyone you can see · Recorded time per day');
   });
 
   describe('single day (the viewer’s timeline)', () => {
     const dayStartMs = Date.parse('2026-11-12T00:00:00Z');
     const timeline = dayTimeline(SESSIONS, { dayStartMs, dayEndMs: dayStartMs + 24 * H, timeZone: ZONE, nowMs: NOW, colors: COLORS });
-    const day = { ...base, points: POINTS.slice(-1), rangeLabel: '12 Nov' };
+    const day = { ...base, rangeLabel: '12 Nov' };
 
     it('draws the day’s sessions as a labelled timeline instead of the chart', () => {
       const html = render(ActivityCard, { ...day, timeline: { ...READY, timeline } });
@@ -566,7 +555,7 @@ describe('ApplicationsCard', () => {
 });
 
 describe('ProjectsCard', () => {
-  const base: ProjectsCardProps = { who: null, loading: false, items: PROJECT_ITEMS, progressRows: PROGRESS_ROWS, tasks: READY, attributeHref: '#/time' };
+  const base: ProjectsCardProps = { who: null, loading: false, items: PROJECT_ITEMS, attributeHref: '#/time' };
 
   it('lists projects by active time with "No project (task time)" then "Unattributed" last', () => {
     const html = render(ProjectsCard, base);
@@ -588,48 +577,39 @@ describe('ProjectsCard', () => {
     expect(tags(render(ProjectsCard, { ...base, who: 'Everyone you can see', attributeHref: null }), 'a')).toEqual([]);
   });
 
-  it('offers "Projects: time and progress" as a table', () => {
+  it('keeps each project’s foreground time and sessions a hover away, and shows no table', () => {
     const html = render(ProjectsCard, base);
-    expect(captions(html)).toEqual(['Projects: time and progress']);
-    expect(columnHeaders(html)).toEqual(['Project', 'Active', 'In foreground', 'Sessions', 'Tasks done', 'In review', 'Overdue']);
-    expect(rowHeaders(html)).toEqual(['Brand refresh', 'Annual report', 'No project (task time)', 'Unattributed']);
-    expect(text(html)).toContain('Task counts: Current status — not limited by dates or application.');
+    expect(html).toContain('aria-label="Brand refresh: 3h 00m active"');
+    expect(html).not.toMatch(/<details|<table/);
   });
 
-  it('has loading and empty states, and the table has its own for the task list', () => {
-    const loading = render(ProjectsCard, { ...base, loading: true, items: [], progressRows: [] });
-    expect(loadingLabels(loading)).toEqual(['Loading projects']);
-    expect(loading).not.toContain('<details');
-    const empty = render(ProjectsCard, { ...base, items: [], progressRows: [] });
-    expect(emptyTitles(empty)).toEqual(['No time in this range', 'No projects with time or tasks']);
-    const tasksLoading = render(ProjectsCard, { ...base, tasks: LOADING });
-    expect(loadingLabels(tasksLoading)).toEqual(['Loading task progress']);
-    expect(tasksLoading).toContain('sp-barlist');
-    const tasksFailed = render(ProjectsCard, { ...base, tasks: FAILED });
-    expect(text(tasksFailed)).toContain('Couldn’t load the tasks');
-    expect(inner(tasksFailed, 'button')).toContain('Retry');
+  it('has loading and empty states', () => {
+    expect(loadingLabels(render(ProjectsCard, { ...base, loading: true, items: [] }))).toEqual(['Loading projects']);
+    expect(emptyTitles(render(ProjectsCard, { ...base, items: [] }))).toEqual(['No time in this range']);
   });
 });
 
 describe('TimeByTaskCard', () => {
-  it('lists tasks by active time and gives the task’s own estimate in the table', () => {
+  it('lists tasks by active time, and only tasks', () => {
     const html = render(TimeByTaskCard, { who: null, loading: false, items: TASK_ITEMS });
     expect(ariaLabels(html, 'ul', 'sp-barlist')).toEqual(['Active time per task']);
     expect(html).toContain('aria-label="Logo set: 2h 00m active"');
-    expect(captions(html)).toEqual(['Time by task']);
-    expect(columnHeaders(html)).toEqual(['Task', 'Project', 'Active', 'In foreground', 'Estimate (task)']);
-    expect(rowHeaders(html)[0]).toBe('Logo set');
-    expect(rowHeaders(html)).toHaveLength(TASK_ITEMS.length);
-    expect(text(html)).toContain('Projects have no budgets.');
+    expect(html).not.toContain('Unattributed');
+    expect(text(html)).toContain('Active time per task.');
+    expect(html).not.toMatch(/<details|<table/);
+  });
+
+  it('says how many tasks there are when it shows the first ten', () => {
+    const one = TASK_ITEMS[0]!;
+    const items = Array.from({ length: 14 }, (_, index) => ({ ...one, key: `t${index}`, label: `Task ${index}` }));
+    const html = render(TimeByTaskCard, { who: null, loading: false, items });
+    expect(html.match(/aria-label="Task \d+: /g)).toHaveLength(10);
+    expect(text(html)).toContain('The 10 of 14 tasks with the most active time.');
   });
 
   it('has loading and empty states', () => {
-    const loading = render(TimeByTaskCard, { who: null, loading: true, items: [] });
-    expect(loadingLabels(loading)).toEqual(['Loading time by task']);
-    expect(loading).not.toContain('<table');
-    const empty = render(TimeByTaskCard, { who: null, loading: false, items: [] });
-    expect(emptyTitles(empty)).toEqual(['No time on tasks in this range']);
-    expect(empty).not.toContain('<table');
+    expect(loadingLabels(render(TimeByTaskCard, { who: null, loading: true, items: [] }))).toEqual(['Loading time by task']);
+    expect(emptyTitles(render(TimeByTaskCard, { who: null, loading: false, items: [] }))).toEqual(['No time on tasks in this range']);
   });
 });
 
@@ -680,60 +660,164 @@ describe('MembersCard', () => {
 // Recent sessions
 // ---------------------------------------------------------------------------------------------
 
-describe('RecentSessionsCard', () => {
-  const rows = sessionRows(SESSIONS, LABELS, { timeZone: ZONE, today: TODAY });
+describe('recent sessions: one row per application', () => {
+  const item = (applicationId: string, label: string, sessions: number, foregroundMs: number) => ({
+    key: applicationId, applicationId, label, sessions, activeMs: foregroundMs, idleMs: 0, foregroundMs,
+  });
+  /** `count` sessions of half an hour, an hour apart, the newest at `from`. */
+  const sessionsOf = (applicationId: string, count: number, from: string): MySession[] =>
+    Array.from({ length: count }, (_, index) => {
+      const startMs = Date.parse(from) - index * H;
+      return {
+        ...SESSIONS[0]!, id: `${applicationId}-${index}`, application_id: applicationId, application_name: applicationId,
+        started_at: new Date(startMs).toISOString(), ended_at: new Date(startMs + 30 * M).toISOString(), active_ms: 30 * M,
+      };
+    });
+  const zone = { timeZone: ZONE, today: TODAY };
+  const PHOTOSHOP = SESSIONS[1]!;
+  const GROUPS = sessionGroups(
+    [item('adobe-photoshop', 'Adobe Photoshop', 1, 30 * M), item('figma', 'Figma', 24, 12 * H)],
+    new Map([['figma', sessionsOf('figma', 11, '2026-11-12T14:00:00Z')], ['adobe-photoshop', [PHOTOSHOP]]]),
+    LABELS,
+    zone,
+  );
   const base: RecentSessionsCardProps = {
     ...READY,
-    rows,
+    groups: GROUPS,
+    page: 0,
+    onPageChange: noop,
+    open: [],
+    onToggle: noop,
+    renderSessions: () => null,
     timeZone: ZONE,
     onlyUnattributed: false,
     onOnlyUnattributedChange: noop,
-    hasMore: true,
-    loadingMore: false,
-    onShowMore: noop,
   };
+  const many = (count: number) =>
+    sessionGroups(
+      Array.from({ length: count }, (_, index) => item(`app-${index}`, `App ${index}`, 1, 30 * M)),
+      new Map(Array.from({ length: count }, (_, index) => [`app-${index}`, sessionsOf(`app-${index}`, 1, new Date(NOW - index * H).toISOString())])),
+      LABELS,
+      zone,
+    );
+  const buttons = (html: string) => tags(html, 'button').map((tag) => [attribute(tag, 'aria-label'), / disabled=""/.test(tag)]);
 
-  it('lists the sessions as given, with times in the reporting zone', () => {
+  describe('sessionGroups', () => {
+    it('lists each application once, the one used last first, with the report’s count and total', () => {
+      expect(GROUPS.map((group) => [group.application, group.sessions, group.totalMs, group.latest.id])).toEqual([
+        ['Figma', 24, 12 * H, 'figma-0'],
+        ['Adobe Photoshop', 1, 30 * M, 's1'],
+      ]);
+    });
+
+    it('counts the sessions themselves when all of them were read: two devices’ overlapping ones are listed too', () => {
+      const groups = sessionGroups([item('figma', 'Figma', 1, H)], new Map([['figma', sessionsOf('figma', 2, '2026-11-12T14:00:00Z')]]), LABELS, zone);
+      expect(groups[0]?.sessions).toBe(2);
+    });
+
+    it('lists an application the report has no time for: another device covered all of it', () => {
+      const covered = sessionsOf('figma', 2, '2026-11-12T14:00:00Z');
+      const groups = sessionGroups([], new Map([['figma', covered]]), LABELS, zone);
+      expect(groups).toMatchObject([{ applicationId: 'figma', application: covered[0]!.application_name, sessions: 2 }]);
+      expect(groups[0]?.totalMs).toBe(covered.reduce((sum, session) => sum + session.active_ms + session.idle_ms, 0));
+    });
+
+    it('leaves out an application whose sessions were not read', () => {
+      expect(sessionGroups([item('figma', 'Figma', 3, H)], new Map(), LABELS, zone)).toEqual([]);
+      expect(sessionGroups([item('figma', 'Figma', 3, H)], new Map([['figma', []]]), LABELS, zone)).toEqual([]);
+    });
+  });
+
+  describe('sessionPage', () => {
+    const eleven = sessionsOf('figma', 11, '2026-11-12T14:00:00Z');
+    it('shows ten and knows from the eleventh that there are more', () => {
+      const { sessions, ...range } = sessionPage(eleven, 0, 24);
+      expect(sessions).toHaveLength(10);
+      expect(range).toEqual({ first: 1, last: 10, total: 24, hasNext: true });
+      expect(sessionPage(eleven, 1, 24)).toMatchObject({ first: 11, last: 20, total: 24, hasNext: true });
+    });
+    it('ends where the sessions end, whatever the report counted', () => {
+      expect(sessionPage(eleven.slice(0, 4), 2, 24)).toMatchObject({ first: 21, last: 24, total: 24, hasNext: false });
+      expect(sessionPage(eleven.slice(0, 5), 2, 24)).toMatchObject({ first: 21, last: 25, total: 25, hasNext: false });
+      expect(sessionPage(eleven, 2, 24)).toMatchObject({ first: 21, last: 30, total: 31, hasNext: true });
+    });
+  });
+
+  it('stacks an application’s sessions into one row that opens, and leaves a single session plain', () => {
     const html = render(RecentSessionsCard, base);
-    expect(text(html)).toContain('Your own sessions in this range, newest first. Times are in UTC.');
-    expect(captions(html)).toEqual(['Your sessions, newest first']);
+    expect(text(html)).toContain('Your own sessions in this range, one row per app, latest first. Times are in UTC.');
+    expect(captions(html)).toEqual(['Your sessions, one row per app, latest first']);
     expect(columnHeaders(html)).toEqual(['Application', 'Kind', 'Day', 'Start–end', 'Duration', 'Project / task']);
-    expect(rowHeaders(html)).toEqual(['Figma', 'Adobe Photoshop']);
-    expect(text(html)).toContain('09:05 – 10:35');
-    expect(text(html)).toContain('23:50 – 00:20 (12 Nov)');
-    expect(text(html)).toContain('Brand refresh › Logo set');
-    expect(text(html)).toContain('Unattributed');
-    expect(inner(html, 'button')).toEqual(['Show more']);
+    expect(rowHeaders(html)).toEqual(['Figma 24 sessions', 'Adobe Photoshop']);
+    // The stacked row: its latest time and its total. Its button is the only one.
+    expect(inner(html, 'button')).toEqual(['Figma 24 sessions']);
+    expect(attribute(tags(html, 'button')[0] ?? '', 'aria-expanded')).toBe('false');
+    expect(text(html)).toContain('12 Nov Latest 14:00 12h 00m');
+    // The single session: today's columns.
+    expect(text(html)).toContain('Adobe Photoshop Idle 11 Nov 23:50 – 00:20 (12 Nov) 30m Unattributed');
     expect(text(html)).toContain('Only unattributed');
   });
 
+  it('opens a stacked row over its own sessions', () => {
+    const html = render(RecentSessionsCard, {
+      ...base,
+      open: ['figma', 'adobe-photoshop'],
+      renderSessions: (group, id) => createElement('tbody', { id }, createElement('tr', null, createElement('td', null, `The sessions of ${group.application}`))),
+    });
+    const toggle = tags(html, 'button')[0] ?? '';
+    expect(attribute(toggle, 'aria-expanded')).toBe('true');
+    expect(tags(html, 'tbody').map((tag) => attribute(tag, 'id'))).toContain(attribute(toggle, 'aria-controls'));
+    // A single session has nothing to open.
+    expect(text(html)).toContain('The sessions of Figma');
+    expect(text(html)).not.toContain('The sessions of Adobe Photoshop');
+  });
+
+  it('shows ten applications at a time, with arrows that stop at the ends', () => {
+    const first = render(RecentSessionsCard, { ...base, groups: many(14) });
+    expect(rowHeaders(first)).toEqual(Array.from({ length: 10 }, (_, index) => `App ${index}`));
+    expect(text(first)).toContain('1–10 of 14');
+    expect(buttons(first)).toEqual([['Previous apps', true], ['Next apps', false]]);
+
+    const second = render(RecentSessionsCard, { ...base, groups: many(14), page: 1 });
+    expect(rowHeaders(second)).toEqual(['App 10', 'App 11', 'App 12', 'App 13']);
+    expect(text(second)).toContain('11–14 of 14');
+    expect(buttons(second)).toEqual([['Previous apps', false], ['Next apps', true]]);
+
+    // Fewer applications than when the page was turned: the last page there is.
+    expect(text(render(RecentSessionsCard, { ...base, groups: many(12), page: 5 }))).toContain('11–12 of 12');
+    // Ten fit on one page: nothing to turn.
+    expect(buttons(render(RecentSessionsCard, { ...base, groups: many(10) }))).toEqual([]);
+  });
+
+  it('lists an opened application’s sessions under the same columns, with arrows of their own', () => {
+    const rows = sessionRows(SESSIONS, LABELS, zone);
+    const page = { first: 11, last: 12, total: 12, hasNext: false };
+    const props = { ...READY, id: 'open', application: 'Figma', rows, page, onPrevious: noop, onNext: noop };
+    const html = render(SessionPageRows, props);
+    expect(attribute(tags(html, 'tbody')[0] ?? '', 'id')).toBe('open');
+    expect(rowHeaders(html)).toEqual(['Figma', 'Figma']);
+    expect(text(html)).toContain('Active 12 Nov 09:05 – 10:35 1h 30m Brand refresh › Logo set');
+    expect(text(html)).toContain('11–12 of 12');
+    expect(buttons(html)).toEqual([['Previous Figma sessions', false], ['Next Figma sessions', true]]);
+    // One page: no arrows.
+    expect(buttons(render(SessionPageRows, { ...props, page: { first: 1, last: 2, total: 2, hasNext: false } }))).toEqual([]);
+    // The next page failed: this one stays, with Retry.
+    const failed = render(SessionPageRows, { ...props, ...FAILED });
+    expect(text(failed)).toContain('Couldn’t load these sessions');
+    expect(inner(failed, 'button')).toContain('Retry');
+    expect(rowHeaders(failed)).toHaveLength(2);
+  });
+
   it('has loading, failed and empty states', () => {
-    const loading = render(RecentSessionsCard, { ...base, ...LOADING, rows: [] });
+    const loading = render(RecentSessionsCard, { ...base, ...LOADING, groups: [] });
     expect(loadingLabels(loading)).toEqual(['Loading sessions']);
     expect(loading).not.toContain('<table');
-    const failed = render(RecentSessionsCard, { ...base, ...FAILED, rows: [] });
+    const failed = render(RecentSessionsCard, { ...base, ...FAILED, groups: [] });
     expect(text(failed)).toContain('Couldn’t load your sessions');
     expect(inner(failed, 'button')).toEqual(['Retry']);
-    expect(emptyTitles(render(RecentSessionsCard, { ...base, rows: [], hasMore: false }))).toEqual(['No sessions in this range']);
-    const filtered = render(RecentSessionsCard, { ...base, rows: [], hasMore: false, onlyUnattributed: true });
+    expect(emptyTitles(render(RecentSessionsCard, { ...base, groups: [] }))).toEqual(['No sessions in this range']);
+    const filtered = render(RecentSessionsCard, { ...base, groups: [], onlyUnattributed: true });
     expect(emptyTitles(filtered)).toEqual(['No unattributed sessions in this range']);
-  });
-
-  it('keeps the loaded rows when "Show more" fails, and stops offering it at the end', () => {
-    const failed = render(RecentSessionsCard, { ...base, moreProblem: NETWORK });
-    expect(rowHeaders(failed)).toHaveLength(2);
-    expect(text(failed)).toContain('Couldn’t load more sessions');
-    // The same button stays (it keeps keyboard focus) and tries again; the banner has no second one.
-    expect(inner(failed, 'button')).toEqual(['Try again']);
-    expect(inner(render(RecentSessionsCard, { ...base, hasMore: false }), 'button')).toEqual([]);
-  });
-
-  it('says every session is shown where "Show more" was, focusable so focus has somewhere to go', () => {
-    const end = render(RecentSessionsCard, { ...base, hasMore: false, allShown: true });
-    expect(inner(end, 'button')).toEqual([]);
-    expect(inner(end, 'p', 'tabindex="-1"')).toEqual(['All sessions shown.']);
-    // A first page that was short anyway: nothing changes there.
-    expect(text(render(RecentSessionsCard, { ...base, hasMore: false }))).not.toContain('All sessions shown.');
   });
 
   it('follows the page’s Project and Application filters, and says so', () => {
@@ -743,16 +827,16 @@ describe('RecentSessionsCard', () => {
       applicationName: 'Adobe Photoshop',
       showUnattributedToggle: false,
     });
-    expect(text(filtered)).toContain('Your own sessions in this range on Brand refresh in Adobe Photoshop, newest first. Times are in UTC.');
+    expect(text(filtered)).toContain('Your own sessions in this range on Brand refresh in Adobe Photoshop, one row per app, latest first. Times are in UTC.');
     // Under a project filter "Only unattributed" could only empty the list: it is not offered.
     expect(text(filtered)).not.toContain('Only unattributed');
     // The page's Unattributed filter.
     const unattributed = render(RecentSessionsCard, { ...base, onlyUnattributed: true, applicationName: 'Figma', showUnattributedToggle: false });
-    expect(text(unattributed)).toContain('Your own unattributed sessions in this range in Figma, newest first.');
-    expect(captions(unattributed)).toEqual(['Your sessions, newest first, unattributed only']);
+    expect(text(unattributed)).toContain('Your own unattributed sessions in this range in Figma, one row per app, latest first.');
+    expect(captions(unattributed)).toEqual(['Your sessions, one row per app, latest first, unattributed only']);
     expect(
       sessionsDescription({ timeZone: 'Europe/London', onlyUnattributed: false, projectName: null, applicationName: null }),
-    ).toBe('Your own sessions in this range, newest first. Times are in Europe/London.');
+    ).toBe('Your own sessions in this range, one row per app, latest first. Times are in Europe/London.');
   });
 });
 
@@ -988,12 +1072,12 @@ describe('ProjectInsights', () => {
     expect(tiles(render(ProjectInsights, { ...base, tasksDone: 3, tasksTotal: 7 }))[3]).toBe('Tasks done: 3 of 7');
   });
 
-  it('shows activity, applications, time by task with the task’s estimate, awaiting review and overdue', () => {
+  it('shows activity, applications, time by task, awaiting review and overdue', () => {
     const html = render(ProjectInsights, base);
     expect(inner(html, 'h3')).toEqual(['Activity over time', 'Applications', 'Time by task', 'Awaiting review', 'Overdue']);
     expect(ariaLabels(html, 'div', 'sp-area')).toEqual(['Active time on this project per month, all time. Use the arrow keys to step through the points.']);
     expect(ariaLabels(html, 'ul', 'sp-barlist')).toEqual(['Time per application', 'Active time per task']);
-    expect(columnHeaders(html)).toEqual(['Task', 'Active', 'In foreground', 'Estimate (task)']);
+    expect(html).not.toContain('<table');
     expect(ariaLabels(html, 'ul', 'web-rows')).toEqual(['Tasks awaiting review', 'Overdue tasks']);
     expect(inner(html, 'a')).toEqual(['Colour tokens', 'Logo set']);
     expect(tags(html, 'select').map((tag) => attribute(tag, 'aria-label'))).toEqual(['Insights range']);

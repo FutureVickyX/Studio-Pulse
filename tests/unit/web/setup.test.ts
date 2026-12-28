@@ -4,7 +4,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { StudioPulseClient } from '@studio-pulse/database';
 
 import { createOnce, NameStep, Onboarding, TeamStep, VISIBILITY_CHOICES } from '../../../apps/web/src/app/Onboarding';
-import { InvitationCodes, InviteForm, inviteRoles } from '../../../apps/web/src/components/InviteForm';
+import { INVITE_CODE_MISSING, InviteCodeField } from '../../../apps/web/src/components/InviteCodeField';
+import { InvitationCode, InviteForm, inviteRoles } from '../../../apps/web/src/components/InviteForm';
+import { acceptInvitation } from '../../../apps/web/src/lib/api';
+import type { ProblemError } from '../../../apps/web/src/lib/errors';
+import { formatInviteCode, readInviteCode } from '../../../apps/web/src/lib/model';
 
 const noop = () => {};
 
@@ -101,12 +105,61 @@ describe('Inviting people', () => {
     expect(form('admin')).not.toContain('<select');
   });
 
-  it('keeps every code on screen with its address, and says they are shown only here', () => {
-    const invitation = { role: 'member', expiresAt: '2026-12-29T12:00:00Z' } as const;
-    const html = renderToStaticMarkup(createElement(InvitationCodes, {
-      invitations: [{ ...invitation, email: 'mia@studio.example', token: 'code-2' }, { ...invitation, email: 'jo@studio.example', token: 'code-1' }],
-    }));
-    for (const text of ['mia@studio.example', 'code-2', 'jo@studio.example', 'code-1', 'can’t be shown again', 'doesn’t email']) expect(html).toContain(text);
-    expect(html).toContain('aria-label="Copy invitation code for jo@studio.example"');
+  it('shows a new code and its copy button, and nothing else on screen', () => {
+    const html = renderToStaticMarkup(createElement(InvitationCode, { email: 'mia@studio.example', code: '048291' }));
+    expect(html.replace(/<[^>]+>/g, ' ').trim()).toBe('048 291');
+    // Whose it is stays with the button, for people who can't see what was typed above.
+    expect(html).toContain('aria-label="Copy the invitation code for mia@studio.example"');
+  });
+
+  it('shows no code before one is made', () => {
+    const html = renderToStaticMarkup(createElement(InviteForm, { client: {} as StudioPulseClient, workspaceId: 'w1', role: 'owner' }));
+    expect(html).not.toContain('Copy');
+  });
+});
+
+describe('Joining with a code', () => {
+  const answering = (result: { data: string | null; error: unknown }) => {
+    const calls: unknown[] = [];
+    const client = { rpc: async (...args: unknown[]) => { calls.push(args); return result; } } as unknown as StudioPulseClient;
+    return { client, calls };
+  };
+
+  it('reads the six digits however they were copied, and nothing else', () => {
+    for (const text of ['048291', '048 291', '048-291', ' 048\u00a0291 ', '048\u2013291', '0 4 8 2 9 1']) expect(readInviteCode(text)).toBe('048291');
+    for (const text of ['', '04829', '0482911', '04829a', 'code 048291', '048.291', '٠٤٨٢٩١']) expect(readInviteCode(text)).toBeNull();
+    expect(formatInviteCode('048291')).toBe('048 291');
+  });
+
+  it('asks for a six-digit code with the number keys, in both places', () => {
+    const field = (error: string | null) => renderToStaticMarkup(createElement(InviteCodeField, { id: 'code', value: '048 291', onChange: noop, error }));
+    const html = field(null);
+    expect(html).toMatch(/<input[^>]*inputMode="numeric"/);
+    expect(html).toMatch(/<input[^>]*autoComplete="one-time-code"/i);
+    expect(html).toContain('value="048 291"');
+    expect(html).not.toContain('aria-invalid="true"');
+    expect(field(INVITE_CODE_MISSING)).toContain('Enter the 6-digit code you were sent.');
+    expect(field(INVITE_CODE_MISSING)).toContain('aria-invalid="true"');
+  });
+
+  it('joins with it, as text so that a leading zero counts', async () => {
+    const { client, calls } = answering({ data: 'w1', error: null });
+    expect(await acceptInvitation(client, '048291')).toBe('w1');
+    expect(calls).toEqual([['join_workspace', { p_code: '048291' }]]);
+  });
+
+  it('still takes the 64-character codes that were sent before', async () => {
+    const long = '0123456789abcdef'.repeat(4);
+    expect(readInviteCode(` ${long.toUpperCase()}\n`)).toBe(long);
+    expect(readInviteCode(long.slice(1))).toBeNull();
+    const { client, calls } = answering({ data: 'w1', error: null });
+    expect(await acceptInvitation(client, long)).toBe('w1');
+    expect(calls).toEqual([['accept_invitation', { p_token: long }]]);
+  });
+
+  it('one sentence for a wrong, expired, cancelled or locked code; other problems keep their own', async () => {
+    const problem = (result: { data: null; error: unknown }) => acceptInvitation(answering(result).client, '048291').catch((error: ProblemError) => error.problem);
+    expect(await problem({ data: null, error: null })).toMatchObject({ kind: 'invalid', message: 'That code isn’t valid. Check it, or ask for a new one.' });
+    expect(await problem({ data: null, error: { message: 'TypeError: Failed to fetch', code: '' } })).toMatchObject({ kind: 'network' });
   });
 });

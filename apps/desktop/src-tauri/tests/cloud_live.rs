@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 
 use cloud_common::*;
 use studio_pulse_lib::cloud::api::{LiveInterval, RemoteError, WorkspaceRole};
+use studio_pulse_lib::cloud::ledger::SyncLedger;
 use studio_pulse_lib::cloud::live::ShareOutcome;
 use studio_pulse_lib::cloud::sync::{spawn, SyncCommand, SyncCore, SyncHandle};
 use studio_pulse_lib::store::iso_from_ms;
@@ -115,12 +116,27 @@ fn an_interval_that_is_not_this_accounts_is_never_shown() {
     let w = World::signed_in_with_workspace();
     let mut core = core(&w);
     for owner in [None, Some("somebody-else")] {
-        // Began while signed out, or as another account: it isn't uploaded, so it isn't shown.
+        // Began while signed out and not yet given to this account, or began as another one.
         let id = w.ledger.record_for(owner, 1).remove(0);
         core.set_recording(Some(interval(&id)));
         assert_eq!(core.share_live(), ShareOutcome::Skipped, "{owner:?}");
     }
     assert!(shown(&w).is_empty());
+}
+
+#[test]
+fn an_interval_that_began_while_signed_out_is_shown_once_the_account_has_it() {
+    let w = World::signed_in_with_workspace();
+    let mut core = core(&w);
+    w.ledger.set_account_user(None).unwrap();
+    let figma = open(&w);
+    w.ledger.set_account_user(Some(&w.user_id)).unwrap();
+    core.set_recording(Some(figma.clone()));
+    assert_eq!(core.share_live(), ShareOutcome::Skipped);
+    // The upload pass gives the account what was recorded while signed out.
+    core.run_once();
+    assert_eq!(core.share_live(), ShareOutcome::Sent);
+    assert_eq!(shown(&w), [(ws(WS_A), Some(figma.entry_id), false)]);
 }
 
 #[test]

@@ -390,18 +390,16 @@ fn live_desktop_pipeline_claims_uploads_and_never_duplicates() {
         "signed-out history is not the account's"
     );
 
-    // 3. The sync workspace must be one of the account's memberships on the server.
+    // 3. Nothing uploads without a workspace, which must be one of the account's on the server.
+    account
+        .select_sync_workspace(None)
+        .unwrap_or_else(|err| panic!("clear the workspace: {err}"));
     assert!(
         account
             .select_sync_workspace(Some(&uuid::Uuid::new_v4().to_string()))
             .is_err(),
         "a workspace the account is not a member of is refused"
     );
-    let status = account
-        .select_sync_workspace(Some(&workspace_id))
-        .unwrap_or_else(|err| panic!("select the workspace: {err}"));
-    assert!(same_id(status.sync_workspace_id.as_deref(), &workspace_id));
-
     let new_core = |account: &Arc<AccountManager>| {
         SyncCore::new(
             Arc::clone(&ledger),
@@ -414,12 +412,28 @@ fn live_desktop_pipeline_claims_uploads_and_never_duplicates() {
     };
     let mut core = new_core(&account);
 
-    // 4. Nothing of the unclaimed history uploads.
-    assert_eq!(core.run_once(), PassOutcome::Idle);
+    assert_eq!(core.run_once(), PassOutcome::Blocked);
     let token = account.access().expect("an access token").access_token;
     assert!(
         server_rows(&config, &token, &signed_out).is_empty(),
-        "unclaimed history stayed local"
+        "history stayed local without a workspace"
+    );
+
+    // 4. With one chosen, what was recorded while signed out becomes the account's, closed and open;
+    //    only closed rows upload.
+    let status = account
+        .select_sync_workspace(Some(&workspace_id))
+        .unwrap_or_else(|err| panic!("select the workspace: {err}"));
+    assert!(same_id(status.sync_workspace_id.as_deref(), &workspace_id));
+    assert_eq!(core.run_once(), PassOutcome::Idle);
+    for id in &signed_out {
+        let (status, workspace) = local_sync_state(&path, id);
+        assert_eq!(status, "synced");
+        assert!(same_id(workspace.as_deref(), &workspace_id));
+    }
+    assert!(
+        server_rows(&config, &token, std::slice::from_ref(&open_id)).is_empty(),
+        "an open interval is never uploaded"
     );
 
     // 5. An interval recorded while signed in is stamped with the account and uploaded.
@@ -443,20 +457,7 @@ fn live_desktop_pipeline_claims_uploads_and_never_duplicates() {
         1
     );
 
-    // 6. Explicit claim: closed and open history becomes the account's; only closed rows upload.
-    assert_eq!(ledger.claim_unowned(&user_id).expect("claim"), 3);
-    assert_eq!(core.run_once(), PassOutcome::Idle);
-    for id in &signed_out {
-        let (status, workspace) = local_sync_state(&path, id);
-        assert_eq!(status, "synced");
-        assert!(same_id(workspace.as_deref(), &workspace_id));
-    }
-    assert!(
-        server_rows(&config, &token, std::slice::from_ref(&open_id)).is_empty(),
-        "an open interval is never uploaded"
-    );
-
-    // 7. The server holds exactly what was measured: UTC instants, the split, the owner.
+    // 6. The server holds exactly what was measured: UTC instants, the split, the owner.
     let rows = server_rows(&config, &token, &signed_out);
     assert_eq!(rows.len(), 2);
     let row = rows
@@ -474,7 +475,7 @@ fn live_desktop_pipeline_claims_uploads_and_never_duplicates() {
     assert!(same_id(row["workspace_id"].as_str(), &workspace_id));
     assert!(same_id(row["device_id"].as_str(), &device));
 
-    // 8. A lost response: the row is still pending locally, the retry is confirmed as already
+    // 7. A lost response: the row is still pending locally, the retry is confirmed as already
     //    present, and nothing is duplicated.
     Connection::open(&path)
         .expect("open the database")
@@ -492,7 +493,7 @@ fn live_desktop_pipeline_claims_uploads_and_never_duplicates() {
         "no duplicates"
     );
 
-    // 9. Next launch: the persisted refresh token restores the same account.
+    // 8. Next launch: the persisted refresh token restores the same account.
     let restarted = Arc::new(AccountManager::new(
         Ok(config.clone()),
         Some(Arc::clone(&api)),
@@ -511,7 +512,7 @@ fn live_desktop_pipeline_claims_uploads_and_never_duplicates() {
     drop(core);
     let mut core = new_core(&restarted);
 
-    // 10. The open interval closes and the next pass uploads it.
+    // 9. The open interval closes and the next pass uploads it.
     store
         .upsert_intervals(
             &device,
@@ -533,7 +534,7 @@ fn live_desktop_pipeline_claims_uploads_and_never_duplicates() {
         (0, 0, 0)
     );
 
-    // 11. Sign out: the session is gone, new intervals have no owner, and nothing uploads.
+    // 10. Sign out: the session is gone, new intervals have no owner, and nothing uploads.
     let status = restarted
         .sign_out()
         .unwrap_or_else(|err| panic!("sign out: {err}"));

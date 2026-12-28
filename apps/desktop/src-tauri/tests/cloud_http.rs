@@ -443,26 +443,34 @@ fn create_workspace_sends_p_name_and_takes_the_row_id() {
 }
 
 #[test]
-fn accept_invitation_sends_p_token_and_reads_the_scalar_result() {
-    let token = "ab".repeat(32);
+fn accept_invitation_sends_the_code_and_reads_the_scalar_result() {
+    // Text, so a leading zero survives.
+    let code = "042317";
     let stub = Stub::serve(vec![reply(
         200,
         json!("0190a7f0-0000-7000-8000-00000000bbbb"),
     )]);
-    let id = stub.http().accept_invitation(ACCESS, &token).unwrap();
+    let id = stub.http().accept_invitation(ACCESS, code).unwrap();
     assert_eq!(id, "0190a7f0-0000-7000-8000-00000000bbbb");
     let request = stub.single();
-    assert_user_request(&request, "/rest/v1/rpc/accept_invitation");
-    assert_eq!(request.json(), json!({ "p_token": token }));
+    assert_user_request(&request, "/rest/v1/rpc/join_workspace");
+    assert_eq!(request.json(), json!({ "p_code": code }));
 
-    // PostgREST answers P0002 with HTTP 500; it is still "not found", not a server failure.
-    let stub = Stub::serve(vec![raw(
-        500,
-        r#"{"code":"P0002","details":null,"hint":null,"message":"this invitation is invalid or has expired"}"#,
-    )]);
+    // A wrong, expired, cancelled or locked code: the user can fix it, and it isn't retried.
+    let stub = Stub::serve(vec![raw(200, "null")]);
+    let err = stub.http().accept_invitation(ACCESS, code).unwrap_err();
     assert_eq!(
-        stub.http().accept_invitation(ACCESS, &token).unwrap_err(),
-        RemoteError::NotFound("this invitation is invalid or has expired".into())
+        err,
+        RemoteError::Rejected("That code isn't valid. Check it, or ask for a new one.".into())
+    );
+    assert!(!err.is_transient());
+    stub.finish();
+
+    // Anything else isn't an answer about the code.
+    let stub = Stub::serve(vec![reply(200, json!({ "id": "x" }))]);
+    assert_eq!(
+        stub.http().accept_invitation(ACCESS, code).unwrap_err(),
+        RemoteError::Network("unexpected response from Supabase".into())
     );
     stub.finish();
 
@@ -471,7 +479,7 @@ fn accept_invitation_sends_p_token_and_reads_the_scalar_result() {
         r#"{"code":"42501","details":null,"hint":null,"message":"this invitation was sent to a different email address"}"#,
     )]);
     assert_eq!(
-        stub.http().accept_invitation(ACCESS, &token).unwrap_err(),
+        stub.http().accept_invitation(ACCESS, code).unwrap_err(),
         RemoteError::Forbidden("this invitation was sent to a different email address".into())
     );
     stub.finish();
@@ -479,7 +487,7 @@ fn accept_invitation_sends_p_token_and_reads_the_scalar_result() {
 
 #[test]
 fn create_invitation_sends_named_arguments_and_reads_the_one_time_token() {
-    let token = "cd".repeat(32);
+    let token = "004217";
     let stub = Stub::serve(vec![reply(
         200,
         json!([{ "invitation_id": "0190a7f0-0000-7000-8000-00000000dddd", "token": token,
@@ -500,7 +508,7 @@ fn create_invitation_sends_named_arguments_and_reads_the_one_time_token() {
     );
     assert_eq!(invitation.token, token);
     assert_eq!(invitation.expires_at, "2026-10-24T10:00:00+00:00");
-    assert!(!format!("{invitation:?}").contains(&token));
+    assert!(!format!("{invitation:?}").contains(token));
     let request = stub.single();
     assert_user_request(&request, "/rest/v1/rpc/create_invitation");
     assert_eq!(
@@ -740,6 +748,66 @@ fn delete_time_entries_filters_by_id_as_the_user_in_chunks() {
         RemoteError::Unauthorized
     );
     stub.finish();
+}
+
+#[test]
+fn a_workspace_session_is_asked_for_as_the_user_and_never_printed() {
+    let hash = "5f1c0e9d2b7a4c86";
+    let user = "0190a7f0-0000-7000-8000-000000000001";
+    let stub = Stub::serve(vec![reply(
+        200,
+        json!({ "tokenHash": hash, "userId": user }),
+    )]);
+    let session = stub.http().workspace_session(ACCESS).unwrap();
+    assert_eq!(session.token_hash, hash);
+    assert_eq!(session.user_id, user);
+    assert!(!format!("{session:?}").contains(hash));
+    let request = stub.single();
+    assert_user_request(&request, "/functions/v1/workspace-session");
+    assert_eq!(request.json(), json!({}));
+}
+
+#[test]
+fn a_workspace_session_that_is_refused_or_incomplete_is_an_error() {
+    let unexpected = RemoteError::Network("unexpected response from Supabase".into());
+    let cases = [
+        (
+            raw(401, r#"{"error":"unauthorized"}"#),
+            RemoteError::Unauthorized,
+        ),
+        (
+            raw(403, r#"{"message":"Sign in again."}"#),
+            RemoteError::Forbidden("Sign in again.".into()),
+        ),
+        // A project without the function.
+        (
+            raw(
+                404,
+                r#"{"code":"NOT_FOUND","message":"Requested function was not found"}"#,
+            ),
+            RemoteError::NotFound("Requested function was not found".into()),
+        ),
+        (raw(500, ""), RemoteError::Server(500)),
+        (raw(200, "<html>proxy</html>"), unexpected.clone()),
+        (
+            reply(200, json!({ "tokenHash": "abc" })),
+            unexpected.clone(),
+        ),
+        (
+            reply(200, json!({ "tokenHash": " ", "userId": "u" })),
+            unexpected.clone(),
+        ),
+        // Only 200 carries one, whatever the body says.
+        (
+            reply(202, json!({ "tokenHash": "abc", "userId": "u" })),
+            unexpected,
+        ),
+    ];
+    for (canned, expected) in cases {
+        let stub = Stub::serve(vec![canned]);
+        assert_eq!(stub.http().workspace_session(ACCESS).unwrap_err(), expected);
+        stub.finish();
+    }
 }
 
 #[test]

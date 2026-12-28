@@ -221,8 +221,7 @@ exports or a relative path.
 ### `apps/web/src/lib/errors.ts`
 
 - `toReportProblem(error)`: `57014` gives "This report took too long. Choose a shorter range or add
-  a filter."; `PGRST202` gives "Analytics needs the latest database update. Ask the workspace owner
-  to apply migration 10."; everything else goes through `toProblem`, which now also maps `57014`.
+  a filter."; `PGRST202` gives "Analytics isn’t available here yet. Studio Pulse needs an update first."; everything else goes through `toProblem`, which now also maps `57014`.
 - `isTimeZoneProblem(problem)`: code `22023` and the words "time zone". The Analytics page then
   reports in UTC for the visit and drops the saved zone; Project Insights counts in UTC and says so.
 
@@ -249,8 +248,8 @@ and a workspace switch all clear them. The previous-period reference is a neutra
 Active tile ("Previous 7 days (…): 31h 10m"), never a delta, and is not shown for a teammate.
 
 New uploads refresh the report and a one-day timeline by themselves, at most every 10 seconds
-(`watchLive`). A Recent sessions list on screen isn't reloaded: that would close pages opened with
-"Show more". It is read again on Refresh, or when the page is next opened.
+(`watchLive`). So do Recent sessions: one row per app, ten apps a page. Only the further pages opened
+inside an app stay as they were read, until Refresh or the next visit.
 
 `apps/web/src/lib/download.ts` saves a generated file through a Blob, an object URL and a temporary
 `<a download>`, revoked after one second. The file is built in the tab; nothing is sent anywhere.

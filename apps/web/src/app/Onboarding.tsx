@@ -13,11 +13,13 @@ import { Banner, Button, Field, Stepper, Tabs, TextInput } from '@studio-pulse/u
 import * as api from '../lib/api';
 import { asProblem } from '../lib/errors';
 import type { Problem } from '../lib/errors';
-import { validateName } from '../lib/model';
+import { readInviteCode, validateName } from '../lib/model';
 import { renameWorkspace, setTimeEntryVisibility } from '../lib/settings';
 import type { Visibility } from '../lib/settings';
+import { INVITE_CODE_MISSING, InviteCodeField } from '../components/InviteCodeField';
 import { InviteForm } from '../components/InviteForm';
 import { notifySuccess } from '../components/notices';
+import { embedded } from '../lib/embed';
 import { AuthLayout } from './AuthLayout';
 
 const modes = [
@@ -61,7 +63,7 @@ export function Onboarding({
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
   const [visibility, setVisibility] = useState<Visibility>('private');
-  const [token, setToken] = useState('');
+  const [codeText, setCodeText] = useState('');
   // Once one of these is set, trying again never creates or joins a second time.
   const [createdId, setCreatedId] = useState<string | null>(null);
   const [joinedId, setJoinedId] = useState<string | null>(null);
@@ -119,9 +121,9 @@ export function Onboarding({
       setProblem({ kind: 'network', message: 'Couldn’t open the workspace. Check your connection and try again.' });
     });
 
-  const join = () =>
+  const join = (code: string) =>
     run(async () => {
-      const id = joinedId ?? (await api.acceptInvitation(client, token));
+      const id = joinedId ?? (await api.acceptInvitation(client, code));
       setJoinedId(id);
       if (joinedId === null) notifySuccess('You joined the workspace.');
       await onJoined(id);
@@ -130,7 +132,7 @@ export function Onboarding({
 
   const content =
     mode === 'join' ? (
-      <JoinForm token={token} onToken={setToken} pending={pending} problem={problem} onSubmit={() => void join()} />
+      <JoinForm text={codeText} onText={setCodeText} pending={pending} problem={problem} onSubmit={(code) => void join(code)} />
     ) : (
       <>
         <div className="web-setup__steps">
@@ -196,9 +198,12 @@ export function Onboarding({
         <p className="web-setup__account">
           {email ? `Signed in as ${email}. ` : ''}
           {createdId === null ? '' : 'Your workspace is kept if you log out. '}
-          <button type="button" className="web-entry__link" onClick={() => void client.auth.signOut({ scope: 'local' })}>
-            Log out
-          </button>
+          {/* In the desktop app, the account and logging out are the app's. */}
+          {embedded ? null : (
+            <button type="button" className="web-entry__link" onClick={() => void client.auth.signOut({ scope: 'local' })}>
+              Log out
+            </button>
+          )}
         </p>
       </div>
     </AuthLayout>
@@ -339,45 +344,26 @@ export function TeamStep({ heading, name, visibility, onVisibility, created, pen
   );
 }
 
-function JoinForm({ token, onToken, pending, problem, onSubmit }: {
-  token: string;
-  onToken: (token: string) => void;
+function JoinForm({ text, onText, pending, problem, onSubmit }: {
+  text: string;
+  onText: (text: string) => void;
   pending: boolean;
   problem: Problem | null;
-  onSubmit: () => void;
+  onSubmit: (code: string) => void;
 }) {
-  const { error, check } = useFieldCheck('ws-token', token.trim() ? null : 'Enter your invitation code.');
+  const code = readInviteCode(text);
+  const { error, check } = useFieldCheck('ws-code', code === null ? INVITE_CODE_MISSING : null);
   return (
     <form
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
-        if (check()) onSubmit();
+        if (check() && code !== null) onSubmit(code);
       }}
     >
       <div className="web-setup__body">
         <StepHeading title="Join your team">Ask an owner or admin of the workspace for an invitation code.</StepHeading>
-        <Field
-          label="Invitation code"
-          htmlFor="ws-token"
-          hint="It works once, for the email address it was made for."
-          error={error}
-          errorId="ws-token-error"
-        >
-          <TextInput
-            id="ws-token"
-            inputSize="lg"
-            mono
-            value={token}
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck={false}
-            readOnly={pending}
-            invalid={Boolean(error)}
-            aria-describedby={error ? 'ws-token-error' : undefined}
-            onChange={(event) => onToken(event.currentTarget.value)}
-          />
-        </Field>
+        <InviteCodeField id="ws-code" inputSize="lg" value={text} onChange={onText} readOnly={pending} error={error} />
         <ProblemNote problem={problem} />
       </div>
       <footer className="web-setup__footer">

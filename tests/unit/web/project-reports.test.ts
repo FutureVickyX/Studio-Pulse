@@ -74,7 +74,7 @@ describe('publishFailure: what a failed publish does to the approved preview', (
   });
 
   it('keeps it after a lost connection, which may have stored it: publishing again is safe (same report id)', () => {
-    const result = publishFailure({ kind: 'network', message: 'Can’t reach Supabase right now.' });
+    const result = publishFailure({ kind: 'network', message: 'Can’t reach Studio Pulse right now.' });
     expect(result.withdraw).toBe(false);
     expect(result.maybeStored).toBe(true);
     expect(result.problem.kind).toBe('network');

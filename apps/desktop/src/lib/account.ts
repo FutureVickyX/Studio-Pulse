@@ -4,10 +4,7 @@
  * specific feedback before anything is sent.
  */
 
-import type { AccountStatus, TimeEntryVisibility, WorkspaceRole, WorkspaceSummary } from '@studio-pulse/shared-types';
-
-/** Roles an invitation can grant (`create_invitation` never grants ownership). */
-export type InvitableRole = Exclude<WorkspaceRole, 'owner'>;
+import type { AccountStatus, WorkspaceRole, WorkspaceSummary } from '@studio-pulse/shared-types';
 
 /** RFC 5321 path limit. */
 export const EMAIL_MAX_LENGTH = 254;
@@ -17,10 +14,8 @@ export const PASSWORD_MIN_LENGTH = 8;
 export const PASSWORD_MAX_BYTES = 72;
 /** `profiles.display_name` and `workspaces.name`: 1–80 characters after trimming. */
 export const NAME_MAX_LENGTH = 80;
-/** `create_invitation` returns 64 lowercase hex characters (two random UUIDs without dashes). */
-export const INVITE_CODE_LENGTH = 64;
-
-const INVITE_CODE_PATTERN = /^[0-9a-f]{64}$/;
+/** An invitation code is this many digits. It is text: it can start with a zero. */
+export const INVITE_CODE_LENGTH = 6;
 
 function characterCount(value: string): number {
   return Array.from(value).length;
@@ -103,22 +98,19 @@ export function workspaceNameError(raw: string): string | null {
 // Invitation codes
 // ---------------------------------------------------------------------------------------------
 
-/** Pasted codes often carry line breaks or spaces; the code itself is lowercase hex. */
+/** The digits alone: a code can be written “123 456” or “123-456”. */
 export function normalizeInviteCode(raw: string): string {
-  return raw.replace(/\s+/g, '').toLowerCase();
+  return raw.replace(/\D/g, '');
 }
 
 export function inviteCodeError(raw: string): string | null {
-  const code = normalizeInviteCode(raw);
-  if (code === '') return 'Paste the invitation code you were sent.';
-  if (!INVITE_CODE_PATTERN.test(code)) {
-    return `That isn’t a complete invitation code. Codes are ${INVITE_CODE_LENGTH} characters, 0–9 and a–f.`;
-  }
-  return null;
+  return normalizeInviteCode(raw).length === INVITE_CODE_LENGTH
+    ? null
+    : `Enter the ${INVITE_CODE_LENGTH}-digit code you were sent.`;
 }
 
 // ---------------------------------------------------------------------------------------------
-// Roles and visibility
+// Roles
 // ---------------------------------------------------------------------------------------------
 
 export const ROLE_LABELS: Readonly<Record<WorkspaceRole, string>> = {
@@ -127,56 +119,17 @@ export const ROLE_LABELS: Readonly<Record<WorkspaceRole, string>> = {
   member: 'Member',
 };
 
-export const ROLE_DESCRIPTIONS: Readonly<Record<WorkspaceRole, string>> = {
-  owner: 'You manage the workspace and can invite admins and members.',
-  admin: 'You can invite members.',
-  member: 'You belong to the workspace. Owners and admins send invitations.',
-};
-
-/**
- * Roles the caller may grant, mirroring `create_invitation`: owners invite admins or members,
- * admins invite members, members invite nobody. Least privileged first (the default choice).
- */
-export function inviteRoleOptions(role: WorkspaceRole): readonly InvitableRole[] {
-  switch (role) {
-    case 'owner':
-      return ['member', 'admin'];
-    case 'admin':
-      return ['member'];
-    case 'member':
-      return [];
-  }
-}
-
-export function canInvite(role: WorkspaceRole): boolean {
-  return inviteRoleOptions(role).length > 0;
-}
-
-export interface VisibilityPresentation {
-  label: string;
-  description: string;
-}
-
-export function describeVisibility(visibility: TimeEntryVisibility): VisibilityPresentation {
-  switch (visibility) {
-    case 'private':
-      return {
-        label: 'Private to each member',
-        description:
-          'Each person’s time, and what they’re working in right now, is visible only to them. This is the default; only the workspace owner can change it.',
-      };
-    case 'admins':
-      return {
-        label: 'Owners and admins can see members’ time',
-        description:
-          'The workspace owner lets owners and admins see every member’s detailed time in this workspace, including yours and what you’re working in right now.',
-      };
-  }
-}
-
 // ---------------------------------------------------------------------------------------------
 // Account helpers
 // ---------------------------------------------------------------------------------------------
+
+/**
+ * Whether there is an account on this device. The profile and the team workspace exist only
+ * with one. An expired session still belongs to its account; `undefined` is not known yet.
+ */
+export function hasAccount(state: AccountStatus['state'] | undefined): boolean {
+  return state === 'signedIn' || state === 'sessionExpired';
+}
 
 /** The workspace this device uploads to, when it is among the known memberships. */
 export function selectedWorkspace(account: AccountStatus): WorkspaceSummary | null {

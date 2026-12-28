@@ -202,6 +202,7 @@ fn start_cloud(
 /// Open the store, recover, build the tracker, tray and windows. Runs inside Tauri's `setup`.
 fn initialise(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
+    window_manager::create_main(&handle)?;
     let data_dir = data_directory(app)?;
     std::fs::create_dir_all(&data_dir)?;
     let store = Arc::new(Store::open(&data_dir.join(DATABASE_FILE))?);
@@ -356,6 +357,11 @@ pub fn run() {
         .rotation_strategy(tauri_plugin_log::RotationStrategy::KeepOne)
         .build();
 
+    let mut context = tauri::generate_context!();
+    if let Some(base) = workspace_link::configured_base() {
+        workspace_link::allow_frame(context.config_mut(), &base);
+    }
+
     let app = tauri::Builder::default()
         // Must be registered first: a second launch focuses the running instance and exits.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -394,7 +400,6 @@ pub fn run() {
             commands::export_tracking_events,
             commands::delete_tracking_events,
             commands::get_app_info,
-            commands::open_workspace,
             commands::show_main_window,
             commands::hide_indicator,
             commands::quit_app,
@@ -407,11 +412,11 @@ pub fn run() {
             commands::select_sync_workspace,
             commands::accept_invitation,
             commands::create_invitation,
+            commands::create_workspace_pass,
             commands::get_sync_status,
             commands::sync_now,
-            commands::claim_local_history,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building Studio Pulse");
 
     app.run(|app, event| match event {

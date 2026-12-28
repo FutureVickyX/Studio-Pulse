@@ -3,6 +3,7 @@ import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 // A relative import, so Vite bundles it into the config (workspace packages are TS source).
 import { classifySupabaseKey, validateSupabaseConfig } from '../../packages/database/src/config';
+import { securityHeaders } from './securityHeaders';
 
 /**
  * The workspace is a static app: everything it embeds is public. Like the desktop's build.rs,
@@ -36,12 +37,21 @@ function checkBuildEnvironment(mode: string, requireHostedConfig: boolean) {
       throw new Error('VITE_SUPABASE_URL must use HTTPS for Cloudflare builds.');
     }
   }
+  return env;
 }
 
 export default defineConfig(({ mode, command }) => {
-  checkBuildEnvironment(mode, command === 'build' && process.env.WORKERS_CI === '1');
+  const env = checkBuildEnvironment(mode, command === 'build' && process.env.WORKERS_CI === '1');
   return {
-    plugins: [react()],
+    plugins: [
+      react(),
+      {
+        name: 'security-headers',
+        generateBundle() {
+          this.emitFile({ type: 'asset', fileName: '_headers', source: securityHeaders(env.VITE_SUPABASE_URL) });
+        },
+      },
+    ],
     clearScreen: false,
     server: {
       port: 5180,

@@ -11,7 +11,8 @@
 //! - The refresh token is persisted only in the [`CredentialStore`]; access tokens stay in memory.
 //! - A network failure never signs the user out or deletes anything; it only delays.
 //! - Signing in stamps new intervals with the user's id ([`SyncLedger::set_account_user`]);
-//!   signing out clears it. Intervals recorded while signed out stay unowned until claimed.
+//!   signing out clears it. Intervals recorded while signed out stay unowned until an account
+//!   uploads (`super::sync`).
 //! - The sync workspace must be one of the user's active memberships; a workspace id supplied by
 //!   the UI is checked against the server-provided list before it is stored.
 //!
@@ -26,7 +27,7 @@ use serde::Serialize;
 
 use super::api::{
     AuthSession, InvitationCreated, RemoteApi, RemoteError, SignUpOutcome, WorkspaceRole,
-    WorkspaceSummary,
+    WorkspaceSession, WorkspaceSummary,
 };
 use super::config::{ConfigError, SupabaseConfig};
 use super::credentials::{CredentialStore, StoredSession};
@@ -36,8 +37,8 @@ use crate::tracker::EpochMs;
 /// Refresh the access token when it expires within this window.
 pub const REFRESH_MARGIN_MS: i64 = 60_000;
 
-/// Supabase Auth's minimum password length (projects may require more; the server says so).
-const MIN_PASSWORD_CHARS: usize = 6;
+/// For new accounts, as in the web app (the server may require more, and says so).
+const MIN_PASSWORD_CHARS: usize = 8;
 /// Display names and workspace names: 1..=80 characters after trimming (same as the schema).
 const MAX_NAME_CHARS: usize = 80;
 const MAX_EMAIL_CHARS: usize = 254;
@@ -202,8 +203,9 @@ enum Selection<'a> {
     /// The same, unless another list was applied since this epoch: this one may be from before a
     /// create or join, and would undo it.
     KeepUnlessNewer(u64),
-    /// Also select the only membership when nothing is selected.
-    AutoSingle,
+    /// Also select the only membership when nothing is selected, if it is the person's own.
+    /// Somebody else's has to be chosen: what was recorded signed out goes there next.
+    OnlyOwn,
     /// Also select this workspace when nothing is selected.
     PreferIfNone(&'a str),
 }
@@ -391,10 +393,17 @@ impl AccountManager {
     pub fn sign_in(&self, email: &str, password: &str) -> Result<AccountStatus, AccountError> {
         let api = self.api()?;
         let email = validate_email(email)?;
-        validate_password(password)?;
+        if password.is_empty() {
+            return Err(AccountError::Invalid("Enter your password.".into()));
+        }
         let session = api.sign_in_with_password(&email, password)?;
+        // After an expired session it is the same account, whose choice stands, "none" too.
+        let selection = match self.ledger.account_user().map_err(local)? {
+            Some(user) if user == session.user.id => Selection::Keep,
+            _ => Selection::OnlyOwn,
+        };
         let ctx = self.establish_session(api.as_ref(), session)?;
-        self.after_sign_in(&ctx);
+        self.after_sign_in(&ctx, selection);
         self.notify();
         Ok(self.status())
     }
@@ -407,12 +416,12 @@ impl AccountManager {
     ) -> Result<SignUpResult, AccountError> {
         let api = self.api()?;
         let email = validate_email(email)?;
-        validate_password(password)?;
+        validate_new_password(password)?;
         let display_name = validate_name(display_name, "Enter a display name")?;
         match api.sign_up(&email, password, &display_name)? {
             SignUpOutcome::SignedIn(session) => {
                 let ctx = self.establish_session(api.as_ref(), session)?;
-                self.after_sign_in(&ctx);
+                self.after_sign_in(&ctx, Selection::OnlyOwn);
                 self.notify();
                 Ok(SignUpResult {
                     status: "signedIn".into(),
@@ -490,7 +499,7 @@ impl AccountManager {
 
     /// The local half of signing out, in an order where a failure part-way leaves a consistent,
     /// still-signed-in state: the saved sign-in, then the sync workspace (the next account
-    /// chooses its own), then the stamp (new intervals stay unowned until claimed). Called with
+    /// chooses its own), then the stamp (new intervals have no owner). Called with
     /// the `inner` lock held.
     fn clear_local_session(&self) -> Result<(), String> {
         self.credentials
@@ -609,16 +618,12 @@ impl AccountManager {
 
     pub fn accept_invitation(&self, token: &str) -> Result<AccountStatus, AccountError> {
         let token = validate_invitation_token(token)?;
-        let (workspace_id, _ctx) =
-            self.with_access(|api, ctx| api.accept_invitation(&ctx.access_token, &token))?;
+        self.with_access(|api, ctx| api.accept_invitation(&ctx.access_token, &token))?;
         match self.with_access(|api, ctx| api.my_workspaces(&ctx.access_token)) {
             Ok((workspaces, ctx)) => {
-                // With nothing selected yet, upload to the workspace just joined.
-                self.apply_workspaces(
-                    &ctx.user_id,
-                    workspaces,
-                    Selection::PreferIfNone(&workspace_id),
-                )?;
+                // It belongs to somebody else, so it isn't selected for uploads: this device's
+                // history goes there only when the person chooses it.
+                self.apply_workspaces(&ctx.user_id, workspaces, Selection::Keep)?;
             }
             Err(err) => log::warn!("joined a workspace but could not reload memberships: {err}"),
         }
@@ -646,6 +651,17 @@ impl AccountManager {
             api.create_invitation(&ctx.access_token, workspace_id, &email, role)
         })?;
         Ok(invitation)
+    }
+
+    /// A one-time sign-in to the team workspace for the signed-in account. Never log it.
+    pub fn workspace_session(&self) -> Result<WorkspaceSession, AccountError> {
+        let (session, ctx) =
+            self.with_access(|api, ctx| api.workspace_session(&ctx.access_token))?;
+        if !same_id(&session.user_id, &ctx.user_id) {
+            log::error!("a workspace session came back for a different user");
+            return Err(RemoteError::Unauthorized.into());
+        }
+        Ok(session)
     }
 
     /// A valid access token, refreshing when it expires within [`REFRESH_MARGIN_MS`].
@@ -788,9 +804,9 @@ impl AccountManager {
         result
     }
 
-    /// After a sign-in: load memberships and pick the only one when nothing is selected.
-    fn after_sign_in(&self, ctx: &AccessContext) {
-        if let Err(err) = self.fetch_and_apply_workspaces(ctx, Selection::AutoSingle) {
+    /// After a sign-in: load the memberships and settle where uploads go.
+    fn after_sign_in(&self, ctx: &AccessContext, selection: Selection<'_>) {
+        if let Err(err) = self.fetch_and_apply_workspaces(ctx, selection) {
             log::warn!("signed in, but could not load workspaces: {err}");
         }
     }
@@ -842,8 +858,8 @@ impl AccountManager {
         if selected.is_none() {
             let pick = match selection {
                 Selection::Keep | Selection::KeepUnlessNewer(_) => None,
-                Selection::AutoSingle => match workspaces.as_slice() {
-                    [only] => Some(only.id.clone()),
+                Selection::OnlyOwn => match workspaces.as_slice() {
+                    [only] if only.role == WorkspaceRole::Owner => Some(only.id.clone()),
                     _ => None,
                 },
                 Selection::PreferIfNone(id) => workspaces
@@ -1025,7 +1041,7 @@ fn validate_email(email: &str) -> Result<String, AccountError> {
     Ok(email.to_owned())
 }
 
-fn validate_password(password: &str) -> Result<(), AccountError> {
+fn validate_new_password(password: &str) -> Result<(), AccountError> {
     if password.chars().count() < MIN_PASSWORD_CHARS {
         return Err(AccountError::Invalid(format!(
             "Use a password of at least {MIN_PASSWORD_CHARS} characters."
@@ -1046,15 +1062,19 @@ fn validate_name(name: &str, what: &str) -> Result<String, AccountError> {
     Ok(name.to_owned())
 }
 
-/// Invitation tokens are 64 hexadecimal characters (issued in lower case).
+/// Invitation codes are 6 digits, typed with or without spaces and dashes. Kept as text: they may
+/// begin with a zero.
 fn validate_invitation_token(token: &str) -> Result<String, AccountError> {
-    let token = token.trim().to_ascii_lowercase();
-    if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
+    let code: String = token
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .collect();
+    if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) {
         return Err(AccountError::Invalid(
-            "That invitation code isn't valid. Paste the full code you were sent.".into(),
+            "Enter the 6-digit code you were sent.".into(),
         ));
     }
-    Ok(token)
+    Ok(code)
 }
 
 #[cfg(test)]
@@ -1088,12 +1108,12 @@ mod tests {
     }
 
     #[test]
-    fn password_minimum_is_six_characters_and_not_trimmed() {
-        assert!(validate_password("12345").is_err());
-        assert!(validate_password("123456").is_ok());
-        assert!(validate_password("     6").is_ok());
+    fn new_passwords_have_at_least_eight_characters_and_are_not_trimmed() {
+        assert!(validate_new_password("1234567").is_err());
+        assert!(validate_new_password("12345678").is_ok());
+        assert!(validate_new_password("       8").is_ok());
         // Counted in characters, not bytes.
-        assert!(validate_password("ééééé").is_err());
+        assert!(validate_new_password("ééééééé").is_err());
     }
 
     #[test]
@@ -1106,19 +1126,37 @@ mod tests {
     }
 
     #[test]
-    fn invitation_tokens_are_64_hex_characters() {
-        let token = "ab".repeat(32);
-        assert_eq!(
-            validate_invitation_token(&format!(" {token} ")).unwrap(),
-            token
-        );
-        assert_eq!(
-            validate_invitation_token(&token.to_ascii_uppercase()).unwrap(),
-            token
-        );
-        assert!(validate_invitation_token("").is_err());
-        assert!(validate_invitation_token(&"a".repeat(63)).is_err());
-        assert!(validate_invitation_token(&"g".repeat(64)).is_err());
+    fn invitation_codes_are_six_digits_however_they_are_typed() {
+        for typed in [
+            "042317",
+            " 042 317 ",
+            "042-317",
+            "0 4 2 - 3 1 7",
+            "042\u{a0}317\n",
+        ] {
+            assert_eq!(
+                validate_invitation_token(typed).unwrap(),
+                "042317",
+                "{typed:?}"
+            );
+        }
+        for bad in [
+            "",
+            "-",
+            "12345",
+            "1234567",
+            "12345a",
+            "+12345",
+            "12.345",
+            "١٢٣٤٥٦",
+        ] {
+            let err = validate_invitation_token(bad).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                "Enter the 6-digit code you were sent.",
+                "{bad:?}"
+            );
+        }
     }
 
     #[test]

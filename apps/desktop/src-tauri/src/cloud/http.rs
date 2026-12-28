@@ -24,7 +24,7 @@ use serde_json::{json, Value};
 use super::api::{
     AuthSession, AuthUser, EntryOutcome, EntryResult, InvitationCreated, LiveInterval, RemoteApi,
     RemoteError, RemoteTimeEntry, SignUpOutcome, TimeEntryVisibility, WorkspaceRole,
-    WorkspaceSummary,
+    WorkspaceSession, WorkspaceSummary,
 };
 use super::config::SupabaseConfig;
 
@@ -667,17 +667,13 @@ impl RemoteApi for SupabaseHttp {
             .ok_or_else(unexpected_response)
     }
 
-    fn accept_invitation(&self, access_token: &str, token: &str) -> Result<String, RemoteError> {
-        let value = self.rpc(
-            "accept_invitation",
-            access_token,
-            &json!({ "p_token": token }),
-        )?;
-        match single_row(value) {
-            Some(Value::String(id)) if !id.trim().is_empty() => Ok(id.trim().to_owned()),
-            Some(Value::Object(row)) => {
-                non_empty_str(row.get("accept_invitation")).ok_or_else(unexpected_response)
-            }
+    fn accept_invitation(&self, access_token: &str, code: &str) -> Result<String, RemoteError> {
+        match self.rpc("join_workspace", access_token, &json!({ "p_code": code }))? {
+            Value::String(id) if !id.trim().is_empty() => Ok(id.trim().to_owned()),
+            // The function answers null instead of raising: an error would undo its count of tries.
+            Value::Null => Err(RemoteError::Rejected(
+                "That code isn't valid. Check it, or ask for a new one.".into(),
+            )),
             _ => Err(unexpected_response()),
         }
     }
@@ -756,6 +752,25 @@ impl RemoteApi for SupabaseHttp {
             }
         }
         Ok(())
+    }
+
+    fn workspace_session(&self, access_token: &str) -> Result<WorkspaceSession, RemoteError> {
+        let reply = self.post(
+            "/functions/v1/workspace-session",
+            Some(access_token),
+            &json!({}),
+        )?;
+        if !reply.is_success() {
+            return Err(rest_error(&reply));
+        }
+        if reply.status != 200 {
+            return Err(unexpected_response());
+        }
+        let value = parse_json(&reply.body)?;
+        Ok(WorkspaceSession {
+            token_hash: non_empty_str(value.get("tokenHash")).ok_or_else(unexpected_response)?,
+            user_id: non_empty_str(value.get("userId")).ok_or_else(unexpected_response)?,
+        })
     }
 }
 

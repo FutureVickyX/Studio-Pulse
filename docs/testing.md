@@ -32,7 +32,7 @@ Phase 2A (Supabase accounts, workspaces, RLS and sync):
 | RLS and RPCs on a Supabase-shaped Postgres (PGlite): isolation, roles and no self-escalation, invitations, private notes and time entries, removed members, idempotent `sync_time_entries`, exact grants, policies evaluating `auth.uid()` once, foreign-key indexes | `tests/integration/supabase` | No |
 | Typed client and schema cross-check against the migrations, migration runner, verification payloads, secret scanner | `tests/unit/database` | No |
 | Account manager: sign-in/up/out, restore online and offline, rotating refresh tokens, memberships reloaded after an offline start, sign-out that fails safely | `apps/desktop/src-tauri/tests/cloud_account.rs` | No |
-| Sync engine: batches, per-entry results, lost responses, backoff with jitter, no overlapping passes, claim before upload | `apps/desktop/src-tauri/tests/cloud_sync.rs` | No |
+| Sync engine: batches, per-entry results, lost responses, backoff with jitter, no overlapping passes, signed-out history given to the account that uploads | `apps/desktop/src-tauri/tests/cloud_sync.rs` | No |
 | Local outbox and the in-place v1 → v2 upgrade | `apps/desktop/src-tauri/tests/store_sync_ledger.rs` | No |
 | HTTP client against a local fake server | `apps/desktop/src-tauri/tests/cloud_http.rs` | No |
 | The real project: every RLS/RPC check as real users (`verify.mjs`), the HTTP contract and the full desktop pipeline (`supabase_live`, ignored by default) | `scripts/supabase/verify.mjs`, `apps/desktop/src-tauri/tests/supabase_live.rs` | **Yes** (see [docs/supabase.md §3](supabase.md#3-verify-against-the-real-project)) |
@@ -178,6 +178,11 @@ Have the target apps installed. Use `npm run probe` side by side when something 
 | 13 | Lock screen | Focus an app, press Win+L for 2 min, unlock | The interval ends at lock. Nothing is recorded while locked. |
 | 14 | Single instance | Launch Studio Pulse a second time | The existing window comes to the front and no second tray icon appears |
 | 15 | Minimize to tray | Close the main window | The window hides and tracking continues (tray state unchanged) |
-| 16 | Workspace links | In a build with `STUDIO_PULSE_WORKSPACE_URL`, click Tasks, then press Ctrl+3 and Ctrl+4 | The workspace opens in its own Studio Pulse window on Tasks, Notes and Projects. In a build without it, the entries say the build doesn't link to a workspace and nothing opens. |
+| 16 | Team pages | Signed in, in a build with `STUDIO_PULSE_WORKSPACE_URL`, click Tasks, click inside the page, then press Ctrl+3, Ctrl+4 and Ctrl+1 | Tasks, Notes and Projects show in the same window, beside the sidebar, **without asking you to sign in** and without a second window. The sidebar marks the page. Ctrl+1 returns to Home. In a build without the address, the entries are disabled. |
+| 17 | Signing out closes the workspace | With Tasks showing, log out of the desktop app. Sign in as somebody else and click Tasks. | The team pages go away. Tasks shows the second account, never the first. |
+| 17a | Links from the workspace | In the workspace, click **Open on the website**, then a project resource | Both open in the default browser. No new Studio Pulse window appears. |
+| 17b | Workspace offline | Disconnect the network, start the app and click Tasks. Reconnect and click **Try again**. | Within half a minute a message says the workspace isn't answering. It opens after reconnecting. |
+| 18 | Signed out | Log out | No Team workspace group and no profile: **Sign in** stands at the bottom of the sidebar. |
+| 19 | Signed-out history uploads | Signed out, use a tracked app for a minute. Sign in to an account with a workspace. | Settings › Profile shows it waiting and then uploaded, without asking. |
 
 Record results (pass/fail, Windows build, app versions) in the release notes for each build.

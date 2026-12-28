@@ -3,12 +3,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { BellButton, BrandMark, IconButton, IconClose, IconMore, useAppearance, useApplyAppearance, useSidebar } from '@studio-pulse/ui';
 
+import { WORKSPACE_SECTIONS } from '@studio-pulse/shared-types/embed';
+
 import { browserStorage, readPreferences } from '../lib/analytics';
+import { embedded, tellApp } from '../lib/embed';
 import { APPEARANCE_KEY, SIDEBAR_KEY } from '../lib/preferences';
+import { OnTheWebsite, WorkspaceBar } from './InApp';
 import { Sidebar } from './Sidebar';
 import type { Problem } from '../lib/errors';
 import { watchWorkspace, type ConnectionState } from '../lib/realtime';
-import { formatRoute, pageKey } from '../lib/router';
+import { formatRoute, pageKey, sectionOf } from '../lib/router';
 import type { Route } from '../lib/router';
 import { useAutomationRefresh, useNotificationFeed } from './automation';
 import { NotificationsPanel } from '../views/NotificationsPanel';
@@ -84,8 +88,12 @@ export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Prob
     mainRef.current?.scrollTo({ top: 0 });
   }, [location]);
 
-  return (
-    <div className="web-shell" data-menu={menuOpen ? 'open' : 'closed'} data-sidebar={sidebar.collapsed ? 'collapsed' : 'expanded'}>
+  // The desktop app marks the page in its own sidebar.
+  const section = sectionOf(route);
+  useEffect(() => tellApp({ type: 'page', section: WORKSPACE_SECTIONS.find((known) => known === section) ?? null }), [section]);
+
+  const menu = (
+    <>
       <header className="web-topbar">
         <IconButton label={menuOpen ? 'Close menu' : 'Open menu'} icon={menuOpen ? <IconClose size={16} /> : <IconMore size={16} />} onClick={() => setMenuOpen((v) => !v)} />
         <BrandMark size={18} />
@@ -94,6 +102,12 @@ export function Shell({ membersProblem, onRetryMembers }: { membersProblem: Prob
       </header>
       {menuOpen && <div className="web-menu-shade" aria-hidden="true" onClick={() => setMenuOpen(false)} />}
       <Sidebar controls={sidebar} unread={unread} connection={connection} reports={reports} openReport={openReport} />
+    </>
+  );
+  return (
+    <div className="web-shell" data-menu={menuOpen ? 'open' : 'closed'}
+      {...(embedded ? { 'data-in-app': '' } : { 'data-sidebar': sidebar.collapsed ? 'collapsed' : 'expanded' })}>
+      {embedded ? <WorkspaceBar unread={unread} reports={reports} openReport={openReport} /> : menu}
       <main className="web-main" ref={mainRef} inert={menuOpen} tabIndex={-1}>
         {membersProblem ? (
           <div className="web-page web-page--banner">
@@ -125,7 +139,7 @@ function Page({ route }: { route: Exclude<Route, { name: 'analytics' }> }) {
       return <NotesView noteId={route.id} />;
     case 'time':
       return <TimeView />;
-    case 'automation': return <AutomationView/>;
-    case 'settings': return <SettingsView tab={route.tab} />;
+    case 'automation': return embedded ? <OnTheWebsite route={route} /> : <AutomationView/>;
+    case 'settings': return embedded ? <OnTheWebsite route={route} /> : <SettingsView tab={route.tab} />;
   }
 }

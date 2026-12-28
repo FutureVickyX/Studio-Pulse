@@ -28,8 +28,6 @@ const COMMANDS: &[&str] = &[
     "show_main_window",
     "hide_indicator",
     "quit_app",
-    // Open a fixed workspace route in its own window or the browser.
-    "open_workspace",
     // Phase 2A: account, workspaces and sync.
     "get_account_status",
     "sign_in",
@@ -40,9 +38,9 @@ const COMMANDS: &[&str] = &[
     "select_sync_workspace",
     "accept_invitation",
     "create_invitation",
+    "create_workspace_pass",
     "get_sync_status",
     "sync_now",
-    "claim_local_history",
 ];
 
 const URL_ENV: &str = "STUDIO_PULSE_SUPABASE_URL";

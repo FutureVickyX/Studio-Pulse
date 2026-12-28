@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import type { SettingsPatch } from '@studio-pulse/shared-types';
-import { Badge, Banner, Switch, TextInput } from '@studio-pulse/ui';
+import { Banner, Switch, TextInput } from '@studio-pulse/ui';
 import { InlineError, SettingRow } from '../../components/common';
 import { updateSettings } from '../../hooks/useLive';
 import type { StartupStatusHook } from '../../hooks/useStartupStatus';
@@ -205,7 +205,7 @@ export function NumberSetting({
 }
 
 // ---------------------------------------------------------------------------------------------
-// Launch at Windows startup (registry-derived; never optimistic)
+// Launch at Windows startup (shows what Windows will do; never optimistic)
 // ---------------------------------------------------------------------------------------------
 
 export function LaunchAtLoginSetting({ startup }: { startup: StartupStatusHook }) {
@@ -215,8 +215,7 @@ export function LaunchAtLoginSetting({ startup }: { startup: StartupStatusHook }
   return (
     <SettingRow
       title="Launch Studio Pulse when Windows starts"
-      description="Adds a per-user startup entry, checked by reading it back from the registry."
-      badge={status?.isDevelopmentBuild ? <Badge tone="warning">Dev build</Badge> : null}
+      description="Opens Studio Pulse when you sign in to Windows."
       control={({ controlId, descriptionId }) => (
         <Switch
           id={controlId}
@@ -231,27 +230,6 @@ export function LaunchAtLoginSetting({ startup }: { startup: StartupStatusHook }
       {note ? (
         <p className="app-setting__status" role="status">
           {note}
-        </p>
-      ) : null}
-      {status && !pending && status.message ? (
-        <Banner tone="warning" compact>
-          {status.message}
-        </Banner>
-      ) : null}
-      {status && !pending && status.registered && status.approvedByWindows === false && !status.message ? (
-        <Banner tone="warning" compact>
-          Windows has disabled this entry (Task Manager › Startup apps).
-        </Banner>
-      ) : null}
-      {status && !pending && status.registered && !status.pointsToCurrentExecutable && !status.message ? (
-        <Banner tone="warning" compact>
-          The startup entry points to a different copy of Studio Pulse.
-        </Banner>
-      ) : null}
-      {status?.command ? (
-        <p className="app-setting__mono">
-          <span className="sp-faint">Registered command </span>
-          <code className="sp-mono">{status.command}</code>
         </p>
       ) : null}
       {error ? (

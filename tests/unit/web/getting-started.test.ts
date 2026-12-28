@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { formatDay, formatLongDay } from '../../../apps/web/src/lib/format';
-import { gettingStartedKey, parseHidden, setupTasks } from '../../../apps/web/src/lib/gettingStarted';
+import { gettingStartedKey, parseHidden, setupTasks, skippedKey } from '../../../apps/web/src/lib/gettingStarted';
 import type { SetupFacts } from '../../../apps/web/src/lib/gettingStarted';
 
 const on = (day: string) => ({ created_at: `${day}T12:00:00Z` });
@@ -22,6 +22,10 @@ describe('Setup checklist', () => {
     expect(step('workspace').when).toBeUndefined();
     expect(step('workspace', { createdAt: null }).when).toBeUndefined();
     expect(step('workspace', { createdAt: on('2026-12-04').created_at }).when).toBe(formatDay('2026-12-04'));
+  });
+
+  it('lets people skip everything but the workspace itself', () => {
+    expect(steps().filter((task) => !task.optional).map((task) => task.id)).toEqual(['workspace']);
   });
 
   it('is finished when there are teammates, a project, a task, a note and the person’s own time', () => {
@@ -60,7 +64,7 @@ describe('Setup checklist', () => {
   });
 
   it('is hidden per person and workspace', () => {
-    expect(new Set([gettingStartedKey('u1', 'w1'), gettingStartedKey('u1', 'w2'), gettingStartedKey('u2', 'w1')]).size).toBe(3);
+    expect(new Set([gettingStartedKey('u1', 'w1'), gettingStartedKey('u1', 'w2'), gettingStartedKey('u2', 'w1'), skippedKey('u1', 'w1'), skippedKey('u1', 'w2'), skippedKey('u2', 'w1')]).size).toBe(6);
     expect([null, '', 'false', '{', 'true'].map(parseHidden)).toEqual([false, false, false, false, true]);
   });
 });

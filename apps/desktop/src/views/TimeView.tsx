@@ -6,7 +6,6 @@ import { validateCustomRange } from '@studio-pulse/validation';
 import {
   Button,
   Card,
-  Disclosure,
   EmptyState,
   IconClock,
   Legend,
@@ -22,10 +21,8 @@ import { ToolsOverTime } from '../components/ToolsOverTime';
 import {
   ACTIVE_IDLE_LEGEND,
   CategoryBars,
-  DailyTable,
   DailyTrend,
   DayTimeline,
-  IntervalList,
   MeasurementNote,
   UsageStats,
   UsageTable,
@@ -48,9 +45,6 @@ const PRESETS: ReadonlyArray<SegmentedOption<RangePreset>> = [
 ];
 
 const NONE_HIDDEN: ReadonlySet<string> = new Set();
-
-/** The single-day interval list (the timeline's text twin) shows at most this many rows. */
-const INTERVAL_LIST_LIMIT = 200;
 
 interface TimeViewState {
   preset: RangePreset;
@@ -171,25 +165,10 @@ export function TimeView() {
                       live={live}
                       stale={report.stale}
                     />
-                    <Disclosure
-                      summary={`Intervals as a list${summary.timeline.length > INTERVAL_LIST_LIMIT ? ` (latest ${INTERVAL_LIST_LIMIT})` : ''}`}
-                      className="app-chart-table"
-                    >
-                      <IntervalList
-                        summary={summary}
-                        colors={colors}
-                        timeZone={today.timeZone}
-                        limit={INTERVAL_LIST_LIMIT}
-                        label="Intervals, newest first"
-                      />
-                    </Disclosure>
                   </Card>
                 ) : (
                   <Card title="Daily trend" description="Active and idle time per day">
                     <DailyTrend summary={summary} timeZone={today.timeZone} anchorMs={today.anchorMs} stale={report.stale} />
-                    <Disclosure summary="Daily totals as a table" className="app-chart-table">
-                      <DailyTable summary={summary} timeZone={today.timeZone} anchorMs={today.anchorMs} />
-                    </Disclosure>
                   </Card>
                 )}
 

@@ -461,6 +461,20 @@ export function validateEmail(value: string): string | null {
   return null;
 }
 
+/**
+ * The six digits of an invitation code, typed or pasted with or without spaces and hyphens. Codes sent
+ * before those had 64 characters and work for a week: drop them here and in `acceptInvitation` after that.
+ */
+export function readInviteCode(text: string): string | null {
+  const code = text.replace(/[\s\u2010-\u2015-]/g, '').toLowerCase();
+  return /^([0-9]{6}|[0-9a-f]{64})$/.test(code) ? code : null;
+}
+
+/** As it is read out: "482 913". */
+export function formatInviteCode(code: string): string {
+  return code.replace(/^(\d{3})(\d{3})$/, '$1 $2');
+}
+
 /** Initials for an avatar: up to two letters of the display name. */
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);

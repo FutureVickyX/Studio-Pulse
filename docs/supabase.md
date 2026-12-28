@@ -27,12 +27,13 @@ Google Calendar and Figma. It is additive too. See [integrations.md](integration
 
 1. Create a **new, dedicated** Supabase project for development (free tier is fine).
 2. **Authentication › Sign In / Providers › Email**: keep *Email* enabled and **turn on
-   *Confirm email* for any project real people use**. `accept_invitation` trusts the email in the
-   user's JWT. Without confirmation, someone could register an address they don't own and
-   accept an invitation sent to it. New accounts then click the emailed link before their first
-   sign-in. Also turn on **leaked password protection** in the Auth password settings (it refuses
-   passwords found in known breaches) where your plan offers it. The security advisor reports it
-   while it is off.
+   *Confirm email* for any project real people use**. An invitation belongs to an email address.
+   Without confirmation, someone could register an address they don't own and join with an
+   invitation made for it. New accounts then click the emailed link before their first
+   sign-in. In the Auth password settings, also set the **minimum password length** to 8, turn on
+   **secure password change** (a stolen session then can't change the password by itself) and, where
+   your plan offers it, **leaked password protection** (it refuses passwords found in known
+   breaches). The security advisor reports the last one while it is off.
 3. Copy `supabase/.env.example` to `supabase/.env.local` (gitignored) and fill in:
 
 | Variable | Where | Used by |
@@ -74,6 +75,7 @@ Migrations live in `supabase/migrations/` and run in filename order:
 | `20261119090000_automation_hardening.sql` | Phase 3C integration fixes. Preferences stored canonically (integer settings as integers, tz-database zone spelling) and read defensively; the planner isolates each membership, so one unusable schedule cannot stop planning for every workspace; a reminder hour inside quiet hours is planned when quiet hours end; a time-zone change retires pending calendar jobs from the old zone; claiming tolerates a requeued job; administrator outcomes no longer reveal members' private preferences. Redefines functions only: no table, policy or grant changes |
 | `20261222190000_live_activity.sql` | What each device is recording right now: `live_activity` (read under the same rule as time entries, for 90 seconds after its last write) and `set_live_activity`, its only way in. Joins `supabase_realtime` |
 | `20261226090000_integrations.sql` | Phase 4B. Connections, webhooks, Slack channels and links, calendar choices and Figma file details, each under RLS; encrypted tokens, OAuth states, the event outbox and its deliveries in `private`; event triggers on projects, tasks and the activity feed; service-only functions for the two Edge functions |
+| `20261228150000_invitation_codes.sql` | 6-digit invitation codes and `join_workspace`. Apply it **before** the web app and the desktop version that use it: older ones can't enter the new codes. Also fixes the API setting `pgrst.db_tx_end` at its default, `commit`: with another value a caller could undo the count of wrong tries |
 
 Phase 3B hosting is a separate explicit step: [automation.md](automation.md). The client needs
 no new key. The Edge worker uses its built-in server credential; cron uses a limited key generated
@@ -214,15 +216,15 @@ isn't available in this build. Debug builds also read the two variables at runti
   `owner_id` on update, `time_entry_visibility`, `token_hash`, and so on.
 - **Membership is never client-written.** `workspace_members` and `workspace_invitations` have no
   insert, update or delete policies. Changes go through `SECURITY DEFINER` functions that check
-  the caller's role first. Supabase's security advisor flags these eight, plus Phase 3B's
-  administrator-checked `automation_outcomes(ws)` (nine in all; lint 0029, "callable by
+  the caller's role first. Supabase's security advisor flags them (lint 0029, "callable by
   signed-in users"); that is intended, because they are the API:
 
 | Function | Who |
 | --- | --- |
 | `create_workspace(name)` | any signed-in user (becomes owner) |
-| `create_invitation(ws, email, role)` | owner (admin/member) or admin (member). Returns a one-time token; only its SHA-256 is stored |
-| `accept_invitation(token)` | the invitee. The token must match, be unexpired, unrevoked and unused, **and** be addressed to the caller's email |
+| `create_invitation(ws, email, role)` | owner (admin/member) or admin (member). Returns a 6-digit code once; only a hash is stored. Replaces the invitation still waiting for that address in this workspace. At most five can wait for one address from one account (`54000`) |
+| `join_workspace(code)` | the invitee. Looks only at invitations waiting for the caller's own **confirmed** address (read from the account, not from the token). A wrong code answers `null` and counts against each of them; after ten wrong tries they stop working and a new invitation is needed. A code that fits two waiting invitations joins neither |
+| `accept_invitation(token)` | the invitee, for the 64-character codes made before the 6-digit ones. It refuses anything else, so a 6-digit code can't be guessed there uncounted. The token must match, be unexpired, unrevoked and unused, **and** be addressed to the caller's confirmed address |
 | `revoke_invitation(id)` | owner/admin |
 | `set_member_role(ws, user, role)` | owner, never for themselves |
 | `remove_member(ws, user)` | owner (anyone but the last owner), admin (members), anyone (leave, unless last owner) |
@@ -358,12 +360,29 @@ How it works and is set up: [integrations.md](integrations.md). The security-rel
   with a warning in the log.
 - None of these tables join `supabase_realtime`.
 
+### Signing the team workspace in from the desktop app (`workspace-session`)
+
+The desktop shows the team workspace signed in as its own account
+([workspace.md §4](workspace.md#4-security-model)) without sharing its tokens. It asks the
+`workspace-session` Edge function (`server/session/`), which answers with the hash of a one-time sign-in
+link that is never e-mailed. The page exchanges that for a session of its own.
+
+- The pass is always for the account asking. Nothing in the request can name another one.
+- Auth is asked about the session each time, so one that was signed out gets nothing, even before its
+  token expires. Only a session that began with the password gets a pass: a pass can't make more.
+- The function answers no website (no CORS headers), and nothing logs or stores a pass.
+- Deploy it with entrypoint `index.ts` and `verify_jwt: true`. Build it with
+  `node scripts/build-automation-worker.mjs --connector`. It uses the server's own key, like the other
+  functions, and needs no secrets of its own.
+
+Without the function the app says it couldn't open the workspace. Everything else keeps working.
+
 ## 6. Sync semantics
 
 | Rule | How |
 | --- | --- |
 | Local writes never wait for the network | The tracker writes SQLite exactly as in Phase 1. Closed intervals are the outbox (`sync_status = 'pending'`). |
-| Only the owner's data is uploaded | While signed in, new intervals are stamped with the account's user id. Intervals recorded while signed out have no owner and are uploaded only after an explicit **claim** in Settings › Profile. Another account's intervals are never uploaded. |
+| Only the owner's data is uploaded | While signed in, new intervals are stamped with the account's user id. Intervals recorded while signed out have no owner; the first pass that can upload (signed in, workspace chosen) gives them to its account and uploads them. Another account's intervals are never uploaded. |
 | Never marked synced without confirmation | `sync_time_entries` returns a result per entry. Only `synced` results are marked locally. |
 | No duplicates after retries | The primary key is the tracker's stable UUIDv7. Re-sending an entry the server already has (e.g. after a lost response) returns `synced` / `already present`. |
 | Partial failures | Invalid entries come back `rejected`. They are kept locally (`sync_status = 'failed'`) and never retried automatically; valid siblings still sync. |
@@ -432,6 +451,9 @@ These are asserted by `tests/integration/supabase`:
   leaving. Re-invite after removing, not before.
 - **Accepting an invitation while already a member keeps your current role.** Use
   `set_member_role` to promote someone.
+- **A 6-digit code is worth nothing on its own.** Another account can't use it or use up its
+  tries: only the invited address can. Unknown, expired, cancelled and used codes all answer the
+  same.
 - **A removed member keeps their own time entries** in that workspace and can still read or
   delete them, but cannot add new ones.
 - **A removed assignee or lead stays named until someone changes it.** Since migration 9 the
@@ -476,7 +498,7 @@ Phase 2B (`tests/integration/supabase/collaboration.test.ts` and the updated sui
 | --- | --- |
 | "Signing in isn't available in this build" | Build without `STUDIO_PULSE_SUPABASE_URL` / `…_PUBLISHABLE_KEY`, or the key was rejected (the message says why) |
 | "Confirm your email address before signing in" | The project requires email confirmation |
-| "This invitation was sent to a different email address" | Sign in with the invited email |
+| "That code isn't valid" with the right code | Signed in with another address than the invited one, or the invitation expired, was cancelled or had ten wrong tries. Sign in with the invited address, or make a new invitation |
 | "You're offline" or "The server isn't accepting uploads" on the Profile page | Offline or project paused; retries continue automatically |
 | "Couldn't finish signing out" | Windows Credential Manager or the local database refused a change. You are still signed in; try again |
 | Entries marked rejected | The server judged the entry invalid. It is kept locally with the reason (`sync_error`); Settings › Profile says how many |

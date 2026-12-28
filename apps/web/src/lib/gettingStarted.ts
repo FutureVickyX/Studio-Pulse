@@ -31,6 +31,11 @@ export function gettingStartedKey(userId: string, workspaceId: string): string {
   return `studio-pulse:getting-started-hidden:${userId}:${workspaceId}`;
 }
 
+/** Where this browser remembers which steps were skipped. */
+export function skippedKey(userId: string, workspaceId: string): string {
+  return `studio-pulse:getting-started-skipped:${userId}:${workspaceId}`;
+}
+
 export function parseHidden(text: string | null): boolean {
   return text === 'true';
 }
@@ -45,6 +50,7 @@ export function setupTasks(facts: SetupFacts, actions: SetupActions): SetupTask[
       ? [
           {
             id: 'team',
+            optional: true,
             title: 'Invite your team',
             detail: teamDetail(facts.members, facts.invited ?? 0),
             done: facts.members > 1,
@@ -53,6 +59,7 @@ export function setupTasks(facts: SetupFacts, actions: SetupActions): SetupTask[
           },
           {
             id: 'project',
+            optional: true,
             title: 'Create the first project',
             detail: projects.length ? count(projects.length, 'project') : 'For a client or a piece of work.',
             done: projects.length > 0,
@@ -63,6 +70,7 @@ export function setupTasks(facts: SetupFacts, actions: SetupActions): SetupTask[
       : []),
     {
       id: 'task',
+      optional: true,
       title: 'Add a task',
       detail: tasks.length ? count(tasks.length, 'task') : 'Everyone in the workspace sees it.',
       done: tasks.length > 0,
@@ -71,6 +79,7 @@ export function setupTasks(facts: SetupFacts, actions: SetupActions): SetupTask[
     },
     {
       id: 'note',
+      optional: true,
       title: 'Write a note',
       detail: notes.length ? count(notes.length, 'note') : 'It stays private until you share it.',
       done: notes.length > 0,
@@ -79,10 +88,11 @@ export function setupTasks(facts: SetupFacts, actions: SetupActions): SetupTask[
     },
     {
       id: 'desktop',
+      optional: true,
       title: 'Connect the desktop app',
       detail: facts.hasTime
         ? 'Your tracked time is in this workspace.'
-        : `Sign in to it with this account, then choose ${workspace.name} on your profile, or under Settings › Sync in older versions.`,
+        : `Sign in to it with this account, then choose ${workspace.name} on your profile.`,
       done: facts.hasTime,
     },
   ];

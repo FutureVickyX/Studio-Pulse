@@ -93,7 +93,10 @@ describe('errors', () => {
     expect(isNetworkError({ message: 'TypeError: Failed to fetch', code: '' })).toBe(true);
     expect(isNetworkError({ name: 'AuthRetryableFetchError', message: '' })).toBe(true);
     expect(isNetworkError({ code: '42501', message: 'permission denied for table tasks' })).toBe(false);
-    expect(toProblem(new TypeError('Load failed')).kind).toBe('network');
+    expect(toProblem(new TypeError('Load failed'))).toEqual({
+      kind: 'network',
+      message: 'Can’t reach Studio Pulse right now. Check your connection and try again; nothing you typed was lost.',
+    });
   });
 
   it('pass our own messages through and hide raw database wording', () => {
@@ -116,7 +119,7 @@ describe('errors', () => {
     expect(toProblem({ code: 'PGRST301', message: 'JWT expired' }).kind).toBe('session');
     expect(toProblem({ status: 401 }).kind).toBe('session');
     expect(toProblem({ code: 'invalid_credentials', message: 'Invalid login credentials' }).message).toMatch(/don’t match/);
-    expect(toProblem({ code: 'email_not_confirmed' }).message).toMatch(/Confirm your email/);
+    expect(toProblem({ code: 'email_not_confirmed' }).message).toBe('Confirm your email address first: open the link in the email we sent you.');
     expect(toProblem({ status: 429 }).kind).toBe('rateLimited');
     expect(toProblem({ code: 'P0002', message: 'project or task not found' }).kind).toBe('notFound');
     expect(toProblem({ status: 413 }).kind).toBe('invalid'); // too large: retrying cannot help
@@ -141,12 +144,12 @@ describe('analytics report errors', () => {
     expect(problem.message).not.toMatch(/statement|canceling/);
   });
 
-  it('a database without the function says which migration is missing, neutrally', () => {
+  it('a server without the function says reports aren’t there yet, in plain words', () => {
     const problem = toReportProblem({
       code: 'PGRST202',
       message: 'Could not find the function public.analytics_time_summary(p_to, p_workspace_id) in the schema cache',
     });
-    expect(problem.message).toBe('Analytics needs the latest database update. Ask the workspace owner to apply migration 10.');
+    expect(problem.message).toBe('Analytics isn’t available here yet. Studio Pulse needs an update first.');
     expect(problem.message).toBe(REPORT_NEEDS_MIGRATION);
     expect(problem.code).toBe('PGRST202');
     expect(problem.message).not.toMatch(/schema cache|function/);
