@@ -15,10 +15,10 @@ Code that run inside a terminal; it reads the running-program list in memory onl
 > sync), Phase 2B (the team workspace: projects, tasks, notes and time attribution, in
 > `apps/web`) and Phase 3A (analytics in the workspace: an Analytics page and project
 > Insights), plus Phase 3B (notifications, reminders and personal summaries; the development
-> scheduler is deployed and verified). Phase 4A (project delivery: milestones, deliverables,
-> resource links, project activity and client reports) is on its feature branch; its migration is
-> applied to the development project.** The desktop app runs on Windows
-> 10/11; the workspace runs in any modern browser.
+> scheduler is deployed and verified), Phase 4A (project delivery: milestones, deliverables,
+> resource links, project activity and client reports) and Phase 4B (integrations: webhooks, Slack,
+> Google Calendar and Figma; the last three need their provider apps).** The desktop app runs on
+> Windows 10/11; the workspace runs in any modern browser.
 > Quick capture, manual time entries and billable time are not built yet. macOS and Linux
 > desktops are not supported.
 

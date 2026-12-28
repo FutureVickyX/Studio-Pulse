@@ -1,13 +1,14 @@
 # Phase 4B: integrations — handoff to Codex for the Phase 4C audit
 
 Branch `feat/phase-4b-integrations`, based on `main` at `8b9fdfd`. Date: 27 December 2026.
-Implemented by Claude Code. Not merged. Finished and reviewed, except for the live checks in §9.
-`main` (`15e2c93`, the web app's own address) is merged in.
+Implemented by Claude Code and merged into `main` on 28 December 2026. Finished and reviewed, except
+for the live checks in §9.
 
-> **Status on `studio-pulse-dev`, 27 December 2026.** Migration 17 is applied, so its file is frozen:
-> fixes go in a new migration. Both Edge functions are deployed (version 1). No secret is set, the
-> scheduler isn't installed and no Slack, Google or Figma app exists, so nothing is sent yet. Every
-> provider answer in the tests is made up. §9 lists the live checks still to do.
+> **Status on `studio-pulse-dev`, 28 December 2026.** Migration 17 is applied, so its file is frozen:
+> fixes go in a new migration. Both Edge functions are deployed (version 1), the first two secrets in
+> §4 are set and the scheduler runs every minute. Webhooks can be used; none has been sent to a real
+> receiver yet. Slack, Google Calendar and Figma wait for the owner's apps, and every provider answer
+> in the tests is made up. §9 lists the live checks still to do.
 
 ## 1. Summary
 
@@ -170,8 +171,8 @@ otherwise.
 
 ## 9. Limits and what still needs doing
 
-**Live checks.** Only the first is done. The others need the owner's secrets and, from 5 on, the
-provider apps:
+**Live checks.** The first and third are done. 2 and 4 need a signed-in owner and a webhook receiver,
+and 5 to 7 need the provider apps:
 
 1. **Done.** Migration 17 on `studio-pulse-dev`. The policies and functions that were there before are
    unchanged, and every table has RLS. The advisors list nothing unexpected: private tables without a
@@ -180,7 +181,8 @@ provider apps:
    another account saw neither the webhook nor its history.
 2. The Edge runtime: that `Deno.resolveDns`, `Deno.connect` and `Deno.startTls` work in deployed
    functions. The webhook sender depends on them and has only run against a fake network.
-3. A real cron run with status 200, and the reminder worker still running beside it.
+3. **Done.** Real cron runs answered with status 200, every part of the worker ran, and the reminder
+   worker kept running beside it. There was nothing to send at the time.
 4. A webhook to a real receiver: signature, a retry after a 500, a refused private address.
 5. Slack: install, a channel message, linking a member, a direct message, removing the app in Slack.
 6. Google: consent, calendar, events added, moved and removed, a refresh after an hour, disconnecting.
@@ -260,9 +262,9 @@ two-way calendar sync, Figma thumbnails and comments.
 
 ## 12. Deployment
 
-Done: migration 17 and both functions. Still to do, in this order: set the secrets (owner); run the
-scheduler SQL; merge to `main`, which deploys the web app. The first two secrets in §4 are enough for
-webhooks, and the provider apps (owner) can follow one at a time. The scheduler and the merge need the
-owner's go-ahead. The return address for every provider app is `https://pulse.wehmutstudio.com/`. Commands and settings: [integrations.md](integrations.md#set-it-up).
+Done: migration 17, both functions, the first two secrets in §4, the scheduler, and the merge to
+`main`, which deploys the web app. Still to do: the provider apps and their secrets (owner), one at a
+time. The return address for every provider app is `https://pulse.wehmutstudio.com/`. Commands and
+settings: [integrations.md](integrations.md#set-it-up).
 
 To back out, unschedule `studio-pulse-integrations`. Reminders keep running, and the tables can stay.
