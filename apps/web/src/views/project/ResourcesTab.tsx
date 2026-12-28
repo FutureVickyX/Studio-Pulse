@@ -1,13 +1,14 @@
 /**
  * A project's resource links: Figma, Framer, Google Drive, GitHub, references and other web
  * links. Only http(s) addresses without credentials are accepted (here and by the database). The
- * "preview" is the host name and kind: nothing is fetched, embedded or uploaded, and no account is
- * connected. Links open in a new tab without a referrer.
+ * "preview" is the host name and kind: nothing is embedded or uploaded, and links open in a new tab
+ * without a referrer. For a Figma file, someone who connected their own Figma account can ask for
+ * its name, type and last edit, which the `integrations` function reads and everyone here then sees.
  */
 
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { Badge, Button, Card, Dialog, EmptyState, Field, IconButton, IconPencil, IconPlus, IconTrash, Select, TextArea, TextInput } from '@studio-pulse/ui';
+import { Badge, Button, Card, Dialog, EmptyState, Field, IconButton, IconPencil, IconPlus, IconRefresh, IconTrash, Select, TextArea, TextInput } from '@studio-pulse/ui';
 
 import { validateName } from '../../lib/model';
 import type { Project } from '../../lib/model';
@@ -15,6 +16,8 @@ import * as ops from '../../lib/projectOps';
 import { RESOURCE_KINDS, RESOURCE_KIND_LABEL, canEditResource, detectResourceKind, normalizeUrl, urlHost } from '../../lib/projectModel';
 import type { Resource, ResourceKind } from '../../lib/projectModel';
 import { formatRelative } from '../../lib/format';
+import { describeFigmaFile, integrationsKey, listConnections, listFigmaFiles, readFigmaDetails } from '../../lib/integrations';
+import { invalidate, useQuery } from '../../lib/store';
 import { ConfirmDialog, LoadingRows, ProblemBanner, useAction, useDraftId } from '../../components/common';
 import { notifyProblem } from '../../components/notices';
 import { useRefresh, useWorkspace } from '../../app/workspace';
@@ -24,7 +27,7 @@ import { ARCHIVED_HINT, ExternalLink, useProjectAccess } from './common';
 type KindFilter = ResourceKind | 'all';
 
 export function ResourcesTab({ project }: { project: Project }) {
-  const { client, user, memberName } = useWorkspace();
+  const { client, user, workspace, memberName } = useWorkspace();
   const refresh = useRefresh();
   const resources = useResources(project.id);
   const access = useProjectAccess(project);
@@ -34,8 +37,19 @@ export function ResourcesTab({ project }: { project: Project }) {
   const [removing, setRemoving] = useState<Resource | null>(null);
 
   const rows = resources.data ?? [];
+  // Extras: when these can't be read, the links work as before.
+  const figmaKey = `${integrationsKey(workspace.id)}figma:${project.id}`;
+  const hasFigma = rows.some((r) => r.kind === 'figma');
+  const files = useQuery(hasFigma ? figmaKey : null, () => listFigmaFiles(client, project.id));
+  const connections = useQuery(hasFigma ? `${integrationsKey(workspace.id)}connections` : null, () => listConnections(client, workspace.id));
+  const figmaConnected = connections.data?.some((c) => c.provider === 'figma' && c.status === 'active') ?? false;
   const kinds = RESOURCE_KINDS.filter((kind) => rows.some((r) => r.kind === kind));
   const shown = filter === 'all' ? rows : rows.filter((r) => r.kind === filter);
+
+  async function readDetails(resource: Resource) {
+    await action.run(() => readFigmaDetails(client, resource.id), 'Details updated from Figma.', 'Couldn’t read this file’s details:');
+    invalidate(figmaKey);
+  }
 
   async function remove(): Promise<boolean> {
     if (!removing) return false;
@@ -49,7 +63,7 @@ export function ResourcesTab({ project }: { project: Project }) {
       {resources.problem ? <ProblemBanner problem={resources.problem} onRetry={() => void resources.reload()} title="Couldn’t load the links" /> : null}
       <Card
         title="Resources"
-        description="Links to the project’s files and references. Nothing is uploaded or fetched from them."
+        description="Links to the project’s files and references. Nothing is uploaded from them."
         actions={
           <>
             {kinds.length > 1 ? (
@@ -79,6 +93,7 @@ export function ResourcesTab({ project }: { project: Project }) {
           <ul className="web-rows">
             {shown.map((resource) => {
               const editable = !access.archived && canEditResource(resource, access.editor, user.id);
+              const file = files.data?.find((one) => one.resource_id === resource.id);
               return (
                 <li key={resource.id} className="web-row web-row--static web-resource">
                   <span className="web-row__main">
@@ -93,10 +108,15 @@ export function ResourcesTab({ project }: { project: Project }) {
                         .filter(Boolean)
                         .join(' · ')}
                     </span>
+                    {file ? <span className="web-resource__text">{describeFigmaFile(file, formatRelative)}</span> : null}
                     {resource.description ? <span className="web-resource__text">{resource.description}</span> : null}
                   </span>
                   {editable ? (
                     <span className="web-row__aside">
+                      {resource.kind === 'figma' && figmaConnected ? (
+                        <IconButton label={`Read the details of “${resource.title}” from Figma`} icon={<IconRefresh size={14} />} disabled={action.pending}
+                          onClick={() => void readDetails(resource)} />
+                      ) : null}
                       <IconButton label={`Edit “${resource.title}”`} icon={<IconPencil size={14} />} onClick={() => setEditing(resource)} />
                       <IconButton label={`Remove “${resource.title}”`} icon={<IconTrash size={14} />} onClick={() => setRemoving(resource)} />
                     </span>

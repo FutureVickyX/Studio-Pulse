@@ -26,6 +26,12 @@ const db = useDatabase();
 
 /** Every table in `public`; the privilege suite asserts this list is complete. */
 const TABLES = [
+  'calendar_sync_settings',
+  'figma_files',
+  'integration_connections',
+  'slack_links',
+  'slack_routes',
+  'webhook_endpoints',
   'live_activity',
   'notifications', 'notification_preferences', 'workspace_automation_settings',
   'notes',
@@ -106,6 +112,53 @@ const RPC_CALLS: ReadonlyArray<[string, string, (world: World) => unknown[]]> = 
     () => [DEVICE_ID],
   ],
   ['revoke_project_report_link', 'select public.revoke_project_report_link($1)', () => [DEVICE_ID]],
+  // Phase 4B.
+  ['integration_delivery_history', `select public.integration_delivery_history(gen_random_uuid(), gen_random_uuid())`, () => []],
+  ['resend_webhook_delivery', `select public.resend_webhook_delivery(gen_random_uuid())`, () => []],
+  ['begin_integration_authorization', 
+    `select public.begin_integration_authorization(gen_random_uuid(), gen_random_uuid(), 'x', 'x', 'x')`, () => [],
+  ],
+  ['take_integration_authorization', `select public.take_integration_authorization(gen_random_uuid(), 'x')`, () => []],
+  ['save_integration_connection', 
+    `select public.save_integration_connection(gen_random_uuid(), gen_random_uuid(), 'x', 'x', 'x', now(), 'x', 'x')`, () => [],
+  ],
+  ['link_slack_member', `select public.link_slack_member(gen_random_uuid(), gen_random_uuid(), 'x', 'x')`, () => []],
+  ['find_integration_connection', `select public.find_integration_connection(gen_random_uuid(), gen_random_uuid(), 'x')`, () => []],
+  ['disconnect_integration', `select public.disconnect_integration(gen_random_uuid(), gen_random_uuid(), 'x')`, () => []],
+  ['read_integration_token', `select public.read_integration_token(gen_random_uuid(), false)`, () => []],
+  ['store_integration_token', `select public.store_integration_token(gen_random_uuid(), gen_random_uuid(), 'x', now())`, () => []],
+  ['fail_integration_connection', `select public.fail_integration_connection(gen_random_uuid(), 'x', 'x')`, () => []],
+  ['reseal_integration_secret', `select public.reseal_integration_secret('x', gen_random_uuid(), 'x', 'x')`, () => []],
+  ['claim_integration_revocations', `select public.claim_integration_revocations(1)`, () => []],
+  ['finish_integration_revocation', `select public.finish_integration_revocation(gen_random_uuid())`, () => []],
+  ['create_webhook_endpoint', 
+    `select public.create_webhook_endpoint(gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), 'x', 'x', array['task.created'], gen_random_uuid(), 'x')`, () => [],
+  ],
+  ['rotate_webhook_secret', `select public.rotate_webhook_secret(gen_random_uuid(), gen_random_uuid(), 'x')`, () => []],
+  ['queue_webhook_test', `select public.queue_webhook_test(gen_random_uuid(), gen_random_uuid())`, () => []],
+  ['claim_webhook_deliveries', `select public.claim_webhook_deliveries(1, gen_random_uuid())`, () => []],
+  ['claim_slack_deliveries', `select public.claim_slack_deliveries(1)`, () => []],
+  ['finish_integration_delivery', 
+    `select public.finish_integration_delivery(gen_random_uuid(), gen_random_uuid(), 'x', 1, 'x', 1)`, () => [],
+  ],
+  ['pause_slack_route', `select public.pause_slack_route(gen_random_uuid(), 'x')`, () => []],
+  ['find_slack_route', `select public.find_slack_route(gen_random_uuid(), gen_random_uuid())`, () => []],
+  ['claim_calendar_syncs', `select public.claim_calendar_syncs(1)`, () => []],
+  ['calendar_sync_plan', `select public.calendar_sync_plan(gen_random_uuid(), gen_random_uuid(), 1)`, () => []],
+  ['record_calendar_event', 
+    `select public.record_calendar_event(gen_random_uuid(), gen_random_uuid(), 'x', gen_random_uuid(), 1, 'x')`, () => [],
+  ],
+  ['set_sync_calendar', `select public.set_sync_calendar(gen_random_uuid(), gen_random_uuid(), 'x')`, () => []],
+  ['finish_calendar_sync', 
+    `select public.finish_calendar_sync(gen_random_uuid(), gen_random_uuid(), 'x', 1, false)`, () => [],
+  ],
+  ['find_figma_resource', `select public.find_figma_resource(gen_random_uuid(), gen_random_uuid())`, () => []],
+  ['save_figma_file', 
+    `select public.save_figma_file(gen_random_uuid(), gen_random_uuid(), 'x', 'x', 'x', 'x', now())`, () => [],
+  ],
+  ['mark_figma_file_unavailable', `select public.mark_figma_file_unavailable(gen_random_uuid(), gen_random_uuid(), 'x')`, () => []],
+  ['claim_figma_refreshes', `select public.claim_figma_refreshes(1)`, () => []],
+  ['purge_integrations', `select public.purge_integrations()`, () => []],
   // The RLS helpers live in `private` (migration 5/5); anon has no USAGE on that schema.
   ['is_workspace_member', `select private.is_workspace_member($1)`, (w) => [w.wsA]],
   [
@@ -150,7 +203,7 @@ describe('anon key', () => {
     const column =
       table === 'workspace_members'
         ? 'role'
-        : table === 'live_activity' || table === 'notification_preferences' || table === 'workspace_automation_settings'
+        : ['live_activity', 'notification_preferences', 'workspace_automation_settings', 'slack_links', 'calendar_sync_settings', 'figma_files'].includes(table)
           ? 'workspace_id'
           : table === 'project_milestone_tasks' || table === 'project_deliverable_tasks'
             ? 'task_id'

@@ -84,7 +84,8 @@ supabase functions deploy automation-worker --project-ref rbvuqdyktfiaxcunioyv -
 ```
 
 The build emits `supabase/functions/automation-worker/index.ts` from `server/automation` and
-the existing Phase 3A modules. It bundles dependencies, embeds no configuration values, and
+the existing Phase 3A modules. (It also builds the two functions of
+[integrations.md](integrations.md), which are deployed separately.) It bundles dependencies, embeds no configuration values, and
 fails on unresolved imports. The generated file is ignored and must be built before deploying.
 `supabase/config.toml` also records the handler's authentication mode.
 

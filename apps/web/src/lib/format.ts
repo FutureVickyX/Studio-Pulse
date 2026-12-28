@@ -15,6 +15,8 @@ export function formatDay(day: string, now = Date.now()): string {
   const [year, month, date] = day.split('-').map(Number);
   if (!year || !month || !date) return day;
   const value = new Date(Date.UTC(year, month - 1, date, 12));
+  // The database takes years that a Date can't hold.
+  if (Number.isNaN(value.getTime())) return day;
   const sameYear = todayKey(now).slice(0, 4) === day.slice(0, 4);
   return new Intl.DateTimeFormat(UI_LOCALE, {
     weekday: 'short',
@@ -29,9 +31,9 @@ export function formatDay(day: string, now = Date.now()): string {
 export function formatLongDay(day: string): string {
   const [year, month, date] = day.split('-').map(Number);
   if (!year || !month || !date) return day;
-  return new Intl.DateTimeFormat(UI_LOCALE, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
-    new Date(Date.UTC(year, month - 1, date, 12)),
-  );
+  const value = new Date(Date.UTC(year, month - 1, date, 12));
+  if (Number.isNaN(value.getTime())) return day;
+  return new Intl.DateTimeFormat(UI_LOCALE, { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(value);
 }
 
 /** An instant → "3 December 2026", on the viewer's calendar. */

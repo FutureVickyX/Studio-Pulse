@@ -15,10 +15,10 @@ Code that run inside a terminal; it reads the running-program list in memory onl
 > sync), Phase 2B (the team workspace: projects, tasks, notes and time attribution, in
 > `apps/web`) and Phase 3A (analytics in the workspace: an Analytics page and project
 > Insights), plus Phase 3B (notifications, reminders and personal summaries; the development
-> scheduler is deployed and verified). Phase 4A (project delivery: milestones, deliverables,
-> resource links, project activity and client reports) is on its feature branch; its migration is
-> applied to the development project.** The desktop app runs on Windows
-> 10/11; the workspace runs in any modern browser.
+> scheduler is deployed and verified), Phase 4A (project delivery: milestones, deliverables,
+> resource links, project activity and client reports) and Phase 4B (integrations: webhooks, Slack,
+> Google Calendar and Figma; the last three need their provider apps).** The desktop app runs on
+> Windows 10/11; the workspace runs in any modern browser.
 > Quick capture, manual time entries and billable time are not built yet. macOS and Linux
 > desktops are not supported.
 
@@ -173,16 +173,17 @@ run the installer, sign out/in or reboot with launch at login enabled, and check
 | Path | What |
 | --- | --- |
 | `apps/desktop` | Tauri 2 app: React UI (`src/`) and Rust core (`src-tauri/`) |
-| `apps/web` | Team workspace (Phases 2B, 3A, 3B and 4A): React + Vite static app on Supabase, including Analytics, Notifications, Automation settings and project operations — see [docs/workspace.md](docs/workspace.md) and [docs/project-operations.md](docs/project-operations.md) |
+| `apps/web` | Team workspace (Phases 2B, 3A, 3B and 4A): React + Vite static app on Supabase, including Analytics, Notifications, Automation settings, project operations and Integrations (Phase 4B) — see [docs/workspace.md](docs/workspace.md), [docs/project-operations.md](docs/project-operations.md) and [docs/integrations.md](docs/integrations.md) |
 | `packages/shared-types` | Rust⇄UI contract types + built-in application registry JSON |
 | `packages/validation` | zod schemas for settings, applications and inputs |
 | `packages/time-engine` | Reporting maths: ranges, time zones, day splitting, aggregation, and the analytics reconciliation (`reconcileIntervals`, `summarizeReport`) |
 | `packages/ui` | Design tokens, React primitives, SVG charts |
 | `packages/database` | Typed Supabase client factory, `Database` types matching the migrations, publishable-key-only config validation |
 | `server/automation` | Scheduled automation worker (Phase 3B), bundled by `npm run build:automation` into the gitignored `supabase/functions/automation-worker/index.ts` — see [docs/automation.md](docs/automation.md) |
-| `supabase/` | Fifteen ordered Postgres migrations with RLS and RPCs (Phases 2A–4A), the scheduler installer and checks (`supabase/automation/`) and the Edge function config — see [docs/supabase.md](docs/supabase.md) |
+| `server/integrations` | Webhooks, Slack, Google Calendar and Figma (Phase 4B): the `integrations` and `integration-worker` functions, built by the same command — see [docs/integrations.md](docs/integrations.md) |
+| `supabase/` | Seventeen ordered Postgres migrations with RLS and RPCs (Phases 2A–4B), the scheduler installers and checks (`supabase/automation/`, `supabase/integrations/`) and the Edge function config — see [docs/supabase.md](docs/supabase.md) |
 | `tests/` | TS unit and integration tests, live tests against a real project (`tests/live`), and shared tracking scenario fixtures |
-| `docs/` | [Architecture](docs/architecture.md), [installation](docs/installation.md), [privacy](docs/privacy.md), [Supabase](docs/supabase.md), [workspace](docs/workspace.md), [automation](docs/automation.md), [testing](docs/testing.md) |
+| `docs/` | [Architecture](docs/architecture.md), [installation](docs/installation.md), [privacy](docs/privacy.md), [Supabase](docs/supabase.md), [workspace](docs/workspace.md), [automation](docs/automation.md), [integrations](docs/integrations.md), [testing](docs/testing.md) |
 
 ## Documentation
 
@@ -193,6 +194,8 @@ run the installer, sign out/in or reboot with launch at login enabled, and check
   analytics function.
 - [docs/workspace.md](docs/workspace.md) covers the team workspace: setup, deployment, security,
   conflicts, offline behaviour, time attribution and analytics.
+- [docs/integrations.md](docs/integrations.md) covers webhooks, Slack, Google Calendar and Figma: setup,
+  the event catalogue, signatures, limits and operation.
 - [docs/privacy.md](docs/privacy.md) lists exactly what is and isn't recorded.
 - [docs/testing.md](docs/testing.md) covers automated tests and the manual Windows checklist.
 - [docs/ui-restyle.md](docs/ui-restyle.md) records the Figma restyle, review fixes and Windows/browser verification.

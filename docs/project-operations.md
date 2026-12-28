@@ -96,7 +96,8 @@ Nothing is stored and nothing happens because a date passed.
 - The kind is guessed from the host (figma.com, framer.com/.website/.app, drive/docs.google.com,
   github.com) until it is chosen by hand.
 - **The only preview is the host name and the kind.** Nothing is fetched, embedded or unfurled, no
-  favicon is loaded, no file is uploaded and no account (Figma, Google, GitHub) is connected.
+  favicon is loaded and no file is uploaded. The exception is Phase 4B's: for a Figma link, someone who
+  connected Figma can ask for the file's name, type and last edit ([integrations.md](integrations.md#figma)).
 - Links open in a new tab with `rel="noopener noreferrer"`. Each stored address is checked again
   when rendered; one that no longer passes is shown as text, not as a link.
 

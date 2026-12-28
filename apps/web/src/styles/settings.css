@@ -65,6 +65,29 @@
 .web-export__sizes dt { color: var(--sp-text-muted); }
 .web-export__total > div > * { color: var(--sp-text); font-weight: 600; }
 
+/* Integrations (views/settings/integrations). */
+.web-connections { display: flex; flex-direction: column; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.web-connections > li + li { padding-top: 14px; border-top: var(--web-panel-border); }
+.web-connections__actions { display: flex; flex: none; gap: 6px; }
+.web-settings .sp-card__body > .sp-banner { margin-bottom: 14px; }
+
+.web-destination { align-items: flex-start; }
+.web-destination > .sp-btn, .web-destination > .sp-menu-wrap { flex: none; }
+.web-destination .web-row__main { gap: 3px; }
+.web-destination__name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.web-destination__name > .sp-badge { flex: none; }
+.web-destination__detail { color: var(--sp-text-muted); overflow-wrap: anywhere; }
+.web-destination__note { color: var(--sp-warning-text); }
+
+.web-events { display: flex; flex-direction: column; gap: 14px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.web-events > legend { padding: 0; margin-bottom: 10px; }
+.web-events__group { display: flex; flex-direction: column; gap: 8px; }
+.web-events__list, .web-checks { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 14px; }
+.web-events__list { padding-left: 26px; }
+.web-checks--scroll { grid-template-columns: minmax(0, 1fr); max-height: 220px; overflow-y: auto; }
+.web-switch-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.web-settings__form .sp-seg { align-self: flex-start; }
+
 /* The sidebar takes its share of the width, so the two parts stack sooner than in the shared panel. */
 @media (max-width: 1000px) {
   .web-settings .sp-split { grid-template-columns: minmax(0, 1fr); }

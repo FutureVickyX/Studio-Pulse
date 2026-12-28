@@ -44,7 +44,7 @@ function isOwnMessage(message: string): boolean {
   );
 }
 
-function sentence(message: string): string {
+export function sentence(message: string): string {
   const trimmed = message.trim();
   if (trimmed.length === 0) return trimmed;
   const capital = trimmed.charAt(0).toUpperCase() + trimmed.slice(1);

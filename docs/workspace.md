@@ -1,4 +1,4 @@
-# Studio Pulse — Team workspace (Phases 2B, 3A, 3B and 4A)
+# Studio Pulse — Team workspace (Phases 2B, 3A, 3B, 4A and 4B)
 
 The team workspace (`apps/web`) is where a studio plans and shares work: projects, tasks with
 checklists and comments, personal and shared notes, attribution of synced desktop time to
@@ -23,7 +23,7 @@ the desktop build links to a workspace (§3.3).
 | **Tasks** | *My tasks* (assigned to you) and *All tasks*, grouped by status. Filters: status, project, assignee and priority; search by title. A project's tasks are on its page. A task opens as a panel over any page (`?task=<id>`). |
 | **Task panel** | Title, description, status, priority, assignee (active members only), project, start and due dates. Checklist (subtasks), comments, archive / restore, delete (only without tracked time), and the time attributed to the task. |
 | **Notes** | Personal (private) and shared notes, filtered by scope, project and archived; search by title and text. The editor autosaves (§5.2). Owners share or unshare, move to a project, pin, archive and delete. |
-| **Settings** (`#/settings/<tab>`) | **Profile** (your name, and joining another workspace with a code), **Workspace** (name, people, invitations, who can see tracked time, delete), **Appearance**, **Export** (projects, tasks, notes and your own time as CSV or JSON) and **Security** (password, signing out other devices). |
+| **Settings** (`#/settings/<tab>`) | **Profile** (your name, and joining another workspace with a code), **Workspace** (name, people, invitations, who can see tracked time, delete), **Integrations** (Slack, Google Calendar, Figma and webhooks: [integrations.md](integrations.md)), **Appearance**, **Export** (projects, tasks, notes and your own time as CSV or JSON) and **Security** (password, signing out other devices). |
 | **Time** | *Right now*: what you are working in, counting every second, and what teammates are working in where the workspace lets you see their time (also on the Overview). Your synced desktop sessions for Today, Yesterday, 7 days or 30 days, with active and foreground totals overall and by project; filter by application to see one application's totals. Select sessions and attribute them to a project and optionally a task, or clear the attribution. Days here group sessions by the day they started; Analytics splits sessions at midnight and counts overlapping time once, so totals can differ slightly. |
 | **Analytics** (`#/analytics`) | Recorded time and task progress for a range, for your own work or the workspace (§8). |
 | **Notifications** (`?panel=notifications` on any page) | A panel that slides in from the right over the page you are on, with your private in-app notices for this workspace: task events, reminders and opted-in daily/weekly summaries. The tabs (All, Deadlines, Updates, Summaries) count what is unread. Opening a notice marks it read and shows its task over the panel, its project, or its summary in a dialog; the dot marks one read or unread, *Mark all read* marks the tab you are on, and *Load older* fetches earlier ones. It opens from the profile menu, the search and the Automation page. The profile, and at 760 px and below a bell in the top bar, show the unread count. `#/notifications` opens it over the Overview. |
@@ -163,6 +163,12 @@ appears. Debug builds also read the variable at runtime.
   malformed token shows the "isn't available" state without a request), and opening one clears the
   tab's cached workspace data, which is also cleared whenever the signed-in user changes.
 
+- **Coming back from Slack, Google or Figma.** They send the browser to the workspace's own address
+  with `?code=…&state=sp_…`. That is taken out of the address before the Supabase client exists,
+  because Supabase sign-in links use the same names. It is kept in memory only and works once, for the
+  member who started. No provider token or signing key ever reaches the browser; a webhook's own
+  signing secret is shown once, to the owner or admin who made it.
+
 Who may do what, enforced in the database (`supabase/migrations`, tests in
 `tests/integration/supabase`):
 
@@ -176,6 +182,7 @@ Who may do what, enforced in the database (`supabase/migrations`, tests in
 | `notes` (shared) | members | the owner | members edit title and text; only the owner changes sharing, project, pin or archive | the owner, or owners/admins |
 | `time_entries` | the owner (plus owners/admins if the workspace allows) | the owner, as themselves, while an active member (the desktop does this through `sync_time_entries`; the workspace never creates sessions) | the owner, `project_id` and `task_id` only | the owner |
 | Phase 4A tables | members | see [project-operations.md §2](project-operations.md#2-who-may-do-what) | | |
+| Phase 4B tables | see [supabase.md §5](supabase.md#integrations-phase-4b-migration-17) | | | |
 
 "Members" means active members of that workspace. Removed members lose access to everything except
 their own time entries, as in Phase 2A. A project or task that still names a former member as

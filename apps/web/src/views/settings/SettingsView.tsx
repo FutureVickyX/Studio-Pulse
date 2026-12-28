@@ -6,6 +6,7 @@ import { SETTINGS_TABS, SETTINGS_TAB_LABEL } from '../../lib/router';
 import type { SettingsTab } from '../../lib/router';
 import { AppearanceSettings } from './AppearanceSettings';
 import { ExportSettings } from './ExportSettings';
+import { IntegrationsSettings } from './integrations/IntegrationsSettings';
 import { ProfileSettings } from './ProfileSettings';
 import { SecuritySettings } from './SecuritySettings';
 import { WorkspaceSettings } from './WorkspaceSettings';
@@ -21,6 +22,7 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
         className="web-settings-tabs" panelClassName="web-settings">
         {tab === 'profile' ? <ProfileSettings /> : null}
         {tab === 'workspace' ? <WorkspaceSettings /> : null}
+        {tab === 'integrations' ? <IntegrationsSettings /> : null}
         {tab === 'appearance' ? <AppearanceSettings /> : null}
         {tab === 'export' ? <ExportSettings /> : null}
         {tab === 'security' ? <SecuritySettings /> : null}

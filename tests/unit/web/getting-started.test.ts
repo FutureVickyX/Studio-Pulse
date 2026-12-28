@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { formatDay } from '../../../apps/web/src/lib/format';
+import { formatDay, formatLongDay } from '../../../apps/web/src/lib/format';
 import { gettingStartedKey, parseHidden, setupTasks } from '../../../apps/web/src/lib/gettingStarted';
 import type { SetupFacts } from '../../../apps/web/src/lib/gettingStarted';
 
@@ -63,4 +63,8 @@ describe('Setup checklist', () => {
     expect(new Set([gettingStartedKey('u1', 'w1'), gettingStartedKey('u1', 'w2'), gettingStartedKey('u2', 'w1')]).size).toBe(3);
     expect([null, '', 'false', '{', 'true'].map(parseHidden)).toEqual([false, false, false, false, true]);
   });
+});
+
+it('shows a date that no calendar has as it is, instead of failing', () => {
+  for (const day of ['300000-01-01', 'infinity']) expect([formatDay(day), formatLongDay(day)]).toEqual([day, day]);
 });

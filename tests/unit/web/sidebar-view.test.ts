@@ -116,7 +116,7 @@ describe('Web sidebar', () => {
 
   it('lists the settings pages under Settings', () => {
     const html = render({ name: 'time' }, { controls: { open: { settings: true } } });
-    expect(groups(html)[0]?.slice(-6)).toEqual(['Settings', 'Profile', 'Workspace', 'Appearance', 'Export', 'Security']);
+    expect(groups(html)[0]?.slice(-7)).toEqual(['Settings', 'Profile', 'Workspace', 'Integrations', 'Appearance', 'Export', 'Security']);
     expect(current(html)).toEqual(['Time']);
   });
 

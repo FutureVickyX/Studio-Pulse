@@ -1279,6 +1279,259 @@ export type Database = {
           },
         ];
       };
+      integration_connections: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          provider: 'slack' | 'google_calendar' | 'figma';
+          user_id: string | null;
+          status: 'active' | 'needs_reconnect' | 'disconnected';
+          error_code: 'revoked' | 'refresh_failed' | 'missing_scope' | 'account_inactive' | 'unreadable' | null;
+          account_label: string | null;
+          external_id: string | null;
+          connected_by: string | null;
+          connected_at: string;
+          last_success_at: string | null;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          provider: 'slack' | 'google_calendar' | 'figma';
+          user_id?: string | null;
+          status?: 'active' | 'needs_reconnect' | 'disconnected';
+          error_code?: 'revoked' | 'refresh_failed' | 'missing_scope' | 'account_inactive' | 'unreadable' | null;
+          account_label?: string | null;
+          external_id?: string | null;
+          connected_by?: string | null;
+          connected_at?: string;
+          last_success_at?: string | null;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          provider?: 'slack' | 'google_calendar' | 'figma';
+          user_id?: string | null;
+          status?: 'active' | 'needs_reconnect' | 'disconnected';
+          error_code?: 'revoked' | 'refresh_failed' | 'missing_scope' | 'account_inactive' | 'unreadable' | null;
+          account_label?: string | null;
+          external_id?: string | null;
+          connected_by?: string | null;
+          connected_at?: string;
+          last_success_at?: string | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: 'integration_connections_connected_by_fkey'; columns: ['connected_by']; isOneToOne: false; referencedRelation: 'users'; referencedColumns: ['id']; },
+          { foreignKeyName: 'integration_connections_user_id_fkey'; columns: ['user_id']; isOneToOne: false; referencedRelation: 'profiles'; referencedColumns: ['id']; },
+          { foreignKeyName: 'integration_connections_workspace_id_fkey'; columns: ['workspace_id']; isOneToOne: false; referencedRelation: 'workspaces'; referencedColumns: ['id']; },
+        ];
+      };
+      webhook_endpoints: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          project_id: string | null;
+          name: string;
+          url: string;
+          events: string[];
+          active: boolean;
+          paused_reason: 'gone' | 'failing' | null;
+          failure_count: number;
+          last_success_at: string | null;
+          last_failure_at: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          project_id?: string | null;
+          name: string;
+          url: string;
+          events: string[];
+          active?: boolean;
+          paused_reason?: 'gone' | 'failing' | null;
+          failure_count?: number;
+          last_success_at?: string | null;
+          last_failure_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          project_id?: string | null;
+          name?: string;
+          url?: string;
+          events?: string[];
+          active?: boolean;
+          paused_reason?: 'gone' | 'failing' | null;
+          failure_count?: number;
+          last_success_at?: string | null;
+          last_failure_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: 'webhook_endpoints_created_by_fkey'; columns: ['created_by']; isOneToOne: false; referencedRelation: 'users'; referencedColumns: ['id']; },
+          { foreignKeyName: 'webhook_endpoints_project_id_workspace_id_fkey'; columns: ['project_id', 'workspace_id']; isOneToOne: false; referencedRelation: 'projects'; referencedColumns: ['id', 'workspace_id']; },
+          { foreignKeyName: 'webhook_endpoints_workspace_id_fkey'; columns: ['workspace_id']; isOneToOne: false; referencedRelation: 'workspaces'; referencedColumns: ['id']; },
+        ];
+      };
+      slack_routes: {
+        Row: {
+          id: string;
+          workspace_id: string;
+          project_id: string | null;
+          channel_id: string;
+          channel_name: string;
+          events: string[];
+          active: boolean;
+          error_code: 'channel_not_found' | 'not_in_channel' | 'is_archived' | 'restricted' | null;
+          last_success_at: string | null;
+          created_by: string | null;
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          id?: string;
+          workspace_id: string;
+          project_id?: string | null;
+          channel_id: string;
+          channel_name: string;
+          events: string[];
+          active?: boolean;
+          error_code?: 'channel_not_found' | 'not_in_channel' | 'is_archived' | 'restricted' | null;
+          last_success_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          id?: string;
+          workspace_id?: string;
+          project_id?: string | null;
+          channel_id?: string;
+          channel_name?: string;
+          events?: string[];
+          active?: boolean;
+          error_code?: 'channel_not_found' | 'not_in_channel' | 'is_archived' | 'restricted' | null;
+          last_success_at?: string | null;
+          created_by?: string | null;
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: 'slack_routes_created_by_fkey'; columns: ['created_by']; isOneToOne: false; referencedRelation: 'users'; referencedColumns: ['id']; },
+          { foreignKeyName: 'slack_routes_project_id_workspace_id_fkey'; columns: ['project_id', 'workspace_id']; isOneToOne: false; referencedRelation: 'projects'; referencedColumns: ['id', 'workspace_id']; },
+          { foreignKeyName: 'slack_routes_workspace_id_fkey'; columns: ['workspace_id']; isOneToOne: false; referencedRelation: 'workspaces'; referencedColumns: ['id']; },
+        ];
+      };
+      slack_links: {
+        Row: {
+          workspace_id: string;
+          user_id: string;
+          slack_user_id: string;
+          kinds: string[];
+          created_at: string;
+          updated_at: string;
+        };
+        Insert: {
+          workspace_id: string;
+          user_id: string;
+          slack_user_id: string;
+          kinds?: string[];
+          created_at?: string;
+          updated_at?: string;
+        };
+        Update: {
+          workspace_id?: string;
+          user_id?: string;
+          slack_user_id?: string;
+          kinds?: string[];
+          created_at?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: 'slack_links_workspace_id_user_id_fkey'; columns: ['workspace_id', 'user_id']; isOneToOne: true; referencedRelation: 'workspace_members'; referencedColumns: ['workspace_id', 'user_id']; },
+        ];
+      };
+      calendar_sync_settings: {
+        Row: {
+          workspace_id: string;
+          user_id: string;
+          tasks: 'none' | 'mine' | 'all';
+          milestones: boolean;
+          project_ids: string[] | null;
+          updated_at: string;
+        };
+        Insert: {
+          workspace_id: string;
+          user_id?: string;
+          tasks?: 'none' | 'mine' | 'all';
+          milestones?: boolean;
+          project_ids?: string[] | null;
+          updated_at?: string;
+        };
+        Update: {
+          workspace_id?: string;
+          user_id?: string;
+          tasks?: 'none' | 'mine' | 'all';
+          milestones?: boolean;
+          project_ids?: string[] | null;
+          updated_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: 'calendar_sync_settings_workspace_id_user_id_fkey'; columns: ['workspace_id', 'user_id']; isOneToOne: true; referencedRelation: 'workspace_members'; referencedColumns: ['workspace_id', 'user_id']; },
+        ];
+      };
+      figma_files: {
+        Row: {
+          resource_id: string;
+          workspace_id: string;
+          file_key: string;
+          name: string;
+          editor_type: string | null;
+          last_edited_at: string | null;
+          status: 'ok' | 'unavailable';
+          linked_by: string;
+          fetched_at: string;
+          next_refresh_at: string;
+        };
+        Insert: {
+          resource_id: string;
+          workspace_id: string;
+          file_key: string;
+          name: string;
+          editor_type?: string | null;
+          last_edited_at?: string | null;
+          status?: 'ok' | 'unavailable';
+          linked_by: string;
+          fetched_at?: string;
+          next_refresh_at?: string;
+        };
+        Update: {
+          resource_id?: string;
+          workspace_id?: string;
+          file_key?: string;
+          name?: string;
+          editor_type?: string | null;
+          last_edited_at?: string | null;
+          status?: 'ok' | 'unavailable';
+          linked_by?: string;
+          fetched_at?: string;
+          next_refresh_at?: string;
+        };
+        Relationships: [
+          { foreignKeyName: 'figma_files_linked_by_fkey'; columns: ['linked_by']; isOneToOne: false; referencedRelation: 'profiles'; referencedColumns: ['id']; },
+          { foreignKeyName: 'figma_files_resource_id_workspace_id_fkey'; columns: ['resource_id', 'workspace_id']; isOneToOne: false; referencedRelation: 'project_resources'; referencedColumns: ['id', 'workspace_id']; },
+        ];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -1454,6 +1707,134 @@ export type Database = {
         /** Callable by anon. Null for an unknown, malformed, expired or revoked token. */
         Args: { p_token: string };
         Returns: Json;
+      };
+      integration_delivery_history: {
+        Args: { p_endpoint_id?: string | null; p_route_id?: string | null };
+        Returns: Json;
+      };
+      resend_webhook_delivery: {
+        Args: { p_delivery_id: string };
+        Returns: undefined;
+      };
+      begin_integration_authorization: {
+        Args: { p_user: string; p_workspace: string; p_purpose: string; p_state_hash: string; p_secret: string };
+        Returns: undefined;
+      };
+      take_integration_authorization: {
+        Args: { p_user: string; p_state_hash: string };
+        Returns: Json;
+      };
+      save_integration_connection: {
+        Args: { p_user: string; p_workspace: string; p_provider: string; p_secret: string; p_scopes: string; p_expires_at?: string | null; p_external_id?: string | null; p_label?: string | null };
+        Returns: string;
+      };
+      link_slack_member: {
+        Args: { p_user: string; p_workspace: string; p_slack_user: string; p_team: string };
+        Returns: undefined;
+      };
+      find_integration_connection: {
+        Args: { p_user: string; p_workspace: string; p_provider: string };
+        Returns: string;
+      };
+      disconnect_integration: {
+        Args: { p_user: string; p_workspace: string; p_provider: string };
+        Returns: undefined;
+      };
+      read_integration_token: {
+        Args: { p_connection: string; p_refresh?: boolean };
+        Returns: Json;
+      };
+      store_integration_token: {
+        Args: { p_connection: string; p_claim: string; p_secret: string; p_expires_at?: string | null };
+        Returns: boolean;
+      };
+      fail_integration_connection: {
+        Args: { p_connection: string; p_secret: string; p_code: string };
+        Returns: boolean;
+      };
+      reseal_integration_secret: {
+        Args: { p_kind: string; p_id: string; p_old: string; p_new: string };
+        Returns: boolean;
+      };
+      claim_integration_revocations: {
+        Args: { p_limit?: number };
+        Returns: Json;
+      };
+      finish_integration_revocation: {
+        Args: { p_id: string };
+        Returns: undefined;
+      };
+      create_webhook_endpoint: {
+        Args: { p_user: string; p_workspace: string; p_id: string; p_name: string; p_url: string; p_events: string[]; p_project?: string | null; p_secret: string };
+        Returns: undefined;
+      };
+      rotate_webhook_secret: {
+        Args: { p_user: string; p_endpoint: string; p_secret: string };
+        Returns: undefined;
+      };
+      queue_webhook_test: {
+        Args: { p_user: string; p_endpoint: string };
+        Returns: string;
+      };
+      claim_webhook_deliveries: {
+        Args: { p_limit?: number; p_only?: string | null };
+        Returns: Json;
+      };
+      claim_slack_deliveries: {
+        Args: { p_limit?: number };
+        Returns: Json;
+      };
+      finish_integration_delivery: {
+        Args: { p_id: string; p_token: string; p_outcome: string; p_status?: number | null; p_error?: string | null; p_retry_after?: number | null };
+        Returns: string;
+      };
+      pause_slack_route: {
+        Args: { p_route: string; p_code: string };
+        Returns: undefined;
+      };
+      find_slack_route: {
+        Args: { p_user: string; p_route: string };
+        Returns: Json;
+      };
+      claim_calendar_syncs: {
+        Args: { p_limit?: number };
+        Returns: Json;
+      };
+      calendar_sync_plan: {
+        Args: { p_connection: string; p_token: string; p_limit?: number };
+        Returns: Json;
+      };
+      record_calendar_event: {
+        Args: { p_connection: string; p_token: string; p_kind: string; p_id: string; p_generation: number; p_hash?: string | null; p_refused?: boolean };
+        Returns: undefined;
+      };
+      set_sync_calendar: {
+        Args: { p_connection: string; p_token: string; p_calendar?: string | null };
+        Returns: undefined;
+      };
+      finish_calendar_sync: {
+        Args: { p_connection: string; p_token: string; p_error?: string | null; p_retry_after?: number | null; p_more?: boolean };
+        Returns: undefined;
+      };
+      find_figma_resource: {
+        Args: { p_user: string; p_resource: string };
+        Returns: Json;
+      };
+      save_figma_file: {
+        Args: { p_resource: string; p_connection: string; p_url: string; p_key: string; p_name: string; p_editor?: string | null; p_edited?: string | null };
+        Returns: boolean;
+      };
+      mark_figma_file_unavailable: {
+        Args: { p_resource: string; p_connection: string; p_url: string };
+        Returns: undefined;
+      };
+      claim_figma_refreshes: {
+        Args: { p_limit?: number };
+        Returns: Json;
+      };
+      purge_integrations: {
+        Args: never;
+        Returns: undefined;
       };
     };
     Enums: {
