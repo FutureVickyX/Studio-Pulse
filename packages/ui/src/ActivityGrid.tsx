@@ -1,10 +1,8 @@
-import { useState, type ReactNode } from 'react';
-import { IconChevronDown } from './icons';
+import type { ReactNode } from 'react';
 import { Skeleton } from './layout';
-import { Menu } from './overlay';
 import { SidebarTip, useSidebarCollapsed } from './sidebar';
 
-const ranges = { last7: 'Last 7 days', today: 'Today' } as const;
+const PERIOD = 'Last 7 days';
 
 interface ActivityGridProps {
   label: string;
@@ -19,18 +17,16 @@ interface ActivityGridProps {
   message?: ReactNode;
 }
 
-/** The same time display for local tracker history and synced workspace activity. */
+/** The last seven days, hour by hour: the same for local tracker history and synced workspace activity. */
 export function ActivityGrid({
   label, empty, rows, days, timeZone, formatDay, formatDuration, openTime, message, destination = 'Time',
 }: ActivityGridProps) {
   const collapsed = useSidebarCollapsed();
-  const [period, setPeriod] = useState<keyof typeof ranges>('last7');
-  const weekly = period === 'last7';
-  const hours = (weekly ? rows : rows?.slice(-1))?.flat();
+  const hours = rows?.flat();
   const total = hours?.reduce((sum, ms) => sum + ms, 0) ?? 0;
   const max = Math.max(1, ...(hours ?? []));
-  const dayLabels = (weekly ? days : days.slice(-1)).map((day) => formatDay(day));
-  const summary = `${formatDuration(total)} active, ${ranges[period]}`;
+  const dayLabels = days.map((day) => formatDay(day));
+  const summary = `${formatDuration(total)} active, ${PERIOD}`;
 
   if (collapsed) {
     const state = message ? 'Active time unavailable' : hours ? summary : 'Loading active time';
@@ -51,12 +47,7 @@ export function ActivityGrid({
     <section className="web-heat" aria-label={label}>
       <div className="web-heat__top">
         <span>Active time</span>
-        <Menu aria-label="Activity period" placement="bottom-end"
-          trigger={(props) => <button {...props} type="button" aria-label={`Activity period: ${ranges[period]}`}>
-            {ranges[period]} <IconChevronDown size={13} />
-          </button>}
-          items={(['last7', 'today'] as const).map((id) => ({ id, label: ranges[id], checked: id === period, onSelect: () => setPeriod(id) }))}
-        />
+        <span>{PERIOD}</span>
       </div>
       {message ?? (hours ? (
         <button className="web-heat__body" type="button" onClick={openTime}
@@ -65,10 +56,9 @@ export function ActivityGrid({
             <span className="web-heat__total">{formatDuration(total)}</span>
             {destination === 'Activities' ? <span>This device</span> : null}
           </span>
-          <span aria-hidden="true" className={weekly ? 'web-heat__grid' : 'web-heat__bars'}>
+          <span aria-hidden="true" className="web-heat__grid">
             {hours.map((ms, index) => (
               <i key={index} data-level={ms ? Math.ceil(4 * ms / max) : 0}
-                style={weekly ? undefined : { height: Math.max(4, ms / max * 100) + '%' }}
                 title={`${dayLabels[Math.floor(index / 24)]} · ${String(index % 24).padStart(2, '0')}:00 · ${formatDuration(ms)} active`} />
             ))}
           </span>

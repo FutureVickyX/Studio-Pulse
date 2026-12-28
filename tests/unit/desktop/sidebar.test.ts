@@ -190,6 +190,19 @@ describe('Desktop sidebar', () => {
     expect(scrolling).not.toContain('role="alert"');
   });
 
+  it('the heatmap always shows the last seven days, with nothing to choose', () => {
+    const html = renderToStaticMarkup(createElement(ActivityGrid, {
+      label: 'Active time', empty: 'No activity yet', timeZone: 'UTC', openTime: () => {},
+      rows: Array.from({ length: 7 }, () => Array.from({ length: 24 }, () => 60_000)),
+      days: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], formatDay: (day: string) => day,
+      formatDuration: (ms: number) => `${ms / 60_000}m`,
+    }));
+    expect(html).toContain('Last 7 days');
+    expect(html).toContain('168m active, Last 7 days, local time. Open Time');
+    expect(html.match(/<i data-level="4" title="/g)).toHaveLength(7 * 24);
+    expect(html).not.toMatch(/Today|Activity period|aria-haspopup/);
+  });
+
   it('the shared heatmap names the correct destination even with empty history', () => {
     const grid = (destination?: 'Activities') => renderToStaticMarkup(createElement(ActivityGrid, {
       label: 'Active time', empty: 'No activity yet', destination, rows: [], days: [], timeZone: 'UTC',

@@ -230,16 +230,15 @@ button.web-side-card:is(:hover, [aria-expanded='true']) { background: var(--sp-h
 
 .web-heat { margin-bottom: var(--side-gap); }
 
-.web-heat__top, .web-heat__top > button, .web-heat__figure, .web-heat__key, .web-heat__key span { display: flex; align-items: center; }
+.web-heat__top, .web-heat__figure, .web-heat__key, .web-heat__key span { display: flex; align-items: center; }
 .web-heat__top, .web-heat__figure, .web-heat__key { justify-content: space-between; }
 
 .web-heat__top {
+  min-height: 24px;
   padding-inline: var(--side-inset);
   color: var(--sp-text-muted);
   font-size: var(--sp-text-sm);
 }
-.web-heat__top > button { min-height: 24px; gap: 2px; }
-.web-heat__top > button:is(:hover, [aria-expanded='true']) { color: var(--sp-text); }
 
 /* The figure and the grid are one button, as wide as the rows of the navigation. */
 .web-heat__body {
@@ -257,13 +256,12 @@ button.web-side-card:is(:hover, [aria-expanded='true']) { background: var(--sp-h
 .web-heat__body:focus-visible { outline-offset: -2px; }
 .web-heat__figure { align-items: baseline; gap: 8px; }
 .web-heat__total { color: var(--sp-text); }
-.web-heat__grid, .web-heat__bars {
+.web-heat__grid {
   display: grid;
   grid-template-columns: repeat(24, minmax(0, 1fr));
   height: var(--side-heat-h);
   gap: 2px;
 }
-.web-heat__bars { align-items: end; }
 .web-heat i { background: var(--sp-surface-3); border-radius: 1.5px; }
 .web-heat i[data-level="1"] { background: var(--web-heat-1); }
 .web-heat i[data-level="2"] { background: var(--web-heat-2); }
