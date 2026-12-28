@@ -31,7 +31,7 @@ use super::api::{
 };
 use super::config::{ConfigError, SupabaseConfig};
 use super::credentials::{CredentialStore, StoredSession};
-use super::ledger::SyncLedger;
+use super::ledger::{LedgerError, SyncLedger};
 use crate::tracker::EpochMs;
 
 /// Refresh the access token when it expires within this window.
@@ -318,17 +318,19 @@ impl AccountManager {
             });
             inner.refresh_token = Some(stored.refresh_token.clone());
             // Heal the stamp if it was lost: this account owns what is recorded from now on.
-            match self.ledger.account_user() {
-                Ok(owner) if owner.as_deref() == Some(stored.user_id.as_str()) => {}
+            match self.previous_owner() {
                 Ok(owner) => {
-                    if owner.is_some() {
-                        // The stamp named someone else: their workspace is not this account's.
+                    if owner.is_some_and(|owner| owner != stored.user_id) {
+                        // It was someone else's: their workspace is not this account's.
                         if let Err(err) = self.ledger.set_sync_workspace(None) {
                             log::warn!("could not clear the sync workspace: {err}");
                         }
                     }
                     if let Err(err) = self.ledger.set_account_user(Some(&stored.user_id)) {
                         log::warn!("could not stamp the account on new intervals: {err}");
+                    }
+                    if let Err(err) = self.ledger.set_expired_account(None) {
+                        log::warn!("could not forget the expired account: {err}");
                     }
                 }
                 Err(err) => log::warn!("could not read the account stamp: {err}"),
@@ -620,14 +622,37 @@ impl AccountManager {
 
     pub fn accept_invitation(&self, token: &str) -> Result<AccountStatus, AccountError> {
         let token = validate_invitation_token(token)?;
-        self.with_access(|api, ctx| api.accept_invitation(&ctx.access_token, &token))?;
+        let known = {
+            let inner = lock(&self.inner);
+            inner.workspaces_loaded.then(|| inner.workspaces.clone())
+        };
+        let refused =
+            match self.with_access(|api, ctx| api.accept_invitation(&ctx.access_token, &token)) {
+                Ok(_) => None,
+                Err(err @ AccountError::Remote(RemoteError::Rejected(_))) => Some(err),
+                Err(err) => return Err(err),
+            };
         match self.with_access(|api, ctx| api.my_workspaces(&ctx.access_token)) {
             Ok((workspaces, ctx)) => {
+                if let Some(err) = refused {
+                    // It may have worked a moment ago, the answer lost on the way.
+                    let joined = known.is_some_and(|known| {
+                        workspaces
+                            .iter()
+                            .any(|w| !known.iter().any(|k| same_id(&k.id, &w.id)))
+                    });
+                    if !joined {
+                        return Err(err);
+                    }
+                }
                 // It belongs to somebody else, so it isn't selected for uploads: this device's
                 // history goes there only when the person chooses it.
                 self.apply_workspaces(&ctx.user_id, workspaces, Selection::Keep)?;
             }
-            Err(err) => log::warn!("joined a workspace but could not reload memberships: {err}"),
+            Err(err) => match refused {
+                Some(refused) => return Err(refused),
+                None => log::warn!("joined a workspace but could not reload memberships: {err}"),
+            },
         }
         self.notify();
         Ok(self.status())
@@ -730,6 +755,15 @@ impl AccountManager {
         }
     }
 
+    /// Whose choice the stored sync workspace is: the account signed in, or the one whose sign-in
+    /// ended by itself.
+    fn previous_owner(&self) -> Result<Option<String>, LedgerError> {
+        match self.ledger.account_user()? {
+            Some(owner) => Ok(Some(owner)),
+            None => self.ledger.expired_account(),
+        }
+    }
+
     /// Persist a fresh session and make it current. On a local failure nothing is kept and the
     /// new server session is revoked (best effort). Also says how to choose the workspace: an
     /// account that comes back after its session expired keeps its choice, "none" too.
@@ -748,10 +782,7 @@ impl AccountManager {
             let mut inner = lock(&self.inner);
             let persisted = (|| -> Result<Selection<'static>, AccountError> {
                 self.credentials.save(&stored).map_err(local)?;
-                let previous_owner = match self.ledger.account_user().map_err(local)? {
-                    Some(owner) => Some(owner),
-                    None => self.ledger.expired_account().map_err(local)?,
-                };
+                let previous_owner = self.previous_owner().map_err(local)?;
                 let returning = previous_owner.as_deref() == Some(session.user.id.as_str());
                 if !returning {
                     // A workspace chosen by (or for) someone else is not this account's choice.

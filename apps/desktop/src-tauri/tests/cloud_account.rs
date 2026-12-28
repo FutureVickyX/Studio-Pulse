@@ -318,6 +318,25 @@ fn restore_after_another_account_clears_its_workspace() {
     assert_eq!(w.ledger.sync_workspace().unwrap(), None);
 }
 
+#[test]
+fn restore_after_an_interrupted_sign_in_clears_the_expired_accounts_workspace() {
+    let w = World::new();
+    // The app was closed after saving this account's sign-in and before anything else.
+    store_session(&w);
+    w.ledger.set_account_user(None).unwrap();
+    w.ledger.set_expired_account(Some("someone-else")).unwrap();
+    w.ledger.set_sync_workspace(Some(WS_A)).unwrap();
+    w.remote
+        .add_membership(&w.user_id, WS_A, "Studio A", WorkspaceRole::Member);
+    w.account.restore();
+    assert_eq!(
+        w.ledger.account_user().unwrap().as_deref(),
+        Some(w.user_id.as_str())
+    );
+    assert_eq!(w.account.status().sync_workspace_id, None);
+    assert_eq!(w.ledger.expired_account().unwrap(), None);
+}
+
 // ---- sign in / up ---------------------------------------------------------------------------
 
 #[test]
@@ -948,6 +967,27 @@ fn a_wrong_invitation_code_is_tried_once_and_changes_nothing() {
     assert_eq!(tries, 1, "every try counts against the code");
     assert_eq!(w.remote.refresh_calls(), refreshes);
     assert_eq!(w.account.status(), before);
+}
+
+#[test]
+fn joining_again_after_the_answer_was_lost_says_so_instead_of_blaming_the_code() {
+    let w = World::signed_in_with_workspace();
+    // The server let them in; the connection dropped before the answer arrived.
+    w.remote
+        .add_membership(&w.user_id, WS_B, "Studio B", WorkspaceRole::Member);
+    let status = w.account.accept_invitation(INVITE_CODE).unwrap();
+    assert_eq!(status.workspaces.len(), 2);
+    assert_eq!(status.sync_workspace_id.as_deref(), Some(WS_A));
+    // The next time it is just a used code.
+    let err = w.account.accept_invitation(INVITE_CODE).unwrap_err();
+    assert_eq!(err.to_string(), WRONG_CODE);
+    // Without the list there is nothing to go by: the code's own answer stands.
+    w.remote
+        .state()
+        .workspaces_failures
+        .push_back(RemoteError::Network("offline".into()));
+    let err = w.account.accept_invitation(INVITE_CODE).unwrap_err();
+    assert_eq!(err.to_string(), WRONG_CODE);
 }
 
 #[test]

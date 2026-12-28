@@ -10,7 +10,7 @@ import { readInviteCode } from '../../lib/model';
 
 /** For people who already have a workspace: without one, the first screen asks for the code. */
 export function JoinWorkspace() {
-  const { client, selectWorkspace, reloadWorkspaces } = useWorkspace();
+  const { client, workspaces, selectWorkspace, reloadWorkspaces } = useWorkspace();
   const { run, pending } = useAction();
   const id = useId();
   const [text, setText] = useState('');
@@ -25,7 +25,7 @@ export function JoinWorkspace() {
       document.getElementById(id)?.focus();
       return;
     }
-    const joined = await run(() => acceptInvitation(client, code), 'You joined the workspace.', 'Couldn’t join:');
+    const joined = await run(() => acceptInvitation(client, code, workspaces.map((w) => w.id)), 'You joined the workspace.', 'Couldn’t join:');
     if (!joined) return;
     await reloadWorkspaces();
     selectWorkspace(joined);

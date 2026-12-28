@@ -149,16 +149,22 @@ export async function createWorkspace(client: StudioPulseClient, name: string): 
   return must(await client.rpc('create_workspace', { p_name: name.trim() })).id;
 }
 
-/** `code` as `readInviteCode` gives it. Which way six digits were wrong is never said, so guessing teaches nothing. */
-export async function acceptInvitation(client: StudioPulseClient, code: string): Promise<string> {
+/**
+ * `code` as `readInviteCode` gives it. Which way six digits were wrong is never said, so guessing
+ * teaches nothing. `known`: the workspaces the person was in when they entered it.
+ */
+export async function acceptInvitation(client: StudioPulseClient, code: string, known: readonly string[]): Promise<string> {
   if (code.length > 6) return must(await client.rpc('accept_invitation', { p_token: code }));
   // The try is counted first; only then can anybody ask whether it was right.
   const entered = await client.rpc('enter_invitation_code', { p_code: code });
   if (entered.error) fail(entered.error);
   const { data, error } = await client.rpc('join_workspace');
   if (error) fail(error);
-  if (data === null) throw new ProblemError({ kind: 'invalid', message: 'That code isn’t valid. Check it, or ask for a new one.' });
-  return data;
+  if (data !== null) return data;
+  // It may have worked a moment ago, the answer lost on the way.
+  const joined = (await listMyWorkspaces(client)).find((workspace) => !known.includes(workspace.id));
+  if (joined) return joined.id;
+  throw new ProblemError({ kind: 'invalid', message: 'That code isn’t valid. Check it, or ask for a new one.' });
 }
 
 /** `token` is the code to send. It can't be read again later. */

@@ -119,9 +119,10 @@ describe('Inviting people', () => {
 });
 
 describe('Joining with a code', () => {
-  const answering = (result: { data: string | null; error: unknown }) => {
+  const answering = (result: { data: string | null; error: unknown }, memberships: readonly string[] = []) => {
     const calls: unknown[] = [];
-    const client = { rpc: async (...args: unknown[]) => { calls.push(args); return result; } } as unknown as StudioPulseClient;
+    const mine = { data: memberships.map((id) => ({ workspace_id: id, name: id, role: 'member', time_entry_visibility: 'private' })), error: null };
+    const client = { rpc: async (...args: unknown[]) => { calls.push(args); return args[0] === 'my_workspaces' ? mine : result; } } as unknown as StudioPulseClient;
     return { client, calls };
   };
 
@@ -144,7 +145,7 @@ describe('Joining with a code', () => {
 
   it('joins with it, as text so that a leading zero counts', async () => {
     const { client, calls } = answering({ data: 'w1', error: null });
-    expect(await acceptInvitation(client, '048291')).toBe('w1');
+    expect(await acceptInvitation(client, '048291', [])).toBe('w1');
     // One request counts the try, the next says whether it was right.
     expect(calls).toEqual([['enter_invitation_code', { p_code: '048291' }], ['join_workspace']]);
   });
@@ -154,12 +155,17 @@ describe('Joining with a code', () => {
     expect(readInviteCode(` ${long.toUpperCase()}\n`)).toBe(long);
     expect(readInviteCode(long.slice(1))).toBeNull();
     const { client, calls } = answering({ data: 'w1', error: null });
-    expect(await acceptInvitation(client, long)).toBe('w1');
+    expect(await acceptInvitation(client, long, [])).toBe('w1');
     expect(calls).toEqual([['accept_invitation', { p_token: long }]]);
   });
 
+  it('after an answer that was lost, finds the workspace already joined instead of blaming the code', async () => {
+    const { client } = answering({ data: null, error: null }, ['w0', 'w1']);
+    expect(await acceptInvitation(client, '048291', ['w0'])).toBe('w1');
+  });
+
   it('one sentence for a wrong, expired, cancelled or locked code; other problems keep their own', async () => {
-    const problem = (result: { data: null; error: unknown }) => acceptInvitation(answering(result).client, '048291').catch((error: ProblemError) => error.problem);
+    const problem = (result: { data: null; error: unknown }) => acceptInvitation(answering(result, ['w0']).client, '048291', ['w0']).catch((error: ProblemError) => error.problem);
     expect(await problem({ data: null, error: null })).toMatchObject({ kind: 'invalid', message: 'That code isn’t valid. Check it, or ask for a new one.' });
     expect(await problem({ data: null, error: { message: 'TypeError: Failed to fetch', code: '' } })).toMatchObject({ kind: 'network' });
   });

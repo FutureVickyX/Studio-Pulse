@@ -123,7 +123,7 @@ export function Onboarding({
 
   const join = (code: string) =>
     run(async () => {
-      const id = joinedId ?? (await api.acceptInvitation(client, code));
+      const id = joinedId ?? (await api.acceptInvitation(client, code, []));
       setJoinedId(id);
       if (joinedId === null) notifySuccess('You joined the workspace.');
       await onJoined(id);
