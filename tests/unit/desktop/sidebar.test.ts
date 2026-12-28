@@ -360,7 +360,7 @@ describe('Settings › Profile', () => {
   it('signed out, says so before anyone signs in', () => {
     state.account = 'signedOut';
     state.unclaimed = 1;
-    expect(page()).toContain('1 interval recorded on this device will upload to your workspace once you sign in.');
+    expect(page()).toContain('1 interval recorded on this device will upload once you sign in and a workspace is chosen.');
   });
 
   it('without an account to connect to, says it plainly', () => {

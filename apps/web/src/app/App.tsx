@@ -19,10 +19,11 @@ import { Banner, BrandMark, SkeletonLines } from '@studio-pulse/ui';
 
 import * as api from '../lib/api';
 import { watchSession } from '../lib/desktopSession';
-import { embedded } from '../lib/embed';
+import { embedded, onAppMessage } from '../lib/embed';
+import { pickWorkspace } from '../lib/model';
 import type { WorkspaceInfo } from '../lib/model';
 import { rememberedWorkspace, rememberWorkspace } from '../lib/preferences';
-import { useNavigation, useShareLink } from '../lib/router';
+import { formatLocation, linkedWorkspace, parseLocation, useNavigation, useShareLink } from '../lib/router';
 import { clearQueries, useQuery } from '../lib/store';
 import { setUpClient, setUpPublicClient } from '../lib/supabase';
 import type { ClientSetup, WorkspaceEnv } from '../lib/supabase';
@@ -158,12 +159,28 @@ function WorkspaceGate({ client, session }: { client: StudioPulseClient; session
   const userId = session.user.id;
   const workspaces = useQuery(`user:${userId}:workspaces`, () => api.listMyWorkspaces(client));
   const profile = useQuery(`user:${userId}:profile`, () => api.listProfiles(client, [userId]));
-  const [selected, setSelected] = useState<string | null>(() => rememberedWorkspace(userId));
+  // A link from the desktop app names its workspace, which goes before the one open here last.
+  const [wanted, setWanted] = useState<readonly (string | null)[]>(() => [linkedWorkspace(window.location.hash), rememberedWorkspace(userId)]);
   const nav = useNavigation();
 
   const list = workspaces.data ?? [];
-  const workspace: WorkspaceInfo | undefined = list.find((w) => w.id === selected) ?? list[0];
+  const workspace: WorkspaceInfo | undefined = pickWorkspace(list, wanted);
   const members = useMembersQuery(client, workspace?.id ?? null);
+
+  const memberships = workspaces.data;
+  useEffect(() => {
+    const linked = linkedWorkspace(window.location.hash);
+    if (linked === null || !memberships) return;
+    if (memberships.some((w) => w.id === linked)) rememberWorkspace(userId, linked);
+    // Used once: reloading after switching must not switch back.
+    window.history.replaceState(window.history.state, '', formatLocation(parseLocation(window.location.hash)));
+  }, [userId, memberships]);
+
+  // In the desktop app this page stays around while its settings can join another workspace.
+  const reloadWorkspaces = workspaces.reload;
+  useEffect(() => onAppMessage((message) => {
+    if (message.type === 'go') void reloadWorkspaces();
+  }), [reloadWorkspaces]);
 
   const user = useMemo(
     () => ({
@@ -191,7 +208,7 @@ function WorkspaceGate({ client, session }: { client: StudioPulseClient; session
       memberName: (id) => (id ? (id === userId ? user.displayName : (names.get(id) ?? 'Former member')) : 'Unassigned'),
       selectWorkspace: (id) => {
         rememberWorkspace(userId, id);
-        setSelected(id);
+        setWanted([id]);
         nav.navigate({ name: 'overview' });
       },
       reloadWorkspaces: workspaces.reload,
@@ -220,7 +237,7 @@ function WorkspaceGate({ client, session }: { client: StudioPulseClient; session
         email={user.email}
         onJoined={async (id) => {
           rememberWorkspace(userId, id);
-          setSelected(id);
+          setWanted([id]);
           await workspaces.reload();
         }}
       />

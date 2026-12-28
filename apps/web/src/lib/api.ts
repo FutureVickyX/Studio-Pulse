@@ -152,7 +152,10 @@ export async function createWorkspace(client: StudioPulseClient, name: string): 
 /** `code` as `readInviteCode` gives it. Which way six digits were wrong is never said, so guessing teaches nothing. */
 export async function acceptInvitation(client: StudioPulseClient, code: string): Promise<string> {
   if (code.length > 6) return must(await client.rpc('accept_invitation', { p_token: code }));
-  const { data, error } = await client.rpc('join_workspace', { p_code: code });
+  // The try is counted first; only then can anybody ask whether it was right.
+  const entered = await client.rpc('enter_invitation_code', { p_code: code });
+  if (entered.error) fail(entered.error);
+  const { data, error } = await client.rpc('join_workspace');
   if (error) fail(error);
   if (data === null) throw new ProblemError({ kind: 'invalid', message: 'That code isn’t valid. Check it, or ask for a new one.' });
   return data;
@@ -671,11 +674,13 @@ export interface MySessionsPageQuery extends MySessionsQuery {
    * continues after it (keyset paging, newest first). Omitted or null for the first page.
    */
   readonly before?: { readonly startedAt: string; readonly id: string } | null;
+  /** Leaves out sessions in these applications. */
+  readonly exceptApplicationIds?: readonly string[];
   /** Sessions per page, 1 to `PAGE_ROWS`. */
   readonly limit: number;
 }
 
-/** A value in PostgREST's `or=(…)` syntax, quoted so its `:` `.` and `+` are read literally. */
+/** A value in PostgREST's `or=(…)` and `in.(…)` syntax, quoted so its `:` `.` and `+` are read literally. */
 export function orValue(value: string): string {
   return `"${value.replace(/["\\]/g, (char) => `\\${char}`)}"`;
 }
@@ -701,6 +706,7 @@ export async function listMySessions(client: StudioPulseClient, input: MySession
   // figures around it agree. A project and "unattributed" together match nothing, as in the report.
   if (input.projectId !== undefined) query = query.eq('project_id', input.projectId);
   if (input.applicationId !== undefined) query = query.eq('application_id', input.applicationId);
+  if (input.exceptApplicationIds?.length) query = query.not('application_id', 'in', `(${input.exceptApplicationIds.map(orValue).join(',')})`);
   if (input.unattributedOnly) query = query.is('project_id', null).is('task_id', null);
   if (input.before) {
     const startedAt = orValue(input.before.startedAt);

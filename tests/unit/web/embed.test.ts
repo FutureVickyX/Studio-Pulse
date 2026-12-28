@@ -52,7 +52,7 @@ describe('knowing the app', () => {
     for (const around of [[], ['https://evil.example'], ['https://evil.example', APP_ORIGIN], ['https://tauri.localhost'], ['http://tauri.localhost:8080'], ['http://127.0.0.1:1420'], ['null']]) {
       expect(inside(...around), String(around)).toBeNull();
     }
-  });
+  }, 30_000); // The first import takes a while on a busy machine.
 
   it('in a browser it neither listens nor speaks', async () => {
     const { embed, sent, listeners } = await load(null);

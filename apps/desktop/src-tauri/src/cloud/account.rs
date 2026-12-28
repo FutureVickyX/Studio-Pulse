@@ -291,7 +291,11 @@ impl AccountManager {
                 // Nobody is signed in on this device: new intervals stay unowned.
                 match self.ledger.account_user() {
                     Ok(None) => {}
-                    Ok(Some(_)) => {
+                    Ok(Some(owner)) => {
+                        // Its sign-in ended by itself. If it comes back, its choice stands.
+                        if let Err(err) = self.ledger.set_expired_account(Some(&owner)) {
+                            log::warn!("could not remember the expired account: {err}");
+                        }
                         if let Err(err) = self.ledger.set_account_user(None) {
                             log::warn!("could not clear the account stamp: {err}");
                         }
@@ -397,12 +401,7 @@ impl AccountManager {
             return Err(AccountError::Invalid("Enter your password.".into()));
         }
         let session = api.sign_in_with_password(&email, password)?;
-        // After an expired session it is the same account, whose choice stands, "none" too.
-        let selection = match self.ledger.account_user().map_err(local)? {
-            Some(user) if user == session.user.id => Selection::Keep,
-            _ => Selection::OnlyOwn,
-        };
-        let ctx = self.establish_session(api.as_ref(), session)?;
+        let (ctx, selection) = self.establish_session(api.as_ref(), session)?;
         self.after_sign_in(&ctx, selection);
         self.notify();
         Ok(self.status())
@@ -420,8 +419,8 @@ impl AccountManager {
         let display_name = validate_name(display_name, "Enter a display name")?;
         match api.sign_up(&email, password, &display_name)? {
             SignUpOutcome::SignedIn(session) => {
-                let ctx = self.establish_session(api.as_ref(), session)?;
-                self.after_sign_in(&ctx, Selection::OnlyOwn);
+                let (ctx, selection) = self.establish_session(api.as_ref(), session)?;
+                self.after_sign_in(&ctx, selection);
                 self.notify();
                 Ok(SignUpResult {
                     status: "signedIn".into(),
@@ -508,6 +507,9 @@ impl AccountManager {
             .map_err(|err| err.to_string())?;
         self.ledger
             .set_sync_workspace(None)
+            .map_err(|err| err.to_string())?;
+        self.ledger
+            .set_expired_account(None)
             .map_err(|err| err.to_string())?;
         self.ledger
             .set_account_user(None)
@@ -729,12 +731,13 @@ impl AccountManager {
     }
 
     /// Persist a fresh session and make it current. On a local failure nothing is kept and the
-    /// new server session is revoked (best effort).
+    /// new server session is revoked (best effort). Also says how to choose the workspace: an
+    /// account that comes back after its session expired keeps its choice, "none" too.
     fn establish_session(
         &self,
         api: &dyn RemoteApi,
         session: AuthSession,
-    ) -> Result<AccessContext, AccountError> {
+    ) -> Result<(AccessContext, Selection<'static>), AccountError> {
         let stored = StoredSession {
             refresh_token: session.refresh_token.clone(),
             user_id: session.user.id.clone(),
@@ -743,20 +746,31 @@ impl AccountManager {
         };
         let result = {
             let mut inner = lock(&self.inner);
-            let persisted = (|| -> Result<(), AccountError> {
+            let persisted = (|| -> Result<Selection<'static>, AccountError> {
                 self.credentials.save(&stored).map_err(local)?;
-                let previous_owner = self.ledger.account_user().map_err(local)?;
-                if previous_owner.as_deref() != Some(session.user.id.as_str()) {
+                let previous_owner = match self.ledger.account_user().map_err(local)? {
+                    Some(owner) => Some(owner),
+                    None => self.ledger.expired_account().map_err(local)?,
+                };
+                let returning = previous_owner.as_deref() == Some(session.user.id.as_str());
+                if !returning {
                     // A workspace chosen by (or for) someone else is not this account's choice.
                     self.ledger.set_sync_workspace(None).map_err(local)?;
                 }
                 self.ledger
                     .set_account_user(Some(&session.user.id))
                     .map_err(local)?;
-                Ok(())
+                if let Err(err) = self.ledger.set_expired_account(None) {
+                    log::warn!("could not forget the expired account: {err}");
+                }
+                Ok(if returning {
+                    Selection::Keep
+                } else {
+                    Selection::OnlyOwn
+                })
             })();
             match persisted {
-                Ok(()) => {
+                Ok(selection) => {
                     inner.drop_session();
                     inner.state = AccountState::SignedIn;
                     inner.user = Some(UserInfo {
@@ -767,10 +781,11 @@ impl AccountManager {
                     inner.refresh_token = Some(session.refresh_token.clone());
                     inner.access_token = Some(session.access_token.clone());
                     inner.expires_at_ms = session.expires_at_ms;
-                    Ok(AccessContext {
+                    let ctx = AccessContext {
                         access_token: session.access_token.clone(),
                         user_id: session.user.id.clone(),
-                    })
+                    };
+                    Ok((ctx, selection))
                 }
                 Err(err) => {
                     // Do not leave a half-saved sign-in behind for the current (old) state.

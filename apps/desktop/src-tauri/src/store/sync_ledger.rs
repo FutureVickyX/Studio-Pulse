@@ -17,7 +17,9 @@ use rusqlite::{params, OptionalExtension, Row};
 use crate::cloud::ledger::{LedgerError, OutboxCounts, PendingEntry, SyncLedger};
 use crate::tracker::EpochMs;
 
-use super::preferences::{self, read_meta, write_meta, LAST_SYNC_SUCCESS_KEY, SYNC_WORKSPACE_KEY};
+use super::preferences::{
+    self, read_meta, write_meta, EXPIRED_ACCOUNT_KEY, LAST_SYNC_SUCCESS_KEY, SYNC_WORKSPACE_KEY,
+};
 use super::{to_i64, Store, StoreError};
 
 /// `last_sync_error` keeps at most this many characters (Unicode scalar values).
@@ -84,6 +86,19 @@ impl SyncLedger for Store {
 
     fn account_user(&self) -> Result<Option<String>, LedgerError> {
         self.with_conn(preferences::account_user)
+            .map_err(ledger_error)
+    }
+
+    fn expired_account(&self) -> Result<Option<String>, LedgerError> {
+        self.with_conn(|conn| read_meta(conn, EXPIRED_ACCOUNT_KEY))
+            .map_err(ledger_error)
+    }
+
+    fn set_expired_account(&self, user_id: Option<&str>) -> Result<(), LedgerError> {
+        if let Some(id) = user_id {
+            require_non_empty("user id", id)?;
+        }
+        self.with_conn(|conn| write_meta(conn, EXPIRED_ACCOUNT_KEY, user_id))
             .map_err(ledger_error)
     }
 

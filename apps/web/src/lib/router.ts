@@ -177,6 +177,17 @@ export function formatLocation(location: Pick<Location, 'route' | 'taskId'> & Pa
   return formatRoute(location.route) + (query && `?${query}`);
 }
 
+/** An address to open elsewhere: another browser may have had another workspace open. */
+export function linkToWorkspace(location: Parameters<typeof formatLocation>[0], workspaceId: string): string {
+  const hash = formatLocation(location);
+  return `${hash}${hash.includes('?') ? '&' : '?'}ws=${encodeURIComponent(workspaceId)}`;
+}
+
+/** The workspace such an address names. */
+export function linkedWorkspace(hash: string): string | null {
+  return new URLSearchParams(hash.split('?', 2)[1] ?? '').get('ws');
+}
+
 export interface Navigation {
   readonly location: Location;
   navigate: (route: Route) => void;

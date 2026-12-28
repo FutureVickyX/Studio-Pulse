@@ -443,21 +443,25 @@ fn create_workspace_sends_p_name_and_takes_the_row_id() {
 }
 
 #[test]
-fn accept_invitation_sends_the_code_and_reads_the_scalar_result() {
+fn accept_invitation_enters_the_code_then_asks_for_the_workspace() {
     // Text, so a leading zero survives.
     let code = "042317";
-    let stub = Stub::serve(vec![reply(
-        200,
-        json!("0190a7f0-0000-7000-8000-00000000bbbb"),
-    )]);
+    let entered = || raw(204, "");
+    let stub = Stub::serve(vec![
+        entered(),
+        reply(200, json!("0190a7f0-0000-7000-8000-00000000bbbb")),
+    ]);
     let id = stub.http().accept_invitation(ACCESS, code).unwrap();
     assert_eq!(id, "0190a7f0-0000-7000-8000-00000000bbbb");
-    let request = stub.single();
-    assert_user_request(&request, "/rest/v1/rpc/join_workspace");
-    assert_eq!(request.json(), json!({ "p_code": code }));
+    let requests = stub.finish();
+    assert_eq!(requests.len(), 2);
+    assert_user_request(&requests[0], "/rest/v1/rpc/enter_invitation_code");
+    assert_eq!(requests[0].json(), json!({ "p_code": code }));
+    assert_user_request(&requests[1], "/rest/v1/rpc/join_workspace");
+    assert_eq!(requests[1].json(), json!({}));
 
     // A wrong, expired, cancelled or locked code: the user can fix it, and it isn't retried.
-    let stub = Stub::serve(vec![raw(200, "null")]);
+    let stub = Stub::serve(vec![entered(), raw(200, "null")]);
     let err = stub.http().accept_invitation(ACCESS, code).unwrap_err();
     assert_eq!(
         err,
@@ -467,7 +471,7 @@ fn accept_invitation_sends_the_code_and_reads_the_scalar_result() {
     stub.finish();
 
     // Anything else isn't an answer about the code.
-    let stub = Stub::serve(vec![reply(200, json!({ "id": "x" }))]);
+    let stub = Stub::serve(vec![entered(), reply(200, json!({ "id": "x" }))]);
     assert_eq!(
         stub.http().accept_invitation(ACCESS, code).unwrap_err(),
         RemoteError::Network("unexpected response from Supabase".into())
@@ -476,11 +480,11 @@ fn accept_invitation_sends_the_code_and_reads_the_scalar_result() {
 
     let stub = Stub::serve(vec![raw(
         403,
-        r#"{"code":"42501","details":null,"hint":null,"message":"this invitation was sent to a different email address"}"#,
+        r#"{"code":"42501","details":null,"hint":null,"message":"confirm your email address first"}"#,
     )]);
     assert_eq!(
         stub.http().accept_invitation(ACCESS, code).unwrap_err(),
-        RemoteError::Forbidden("this invitation was sent to a different email address".into())
+        RemoteError::Forbidden("confirm your email address first".into())
     );
     stub.finish();
 }

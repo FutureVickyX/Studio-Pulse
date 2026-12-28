@@ -668,9 +668,14 @@ impl RemoteApi for SupabaseHttp {
     }
 
     fn accept_invitation(&self, access_token: &str, code: &str) -> Result<String, RemoteError> {
-        match self.rpc("join_workspace", access_token, &json!({ "p_code": code }))? {
+        // The try is counted first; only then can anybody ask whether it was right.
+        self.rpc(
+            "enter_invitation_code",
+            access_token,
+            &json!({ "p_code": code }),
+        )?;
+        match self.rpc("join_workspace", access_token, &json!({}))? {
             Value::String(id) if !id.trim().is_empty() => Ok(id.trim().to_owned()),
-            // The function answers null instead of raising: an error would undo its count of tries.
             Value::Null => Err(RemoteError::Rejected(
                 "That code isn't valid. Check it, or ask for a new one.".into(),
             )),

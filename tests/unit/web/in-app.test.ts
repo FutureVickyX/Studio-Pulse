@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OnTheWebsite, WorkspaceBar } from '../../../apps/web/src/app/InApp';
 import { WorkspaceContext } from '../../../apps/web/src/app/workspace';
 import type { WorkspaceContextValue } from '../../../apps/web/src/app/workspace';
-import { parseLocation } from '../../../apps/web/src/lib/router';
+import { pickWorkspace } from '../../../apps/web/src/lib/model';
+import { formatLocation, linkedWorkspace, parseLocation } from '../../../apps/web/src/lib/router';
 
 const noop = () => {};
 
@@ -48,7 +49,25 @@ describe('the bar', () => {
     const [link = ''] = /<a[^>]*>/.exec(bar('#/projects/3f0a6f0e-0c86-4a57-9a53-1a5a4a5e8f11/milestones')) ?? [];
     expect(link).toContain('target="_blank"');
     expect(link).toContain('rel="noopener noreferrer"');
-    expect(link).toContain('href="https://studio.example.com/team/#/projects/3f0a6f0e-0c86-4a57-9a53-1a5a4a5e8f11/milestones"');
+    expect(link).toContain('href="https://studio.example.com/team/#/projects/3f0a6f0e-0c86-4a57-9a53-1a5a4a5e8f11/milestones?ws=ws"');
+  });
+
+  it('says which workspace it is in: the browser may have had another one open', () => {
+    const task = '3f0a6f0e-0c86-4a57-9a53-1a5a4a5e8f11';
+    const [, href = ''] = /<a[^>]*href="([^"]*)"/.exec(bar(`#/tasks?task=${task}`)) ?? [];
+    const hash = href.slice(href.indexOf('#')).replaceAll('&amp;', '&');
+    expect(linkedWorkspace(hash)).toBe('ws');
+    // The page itself reads the same, and moving on leaves the workspace out of the address.
+    expect(formatLocation(parseLocation(hash))).toBe(`#/tasks?task=${task}`);
+    expect(linkedWorkspace('#/tasks')).toBeNull();
+  });
+
+  it('opens that workspace if the person is in it, else the one they had open, else the first', () => {
+    const list = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+    expect(pickWorkspace(list, ['c', 'b'])).toBe(list[2]);
+    expect(pickWorkspace(list, ['gone', 'b'])).toBe(list[1]);
+    expect(pickWorkspace(list, [null, null])).toBe(list[0]);
+    expect(pickWorkspace([], ['a'])).toBeUndefined();
   });
 });
 
@@ -59,6 +78,6 @@ describe('pages left to the website', () => {
   ])('%o says where it is and links there', (route, title, hash) => {
     const html = render(createElement(OnTheWebsite, { route }));
     expect(html).toContain(title);
-    expect(html).toContain(`href="https://studio.example.com/team/${hash}" target="_blank" rel="noopener noreferrer"`);
+    expect(html).toContain(`href="https://studio.example.com/team/${hash}?ws=ws" target="_blank" rel="noopener noreferrer"`);
   });
 });

@@ -246,7 +246,7 @@ interface SessionsPlace {
 interface ApplicationSessionsProps {
   id: string;
   group: SessionGroup;
-  /** Its newest sessions, already here: the first page. */
+  /** Its newest sessions, already here: at least the first page. */
   newest: readonly MySession[];
   query: MySessionsQuery;
   labels: ReportLabels;
@@ -639,7 +639,7 @@ function AnalyticsPage({ shortcut, onConsumed, onReports }: AnalyticsProps) {
   );
   const sessionApplicationIds = useMemo(() => sessionApplications?.map((item) => item.applicationId).sort() ?? NO_IDS, [sessionApplications]);
   const newest = useQuery(sessionsQuery && sessionApplications ? newestSessionsKey(sessionsQuery, sessionApplicationIds) : null, () =>
-    sessionsQuery ? newestSessions(client, sessionsQuery, sessionApplicationIds) : Promise.resolve(NO_NEWEST),
+    sessionsQuery ? newestSessions(client, sessionsQuery, sessionApplications ?? []) : Promise.resolve(NO_NEWEST),
   );
   const newestData = newest.data;
   const listed = useMemo<ListedSessions | undefined>(

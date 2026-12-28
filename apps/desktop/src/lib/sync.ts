@@ -68,7 +68,7 @@ export function waitingNote(account: AccountState, overview: SyncOverview | unde
   const signedIn = account === 'signedIn';
   const waiting = overview.unclaimedCount + (signedIn ? overview.pendingCount : 0);
   if (waiting === 0) return null;
-  const then = signedIn ? 'once you choose a workspace' : 'to your workspace once you sign in';
+  const then = signedIn ? 'once you choose a workspace' : 'once you sign in and a workspace is chosen';
   return `${intervals(waiting, options.formatCount ?? String)} recorded on this device will upload ${then}.`;
 }
 

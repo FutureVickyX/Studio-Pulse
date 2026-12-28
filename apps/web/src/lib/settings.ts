@@ -47,7 +47,7 @@ export interface PendingInvitation {
   readonly email: string;
   readonly role: WorkspaceInfo['role'];
   readonly expiresAt: string;
-  /** Ten wrong codes were entered: this one no longer works. */
+  /** A code was entered ten times: this one no longer works. */
   readonly locked: boolean;
 }
 
@@ -55,7 +55,7 @@ export interface PendingInvitation {
 export async function listPendingInvitations(client: StudioPulseClient, workspaceId: string): Promise<PendingInvitation[]> {
   const { data, error } = await client
     .from('workspace_invitations')
-    .select('id, email, role, expires_at, failed_attempts')
+    .select('id, email, role, expires_at, tries')
     .eq('workspace_id', workspaceId)
     .is('accepted_at', null)
     .is('revoked_at', null)
@@ -63,7 +63,7 @@ export async function listPendingInvitations(client: StudioPulseClient, workspac
     .order('created_at', { ascending: false })
     .limit(100);
   if (error) fail(error);
-  return data.map((row) => ({ id: row.id, email: row.email, role: row.role, expiresAt: row.expires_at, locked: row.failed_attempts >= 10 }));
+  return data.map((row) => ({ id: row.id, email: row.email, role: row.role, expiresAt: row.expires_at, locked: row.tries >= 10 }));
 }
 
 export async function revokeInvitation(client: StudioPulseClient, invitationId: string): Promise<void> {

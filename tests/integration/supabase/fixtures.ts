@@ -154,11 +154,9 @@ export async function accept(
   user: TestUser,
   token: string | null,
 ): Promise<Outcome<string | null>> {
-  const outcome = await db.query<{ ws: string | null }>(
-    user,
-    `select public.join_workspace($1) as ws`,
-    [token],
-  );
+  const entered = await db.query(user, `select public.enter_invitation_code($1)`, [token]);
+  if (!entered.ok) return entered;
+  const outcome = await db.query<{ ws: string | null }>(user, `select public.join_workspace() as ws`);
   if (!outcome.ok) return outcome;
   return { ok: true, value: only(outcome.value).ws };
 }

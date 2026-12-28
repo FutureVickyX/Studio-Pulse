@@ -3,12 +3,13 @@
 -- Six digits can be guessed, so a code is worth nothing on its own:
 --   * it is looked up only among the invitations waiting for the caller's own, confirmed address
 --     (from auth.users, because a token can still name an address the account no longer has);
---   * every wrong try counts against each of those invitations, and after ten they stop working.
--- An invalid code is answered with null, because an exception would roll the count back. A caller
--- must not be able to do that either, so:
---   * it returns one value (of a table, PostgREST's "exactly one row" would roll back);
---   * it answers only its own address: a GraphQL request, say, could fail on purpose after it;
---   * the API never lets a request ask for a rollback. That is the default, now written down.
+--   * every try counts against each of those invitations, and after ten they stop working.
+--
+-- Whoever learns the answer must not be able to undo the count, and a caller can make a request
+-- fail on purpose (with a filter in its address, for example), or just time it. So it takes two:
+--   1. enter_invitation_code saves the guess and counts it. It doesn't look whether it is right.
+--   2. join_workspace answers about the saved guess, if an earlier transaction saved it: by then
+--      the count can't be undone. Undoing or repeating the answer only gives the same one again.
 --
 -- Nobody can fill the million codes for somebody else's address either: a new invitation replaces
 -- the one waiting in the same workspace, one account can have five waiting for one address, and a
@@ -18,9 +19,12 @@
 -- nothing else any more: a short code there would not be counted.
 
 alter table public.workspace_invitations
-  add column failed_attempts integer not null default 0 check (failed_attempts >= 0);
+  add column tries integer not null default 0 check (tries >= 0),
+  -- The last code entered, hashed like token_hash, and the transaction that saved it.
+  add column guess_hash text,
+  add column guessed_in bigint;
 -- Owners and admins see that an invitation stopped working (the policy stays the same).
-grant select (failed_attempts) on public.workspace_invitations to authenticated;
+grant select (tries) on public.workspace_invitations to authenticated;
 
 create or replace function public.create_invitation(
   p_workspace_id uuid,
@@ -72,26 +76,19 @@ begin
 end;
 $$;
 
-create function public.join_workspace(p_code text)
-returns uuid
+-- The caller's address, for finding the invitations sent to it.
+create function private.invited_address()
+returns text
 language plpgsql
+stable
 security definer
 set search_path = ''
 as $$
 declare
-  c_tries constant integer := 10;
-  -- "482 913" and "482-913" are the same code.
-  v_code text := regexp_replace(coalesce(p_code, ''), '[\s-]', '', 'g');
   v_email text;
-  v_waiting uuid[];
-  v_matches uuid[];
-  v_invitation public.workspace_invitations;
 begin
   if auth.uid() is null then
     raise exception 'sign in to join a workspace' using errcode = '28000';
-  end if;
-  if coalesce(nullif(current_setting('request.path', true), ''), '/rpc/join_workspace') not like '%/rpc/join_workspace' then
-    raise exception 'call join_workspace directly' using errcode = '42501';
   end if;
   select lower(btrim(u.email)) into v_email
   from auth.users u
@@ -99,30 +96,63 @@ begin
   if v_email is null then
     raise exception 'confirm your email address first' using errcode = '42501';
   end if;
-  -- Not a code: nothing was guessed.
-  if v_code !~ '^[0-9]{6}$' then
-    return null;
-  end if;
+  return v_email;
+end;
+$$;
 
-  -- Locked in one order, so tries made at the same time are counted one after the other.
-  select array_agg(w.id) into v_waiting
+revoke execute on function private.invited_address() from public;
+
+create function public.enter_invitation_code(p_code text)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_email text := private.invited_address();
+  -- "482 913" and "482-913" are the same code. Anything that isn't one guesses nothing.
+  v_code text := substring(regexp_replace(coalesce(p_code, ''), '[\s-]', '', 'g') from '^[0-9]{6}$');
+begin
+  update public.workspace_invitations i
+  set tries = i.tries + (v_code is not null)::integer,
+      guess_hash = encode(sha256(convert_to(i.id::text || ':' || v_code, 'UTF8')), 'hex'),
+      guessed_in = pg_current_xact_id()::text::bigint
+  from (
+    -- Locked in one order, so tries made at the same time are counted one after the other.
+    select w.id
+    from public.workspace_invitations w
+    where w.email = v_email and w.accepted_at is null and w.revoked_at is null
+      and w.expires_at > now() and w.tries < 10
+    order by w.id
+    for update
+  ) waiting
+  where i.id = waiting.id;
+end;
+$$;
+
+-- The workspace, or null when the code entered last isn't valid.
+create function public.join_workspace()
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_email text := private.invited_address();
+  v_matches uuid[];
+  v_invitation public.workspace_invitations;
+begin
+  select array_agg(m.id) into v_matches
   from (
     select i.id
     from public.workspace_invitations i
-    where i.email = v_email and i.accepted_at is null and i.revoked_at is null
-      and i.expires_at > now() and i.failed_attempts < c_tries
+    where i.email = v_email and i.accepted_at is null and i.revoked_at is null and i.expires_at > now()
+      and i.guess_hash = i.token_hash
+      and i.guessed_in <> pg_current_xact_id()::text::bigint
     order by i.id
     for update
-  ) w;
-
-  select coalesce(array_agg(i.id), '{}') into v_matches
-  from public.workspace_invitations i
-  where i.id = any (v_waiting)
-    and i.token_hash = encode(sha256(convert_to(i.id::text || ':' || v_code, 'UTF8')), 'hex');
-  if cardinality(v_matches) <> 1 then
-    update public.workspace_invitations
-    set failed_attempts = failed_attempts + 1
-    where id = any (v_waiting);
+  ) m;
+  if coalesce(cardinality(v_matches), 0) <> 1 then
     return null;
   end if;
   select * into v_invitation from public.workspace_invitations i where i.id = v_matches[1];
@@ -140,8 +170,8 @@ begin
 end;
 $$;
 
-revoke execute on function public.join_workspace(text) from public, anon;
-grant execute on function public.join_workspace(text) to authenticated;
+revoke execute on function public.enter_invitation_code(text), public.join_workspace() from public, anon;
+grant execute on function public.enter_invitation_code(text), public.join_workspace() to authenticated;
 
 -- For the long codes only, and by the account's own confirmed address, like join_workspace.
 create or replace function public.accept_invitation(p_token text)
@@ -191,16 +221,6 @@ begin
 end;
 $$;
 
--- PostgREST's "db-tx-end": `Prefer: tx=rollback` would undo the count and still show the answer.
-do $$
-begin
-  if exists (select from pg_catalog.pg_roles where rolname = 'authenticator') then
-    alter role authenticator set pgrst.db_tx_end = 'commit';
-    notify pgrst, 'reload config';
-  end if;
-end;
-$$;
-
--- join_workspace looks invitations up by address.
+-- Both look invitations up by address.
 create index workspace_invitations_waiting on public.workspace_invitations (email)
   where accepted_at is null and revoked_at is null;

@@ -92,7 +92,7 @@ describe('relativeTime', () => {
 describe('waitingNote (what becomes of time recorded before there was a workspace)', () => {
   it('says beforehand that signing in and choosing a workspace uploads it', () => {
     expect(waitingNote('signedOut', overview('needsSignIn', { unclaimedCount: 1234 }), { formatCount: () => '1,234' })).toBe(
-      '1,234 intervals recorded on this device will upload to your workspace once you sign in.',
+      '1,234 intervals recorded on this device will upload once you sign in and a workspace is chosen.',
     );
     expect(waitingNote('signedOut', overview('needsSignIn', { unclaimedCount: 1 }))).toMatch(/^1 interval recorded /);
   });
@@ -144,7 +144,7 @@ describe('sidebarSyncLabel', () => {
     const result = label('signedOut', overview('needsSignIn', { unclaimedCount: 3, pendingCount: 0 }));
     expect(result?.text).toBe('Local only');
     expect(result?.emphasis).toBe('quiet');
-    expect(result?.title).toBe('Not signed in. 3 intervals recorded on this device will upload to your workspace once you sign in.');
+    expect(result?.title).toBe('Not signed in. 3 intervals recorded on this device will upload once you sign in and a workspace is chosen.');
     expect(label('signedOut', overview('disabled'))?.title).toBe('Not signed in. Nothing leaves this device.');
   });
 

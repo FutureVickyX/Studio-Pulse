@@ -145,7 +145,8 @@ describe('Joining with a code', () => {
   it('joins with it, as text so that a leading zero counts', async () => {
     const { client, calls } = answering({ data: 'w1', error: null });
     expect(await acceptInvitation(client, '048291')).toBe('w1');
-    expect(calls).toEqual([['join_workspace', { p_code: '048291' }]]);
+    // One request counts the try, the next says whether it was right.
+    expect(calls).toEqual([['enter_invitation_code', { p_code: '048291' }], ['join_workspace']]);
   });
 
   it('still takes the 64-character codes that were sent before', async () => {

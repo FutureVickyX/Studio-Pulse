@@ -93,14 +93,16 @@
   font-size: var(--sp-text-sm);
 }
 
-.web-bar__name span {
+/* Not the menu's items: the open menu is in here too. */
+.web-bar__name > span,
+.web-bar__switch > span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 /* With another workspace to switch to. Its text starts where the plain name would. */
-.web-bar__name button {
+.web-bar__switch {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -116,7 +118,7 @@
   cursor: pointer;
 }
 
-.web-bar__name button:is(:hover, [aria-expanded='true']) {
+.web-bar__switch:is(:hover, [aria-expanded='true']) {
   background: var(--sp-hover);
   color: var(--sp-text);
 }

@@ -87,6 +87,7 @@ pub struct Row {
 pub struct LedgerState {
     pub rows: Vec<Row>,
     pub account_user: Option<String>,
+    pub expired_account: Option<String>,
     pub sync_workspace: Option<String>,
     pub last_success: Option<i64>,
     next_minute: i64,
@@ -104,6 +105,8 @@ pub struct FakeLedger {
     pub ignore_mark_synced: AtomicBool,
     /// `set_account_user` fails while set (the local database refuses the write).
     pub fail_set_account_user: AtomicBool,
+    /// `account_user` fails while set.
+    pub fail_account_user: AtomicBool,
 }
 
 impl FakeLedger {
@@ -216,7 +219,19 @@ impl SyncLedger for FakeLedger {
     }
 
     fn account_user(&self) -> Result<Option<String>, LedgerError> {
+        if self.fail_account_user.load(Ordering::SeqCst) {
+            return Err(LedgerError("database is locked".into()));
+        }
         Ok(self.state().account_user.clone())
+    }
+
+    fn expired_account(&self) -> Result<Option<String>, LedgerError> {
+        Ok(self.state().expired_account.clone())
+    }
+
+    fn set_expired_account(&self, user_id: Option<&str>) -> Result<(), LedgerError> {
+        self.state().expired_account = user_id.map(str::to_owned);
+        Ok(())
     }
 
     fn sync_workspace(&self) -> Result<Option<String>, LedgerError> {

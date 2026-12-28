@@ -129,8 +129,8 @@ The app shows the site in a frame beside its own sidebar, signed in as the deskt
 There (`lib/embed.ts`, `app/InApp.tsx`):
 
 - One slim bar replaces the sidebar: the workspace's name (a menu when you have several; it changes
-  what is shown, not where the desktop's time goes), search (Ctrl+K), quick create,
-  notifications and **Open on the website**, which opens the same page in the browser.
+  what is shown, not where the desktop's time goes; the list is read again whenever the app opens a page), search (Ctrl+K), quick create,
+  notifications and **Open on the website**, which opens the same page of the same workspace in the browser.
 - **Settings** and **Automation** are on the website only. Links to them show where they are.
 - The app decides the appearance, and its own shortcuts keep working while the workspace has focus.
 - There is no sign-in form. If signing in fails, the app says so and offers to try again.

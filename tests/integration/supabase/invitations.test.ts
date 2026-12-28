@@ -84,8 +84,8 @@ const codeHash = (invitation: { invitationId: string; token: string }): string =
 /** A code that isn't this one. */
 const other = (code: string): string => String((Number(code) + 1) % 1_000_000).padStart(6, '0');
 
-const failedAttempts = async (id: string): Promise<number> =>
-  only(await db().admin<{ failed_attempts: number }>(`select failed_attempts from public.workspace_invitations where id = $1`, [id])).failed_attempts;
+const triesOf = async (id: string): Promise<number> =>
+  only(await db().admin<{ tries: number }>(`select tries from public.workspace_invitations where id = $1`, [id])).tries;
 
 describe('create_invitation', () => {
   it('returns a 6-digit code once and stores only a hash of it', async () => {
@@ -360,16 +360,53 @@ describe('join_workspace', () => {
     expect(ok(await accept(db(), w.mallory, ` ${token.slice(0, 3)}-${token.slice(3)} `))).toBe(w.wsA);
   });
 
-  it('answers only its own address, so no other request can wrap it and undo the count', async () => {
-    const w = await buildWorld(db());
-    const invitation = ok(await invite(db(), w.alice, w.wsA, w.mallory.email!, 'member'));
-    const via = (path: string) => db().asClaims('authenticated', { sub: w.mallory.id, role: 'authenticated', email: w.mallory.email }, async (session) => {
-      await session.query(`select set_config('request.path', $1, true)`, [path]);
-      return (await session.query<{ ws: string | null }>(`select public.join_workspace($1) as ws`, [invitation.token]))[0]?.ws;
+  describe('a guess is saved and counted before anybody learns whether it was right', () => {
+    const JOIN = `select public.join_workspace() as ws`;
+    const setUp = async () => {
+      const w = await buildWorld(db());
+      const invitation = ok(await invite(db(), w.alice, w.wsA, w.mallory.email!, 'member'));
+      return { w, ...invitation, wrong: other(invitation.token), join: () => db().query<{ ws: string | null }>(w.mallory, JOIN) };
+    };
+
+    it('entering a right and a wrong code look the same, also through a filter that fails on purpose', async () => {
+      const { w, invitationId, token, wrong, join } = await setUp();
+      // The shape PostgREST gives a call with a filter in its address.
+      const plain = `select e::text from public.enter_invitation_code($1) e`;
+      const filtered = (pattern: string) => `with source as (select e.* from public.enter_invitation_code($1) e) select 1 from source where quote_nullable(source) like ${pattern}`;
+      for (const sql of [plain, filtered(`'%'`), filtered(`'%\\'`), filtered(`'()\\'`), filtered(`'NULL\\'`)]) {
+        const before = await triesOf(invitationId);
+        const guesses = [await db().query(w.mallory, sql, [wrong]), await db().query(w.mallory, sql, [token])];
+        expect(guesses[1], sql).toEqual(guesses[0]);
+        // Undone means not saved either.
+        expect(await triesOf(invitationId), sql).toBe(guesses[0]!.ok ? before + 2 : before);
+      }
+      expect(await membership(db(), w.wsA, w.mallory)).toBeUndefined();
+      await db().query(w.mallory, plain, [wrong]);
+      expect(ok(await join())).toEqual([{ ws: null }]);
     });
-    fails(await via('/rpc/graphql'), '42501');
-    expect((await stored(invitation.invitationId)).accepted_at).toBeNull();
-    expect(ok(await via('/rpc/join_workspace'))).toBe(w.wsA);
+
+    it('an undone guess has no answer, and a request that enters a code gets none itself', async () => {
+      const { w, invitationId, token, join } = await setUp();
+      const inOne = (after: string) => db().as(w.mallory, async (session) => {
+        await session.query(`select public.enter_invitation_code($1)`, [token]);
+        return session.query<{ ws: string | null }>(after);
+      });
+      fails(await inOne(`select 1 / 0 as ws`), '22012');
+      expect(await triesOf(invitationId)).toBe(0);
+      expect(ok(await join())).toEqual([{ ws: null }]);
+
+      expect(ok(await inOne(JOIN))).toEqual([{ ws: null }]);
+      expect(await triesOf(invitationId)).toBe(1);
+      expect(ok(await join())).toEqual([{ ws: w.wsA }]);
+    });
+
+    it('asking again, or undoing the answer, takes no try back', async () => {
+      const { w, invitationId, wrong, join } = await setUp();
+      ok(await db().query(w.mallory, `select public.enter_invitation_code($1)`, [wrong]));
+      for (let i = 0; i < 3; i += 1) expect(ok(await join())).toEqual([{ ws: null }]);
+      fails(await db().query(w.mallory, `select 1 / (case when public.join_workspace() is null then 0 else 1 end)`), '22012');
+      expect(await triesOf(invitationId)).toBe(1);
+    });
   });
 
   it('is bound to the invited email: another account holding the code cannot use it, or use up its tries', async () => {
@@ -382,7 +419,7 @@ describe('join_workspace', () => {
     expect(await membership(db(), w.wsA, w.erin)).toBeUndefined();
     expect(await membership(db(), w.wsA, w.carol)).toEqual({ role: 'member', status: 'active' });
     expect((await stored(invitation.invitationId)).accepted_at).toBeNull();
-    expect(await failedAttempts(invitation.invitationId)).toBe(0);
+    expect(await triesOf(invitation.invitationId)).toBe(0);
 
     // The rightful invitee can still accept.
     expect(ok(await accept(db(), w.mallory, invitation.token))).toBe(w.wsA);
@@ -417,15 +454,15 @@ describe('join_workspace', () => {
     const wrong = other(invitation.token);
     for (let i = 1; i <= 9; i += 1) {
       expect(ok(await accept(db(), w.mallory, wrong))).toBeNull();
-      expect(await failedAttempts(invitation.invitationId)).toBe(i);
+      expect(await triesOf(invitation.invitationId)).toBe(i);
     }
     // Not a code at all: nothing was guessed.
     for (const text of ['', null, '12345', '1234567', 'abcdef']) expect(ok(await accept(db(), w.mallory, text))).toBeNull();
-    expect(await failedAttempts(invitation.invitationId)).toBe(9);
+    expect(await triesOf(invitation.invitationId)).toBe(9);
     expect(ok(await accept(db(), w.mallory, wrong))).toBeNull();
     expect(ok(await accept(db(), w.mallory, invitation.token))).toBeNull();
     expect(await membership(db(), w.wsA, w.mallory)).toBeUndefined();
-    expect(await failedAttempts(invitation.invitationId)).toBe(10);
+    expect(await triesOf(invitation.invitationId)).toBe(10);
 
     // A new invitation starts over.
     const fresh = ok(await invite(db(), w.alice, w.wsA, w.mallory.email!, 'member'));
@@ -440,9 +477,9 @@ describe('join_workspace', () => {
     const used = new Set([inA.token, inB.token]);
     const wrong = ['000001', '000002', '000003'].find((code) => !used.has(code))!;
     expect(ok(await accept(db(), w.mallory, wrong))).toBeNull();
-    expect(await failedAttempts(inA.invitationId)).toBe(1);
-    expect(await failedAttempts(inB.invitationId)).toBe(1);
-    expect(await failedAttempts(elsewhere.invitationId)).toBe(0);
+    expect(await triesOf(inA.invitationId)).toBe(1);
+    expect(await triesOf(inB.invitationId)).toBe(1);
+    expect(await triesOf(elsewhere.invitationId)).toBe(0);
     // Each code still leads to its own workspace.
     expect(ok(await accept(db(), w.mallory, inB.token))).toBe(w.wsB);
     expect(ok(await accept(db(), w.mallory, inA.token))).toBe(w.wsA);

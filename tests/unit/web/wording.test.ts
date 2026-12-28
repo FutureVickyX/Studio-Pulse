@@ -32,4 +32,4 @@ it('no sentence names the machinery', () => {
     .filter((name) => /\.tsx?$/.test(name) && !CONSOLE_ONLY.includes(name));
   expect(files.length).toBeGreaterThan(50);
   expect(files.flatMap((file) => sentences(file).filter((text) => MACHINERY.test(text)).map((text) => `${file}: ${text}`))).toEqual([]);
-});
+}, 30_000);

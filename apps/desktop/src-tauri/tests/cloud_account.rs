@@ -847,6 +847,71 @@ fn signing_in_again_keeps_the_choice_of_no_workspace() {
 }
 
 #[test]
+fn an_expired_session_keeps_its_choice_across_a_restart() {
+    for choice in [None, Some(WS_B)] {
+        let w = World::signed_in_with_workspace();
+        w.remote
+            .add_membership(&w.user_id, WS_B, "Studio B", WorkspaceRole::Member);
+        w.account.refresh_workspaces().unwrap();
+        w.account.select_sync_workspace(choice).unwrap();
+        w.remote.revoke_all_sessions();
+        w.account.handle_unauthorized().unwrap_err();
+        assert_eq!(w.account.status().state, AccountState::SessionExpired);
+
+        // Nobody signed in again before the app closed. Two launches later they do.
+        w.restart().restore();
+        let restarted = w.restart();
+        restarted.restore();
+        assert_eq!(restarted.status().state, AccountState::SignedOut);
+        assert_eq!(w.ledger.account_user().unwrap(), None);
+        // With "none", the person's own only workspace isn't picked for them.
+        if choice.is_none() {
+            w.remote.remove_membership(&w.user_id, WS_B);
+        }
+        let status = restarted.sign_in(EMAIL, PASSWORD).unwrap();
+        assert_eq!(status.sync_workspace_id.as_deref(), choice);
+        assert_eq!(w.ledger.expired_account().unwrap(), None);
+    }
+}
+
+#[test]
+fn an_expired_session_leaves_nothing_to_the_next_account() {
+    let w = World::signed_in_with_workspace();
+    w.remote.revoke_all_sessions();
+    w.account.handle_unauthorized().unwrap_err();
+    let restarted = w.restart();
+    restarted.restore();
+    let other = w.remote.add_user("bo@example.com", PASSWORD, None);
+    w.remote
+        .add_membership(&other, WS_B, "Studio B", WorkspaceRole::Owner);
+    let status = restarted.sign_in("bo@example.com", PASSWORD).unwrap();
+    assert_eq!(status.sync_workspace_id.as_deref(), Some(WS_B));
+
+    // Logging out forgets the choice, so signing in starts over.
+    restarted.select_sync_workspace(None).unwrap();
+    restarted.sign_out().unwrap();
+    assert_eq!(w.ledger.expired_account().unwrap(), None);
+    let status = restarted.sign_in("bo@example.com", PASSWORD).unwrap();
+    assert_eq!(status.sync_workspace_id.as_deref(), Some(WS_B));
+}
+
+#[test]
+fn a_sign_in_that_cannot_read_the_local_database_keeps_no_session() {
+    let w = World::new();
+    w.ledger.fail_account_user.store(true, Ordering::SeqCst);
+    assert!(matches!(
+        w.account.sign_in(EMAIL, PASSWORD).unwrap_err(),
+        AccountError::Local(_)
+    ));
+    assert_eq!(w.account.status().state, AccountState::SignedOut);
+    assert!(w.stored().is_none());
+    assert!(
+        w.remote.valid_refresh_tokens().is_empty(),
+        "the new session is revoked"
+    );
+}
+
+#[test]
 fn accepting_an_invitation_joins_but_leaves_where_to_upload_to_the_person() {
     let w = World::new();
     w.account.sign_in(EMAIL, PASSWORD).unwrap();

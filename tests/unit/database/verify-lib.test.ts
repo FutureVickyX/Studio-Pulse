@@ -153,7 +153,8 @@ describe('sync_time_entries accepts the builders and rejects every invalid varia
       const r = await tx.query<{ token: string }>(`select token from public.create_invitation($1, $2, 'member')`, [workspaceId, other.email]);
       return r.rows[0]!.token;
     });
-    await asUser(pg, other, (tx) => tx.query('select public.join_workspace($1)', [token]));
+    await asUser(pg, other, (tx) => tx.query('select public.enter_invitation_code($1)', [token]));
+    await asUser(pg, other, (tx) => tx.query('select public.join_workspace()'));
     const stolen = { ...buildEntry({ deviceId: crypto.randomUUID(), startMs: base, durationMs: MINUTE, applicationId: 'blender', applicationName: 'Blender' }), id: original.id };
     const [result] = await sync(other, [stolen]);
     expect(result?.status).toBe('rejected');

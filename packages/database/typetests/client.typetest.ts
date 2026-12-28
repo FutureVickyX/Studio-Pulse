@@ -28,7 +28,8 @@ async function shapes() {
   const invited = await client.rpc('create_invitation', { p_workspace_id: workspaceId, p_email: 'a@example.com' });
   type _Invite = Assert<Equals<NonNullable<typeof invited.data>[number]['token'], string>>;
 
-  const joined = await client.rpc('join_workspace', { p_code: '000000' });
+  await client.rpc('enter_invitation_code', { p_code: '000000' });
+  const joined = await client.rpc('join_workspace');
   type _Joined = Assert<Equals<typeof joined.data, string | null>>;
   const accepted = await client.rpc('accept_invitation', { p_token: 'x' });
   type _Accepted = Assert<Equals<typeof accepted.data, string | null>>;

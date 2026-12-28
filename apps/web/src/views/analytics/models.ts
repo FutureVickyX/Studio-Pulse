@@ -117,10 +117,10 @@ export interface SessionGroup {
 }
 
 /**
- * One row per application in `newest`, the one used last first. `newest` holds each one's newest
- * sessions, one more than a page. Counts and totals are the report's (`applicationItems`), but it
- * leaves out a session that ran entirely under another device's: so when these are all the sessions
- * they are counted themselves, and an application the report has no time for adds up its own.
+ * One row per application in `newest` (`newestSessions`), the one used last first. Counts and totals
+ * are the report's (`applicationItems`), but it leaves out a session that ran entirely under another
+ * device's: so where more were read they are counted themselves, and an application the report has no
+ * time for adds up its own.
  */
 export function sessionGroups(
   applications: readonly ApplicationItem[],

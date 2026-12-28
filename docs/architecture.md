@@ -626,7 +626,8 @@ Phase 2A is built; the full operator guide is [docs/supabase.md](supabase.md).
   Credential Manager; the access token stays in memory; the webview never sees either. New
   intervals are stamped with the signed-in user id. Intervals recorded while signed out have no
   owner until a pass can upload (signed in, workspace chosen): it gives them to that account first.
-  Session expiry never deletes local rows.
+  Session expiry never deletes local rows, and the account that signs in again keeps its workspace choice,
+  "None" too, also after a restart (`meta.expired_account_user_id`). Logging out forgets it.
 - **Visibility**. Time entries are private to their owner. A workspace owner can let
   owners/admins read members' entries (`time_entry_visibility = 'admins'`).
 - **Phase 2B: team workspace** (`apps/web`, [docs/workspace.md](workspace.md)). A static

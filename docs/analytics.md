@@ -248,7 +248,9 @@ and a workspace switch all clear them. The previous-period reference is a neutra
 Active tile ("Previous 7 days (…): 31h 10m"), never a delta, and is not shown for a teammate.
 
 New uploads refresh the report and a one-day timeline by themselves, at most every 10 seconds
-(`watchLive`). So do Recent sessions: one row per app, ten apps a page. Only the further pages opened
+(`watchLive`). So do Recent sessions: one row per app, ten apps a page. An app the
+report has no time for (another device covered all of it) is listed too, with its own count and total,
+counted up to 200 sessions. Only the further pages opened
 inside an app stay as they were read, until Refresh or the next visit.
 
 `apps/web/src/lib/download.ts` saves a generated file through a Blob, an object URL and a temporary

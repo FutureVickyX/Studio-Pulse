@@ -75,7 +75,7 @@ Migrations live in `supabase/migrations/` and run in filename order:
 | `20261119090000_automation_hardening.sql` | Phase 3C integration fixes. Preferences stored canonically (integer settings as integers, tz-database zone spelling) and read defensively; the planner isolates each membership, so one unusable schedule cannot stop planning for every workspace; a reminder hour inside quiet hours is planned when quiet hours end; a time-zone change retires pending calendar jobs from the old zone; claiming tolerates a requeued job; administrator outcomes no longer reveal members' private preferences. Redefines functions only: no table, policy or grant changes |
 | `20261222190000_live_activity.sql` | What each device is recording right now: `live_activity` (read under the same rule as time entries, for 90 seconds after its last write) and `set_live_activity`, its only way in. Joins `supabase_realtime` |
 | `20261226090000_integrations.sql` | Phase 4B. Connections, webhooks, Slack channels and links, calendar choices and Figma file details, each under RLS; encrypted tokens, OAuth states, the event outbox and its deliveries in `private`; event triggers on projects, tasks and the activity feed; service-only functions for the two Edge functions |
-| `20261228150000_invitation_codes.sql` | 6-digit invitation codes and `join_workspace`. Apply it **before** the web app and the desktop version that use it: older ones can't enter the new codes. Also fixes the API setting `pgrst.db_tx_end` at its default, `commit`: with another value a caller could undo the count of wrong tries |
+| `20261228150000_invitation_codes.sql` | 6-digit invitation codes, entered with `enter_invitation_code` and answered by `join_workspace`. Apply it **before** the web app and the desktop version that use it: older ones can't enter the new codes |
 
 Phase 3B hosting is a separate explicit step: [automation.md](automation.md). The client needs
 no new key. The Edge worker uses its built-in server credential; cron uses a limited key generated
@@ -223,7 +223,8 @@ isn't available in this build. Debug builds also read the two variables at runti
 | --- | --- |
 | `create_workspace(name)` | any signed-in user (becomes owner) |
 | `create_invitation(ws, email, role)` | owner (admin/member) or admin (member). Returns a 6-digit code once; only a hash is stored. Replaces the invitation still waiting for that address in this workspace. At most five can wait for one address from one account (`54000`) |
-| `join_workspace(code)` | the invitee. Looks only at invitations waiting for the caller's own **confirmed** address (read from the account, not from the token). A wrong code answers `null` and counts against each of them; after ten wrong tries they stop working and a new invitation is needed. A code that fits two waiting invitations joins neither |
+| `enter_invitation_code(code)` | the invitee. Saves the code on the invitations waiting for the caller's own **confirmed** address (read from the account, not from the token) and counts a try on each; after ten they stop working and a new invitation is needed. It answers nothing: whether the code was right can't be learned from a request that could still undo the count |
+| `join_workspace()` | the invitee, in a request of its own afterwards. The workspace the saved code leads to, or `null`. It ignores a code saved in the same transaction. A code that fits two waiting invitations joins neither |
 | `accept_invitation(token)` | the invitee, for the 64-character codes made before the 6-digit ones. It refuses anything else, so a 6-digit code can't be guessed there uncounted. The token must match, be unexpired, unrevoked and unused, **and** be addressed to the caller's confirmed address |
 | `revoke_invitation(id)` | owner/admin |
 | `set_member_role(ws, user, role)` | owner, never for themselves |
@@ -498,7 +499,7 @@ Phase 2B (`tests/integration/supabase/collaboration.test.ts` and the updated sui
 | --- | --- |
 | "Signing in isn't available in this build" | Build without `STUDIO_PULSE_SUPABASE_URL` / `…_PUBLISHABLE_KEY`, or the key was rejected (the message says why) |
 | "Confirm your email address before signing in" | The project requires email confirmation |
-| "That code isn't valid" with the right code | Signed in with another address than the invited one, or the invitation expired, was cancelled or had ten wrong tries. Sign in with the invited address, or make a new invitation |
+| "That code isn't valid" with the right code | Signed in with another address than the invited one, or the invitation expired, was cancelled or had ten tries. Sign in with the invited address, or make a new invitation |
 | "You're offline" or "The server isn't accepting uploads" on the Profile page | Offline or project paused; retries continue automatically |
 | "Couldn't finish signing out" | Windows Credential Manager or the local database refused a change. You are still signed in; try again |
 | Entries marked rejected | The server judged the entry invalid. It is kept locally with the reason (`sync_error`); Settings › Profile says how many |

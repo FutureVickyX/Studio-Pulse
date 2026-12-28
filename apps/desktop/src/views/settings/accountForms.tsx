@@ -235,11 +235,12 @@ export function SignOutDialog({ onClose }: { onClose: () => void }) {
       }
     >
       <p className="app-dialog-text">
-        Intervals that haven’t uploaded yet stay here and upload the next time you sign in with this account.
+        Intervals that haven’t uploaded yet stay here. They upload once you sign in with this account again and a
+        workspace is chosen.
       </p>
       <p className="app-dialog-text">
-        While you’re logged out, new intervals stay on this device. They upload to the workspace of whoever signs in here
-        next. Nothing is deleted locally or in your workspaces.
+        While you’re logged out, new intervals stay on this device. They upload to the workspace chosen by whoever signs
+        in here next. Nothing is deleted locally or in your workspaces.
       </p>
     </Dialog>
   );

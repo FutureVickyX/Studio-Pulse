@@ -189,7 +189,9 @@ export const TABLE_COLUMNS = {
     accepted_by: opt('uuid'),
     revoked_at: opt('timestamptz'),
     created_at: dflt('timestamptz'),
-    failed_attempts: dflt('integer'),
+    tries: dflt('integer'),
+    guess_hash: opt('text'),
+    guessed_in: opt('bigint'),
   },
   projects: {
     id: dflt('uuid'),
@@ -701,9 +703,15 @@ export const FUNCTIONS = {
     returns: { kind: 'row', table: 'workspaces' },
     securityDefiner: true,
   },
-  /** Null: the code is wrong, expired, cancelled or was guessed at too often. */
-  join_workspace: {
+  /** Saves and counts a try. Says nothing about the code: `join_workspace` does, in a request of its own. */
+  enter_invitation_code: {
     args: { p_code: req('text') },
+    returns: { kind: 'void' },
+    securityDefiner: true,
+  },
+  /** Null: the code entered last is wrong, expired, cancelled or was guessed at too often. */
+  join_workspace: {
+    args: {},
     returns: { kind: 'scalar', type: 'uuid', nullable: true },
     securityDefiner: true,
   },

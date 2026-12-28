@@ -461,6 +461,11 @@ export function validateEmail(value: string): string | null {
   return null;
 }
 
+/** The first of `wanted` the person is in, else their first workspace. */
+export function pickWorkspace<T extends { readonly id: string }>(workspaces: readonly T[], wanted: readonly (string | null)[]): T | undefined {
+  return wanted.map((id) => workspaces.find((workspace) => workspace.id === id)).find((workspace) => workspace !== undefined) ?? workspaces[0];
+}
+
 /**
  * The six digits of an invitation code, typed or pasted with or without spaces and hyphens. Codes sent
  * before those had 64 characters and work for a week: drop them here and in `acceptInvitation` after that.
