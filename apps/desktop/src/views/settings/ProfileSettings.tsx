@@ -58,7 +58,7 @@ export function ProfileSettings() {
       const waiting = waitingNote(status.state, sync.data, { formatCount: count });
       return (
         <>
-          <Card title="Your account" description="Sign in to show your time in a workspace. Until then, nothing leaves this device.">
+          <Card title="Your account" description="Sign in or create an account in your browser to show your time in a workspace. Until then, nothing leaves this device.">
             <SignInButton />
           </Card>
           {waiting ? <p className="app-footnote">{waiting}</p> : null}

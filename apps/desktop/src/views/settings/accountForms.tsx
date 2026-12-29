@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { Button, Dialog, IconSignOut } from '@studio-pulse/ui';
 import { InlineError } from '../../components/common';
 import { storeAccount, useCommandAction } from '../../hooks/useCloud';
-import { call } from '../../lib/api';
+import { call, openSignIn } from '../../lib/api';
 
-/** Signing in happens in a window of its own (signIn/SignInApp.tsx), which closes by itself. */
+/** Signing in and creating an account happen on the website; the app hears the result. */
 export function SignInButton() {
-  const open = useCommandAction(() => call('open_sign_in_window'));
+  const open = useCommandAction(openSignIn);
   return (
     <>
-      <Button variant="primary" size="sm" pending={open.pending} onClick={() => void open.run()}>Sign in</Button>
+      <Button variant="primary" size="sm" pending={open.pending} title="Opens in your browser" onClick={() => void open.run()}>Sign in</Button>
       <InlineError error={open.error} />
     </>
   );

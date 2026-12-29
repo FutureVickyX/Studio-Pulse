@@ -30,8 +30,8 @@ describe('who may call native commands', () => {
 
   const mayCall = (permission: string) => capabilities.filter(({ permissions }) => permissions.includes(permission)).map(({ windows }) => windows);
 
-  it('only the app’s own pages in its three windows', () => {
-    expect(capabilities.map(({ windows }) => windows).sort()).toEqual([['indicator'], ['main'], ['sign-in']]);
+  it('only the app’s own pages in its two windows', () => {
+    expect(capabilities.map(({ windows }) => windows).sort()).toEqual([['indicator'], ['main']]);
     for (const { identifier, remote, webviews } of capabilities) {
       expect([remote, webviews], identifier).toEqual([undefined, undefined]);
     }
@@ -41,14 +41,11 @@ describe('who may call native commands', () => {
     expect(mayCall('allow-create-workspace-pass')).toEqual([['main']]);
   });
 
-  it('a password is typed only in the sign-in window, which can do nothing else', () => {
-    expect(mayCall('allow-sign-in')).toEqual([['sign-in']]);
-    expect(mayCall('allow-sign-up')).toEqual([['sign-in']]);
-    expect(mayCall('allow-open-sign-in-window')).toEqual([['main']]);
-    const signIn = capabilities.find(({ windows }) => windows.includes('sign-in'));
-    expect([...signIn.permissions].sort()).toEqual([
-      'allow-get-account-status', 'allow-get-settings', 'allow-sign-in', 'allow-sign-up',
-      'core:event:allow-listen', 'core:event:allow-unlisten',
-    ]);
+  it('no window can hand over a password: signing in only opens the browser', () => {
+    expect(mayCall('allow-start-sign-in')).toEqual([['main']]);
+    const names = [...rust('lib.rs').matchAll(/commands::(\w+),/g)].map(([, name]) => name);
+    expect(names).toContain('start_sign_in');
+    expect(names.filter((name) => /^(sign_in|sign_up|open_sign_in_window)$/.test(name!))).toEqual([]);
+    expect(rust('commands.rs')).not.toMatch(/password/i);
   });
 });

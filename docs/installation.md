@@ -126,8 +126,8 @@ See [testing.md](testing.md) for the full manual checklist.
 
 ### Building with team sync (Phase 2A)
 
-Sync needs a Supabase project. Set `STUDIO_PULSE_SUPABASE_URL` and
-`STUDIO_PULSE_SUPABASE_PUBLISHABLE_KEY` before `npm run build`. Without them the app tracks
+Sync needs a Supabase project and the website, where signing in happens. Set `STUDIO_PULSE_SUPABASE_URL`,
+`STUDIO_PULSE_SUPABASE_PUBLISHABLE_KEY` and `STUDIO_PULSE_WORKSPACE_URL` (below) before `npm run build`. Without them the app tracks
 locally and Settings › Profile says that signing in isn't available. Setup, migrations and
 verification are in [supabase.md](supabase.md).
 

@@ -8,12 +8,13 @@
 import { useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { flushSync } from 'react-dom';
+import type { Session } from '@supabase/supabase-js';
 import type { StudioPulseClient } from '@studio-pulse/database';
 import { Banner, BrandMark, Button, PasswordInput, Tabs, TextInput } from '@studio-pulse/ui';
 
 import arrowBackUrl from '../assets/arrow-back.svg';
 import { forgetSignInLink, signInLink } from '../lib/signInLink';
-import { asProblem } from '../lib/errors';
+import { enterAccount } from '../lib/enterAccount';
 import type { Problem } from '../lib/errors';
 import { validateEmail, validateName } from '../lib/model';
 import { AuthLayout } from './AuthLayout';
@@ -27,7 +28,12 @@ type Mode = typeof modes[number]['value'];
 /** The Figma logo's height in the card (113.985 × 77.2158). */
 const LOGO_HEIGHT = 77.2158;
 
-export function SignIn({ client }: { client: StudioPulseClient }) {
+export function SignIn({ client, note, onSession }: {
+  client: StudioPulseClient;
+  /** Said under the heading, when signing in is for something else than this website. */
+  note?: string;
+  onSession?: (session: Session) => void;
+}) {
   const [mode, setMode] = useState<Mode>('signIn');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -79,30 +85,17 @@ export function SignIn({ client }: { client: StudioPulseClient }) {
     setPasswordVisible(false);
     setPending(true);
     setProblem(null);
-    try {
-      if (mode === 'signIn') {
-        const { error } = await client.auth.signInWithPassword({ email: email.trim(), password });
-        if (error) setProblem(asProblem(error));
-        else forgetSignInLink();
-      } else {
-        const { data, error } = await client.auth.signUp({
-          email: email.trim(),
-          password,
-          options: {
-            data: { display_name: name.trim() },
-            // The confirmation link leads back to this address when it is in the project's Redirect
-            // URLs (otherwise to the Site URL). The origin only: the answer arrives as a #fragment,
-            // which a #/route in the address would break (lib/signInLink.ts).
-            emailRedirectTo: window.location.origin,
-          },
-        });
-        if (error) setProblem(asProblem(error));
-        else if (!data.session) setCheckEmail(true);
-      }
-    } catch (error) {
-      setProblem(asProblem(error));
-    } finally {
-      setPending(false);
+    const entered = await enterAccount(client, mode, { email, password, name, returnTo: window.location.origin });
+    setPending(false);
+    if (entered.status === 'problem') setProblem(entered.problem);
+    else if (entered.status === 'checkEmail') {
+      // The next thing to do here, once the address is confirmed, is to sign in.
+      setMode('signIn');
+      setTouched(false);
+      setCheckEmail(true);
+    } else {
+      forgetSignInLink();
+      onSession?.(entered.session);
     }
   }
 
@@ -132,6 +125,7 @@ export function SignIn({ client }: { client: StudioPulseClient }) {
             <h1 id="entry-title" className="web-entry__title">
               Login or Sign Up
             </h1>
+            {note ? <p className="web-entry__note">{note}</p> : null}
 
             <div className="web-entry__content">
               {checkEmail ? (
@@ -139,7 +133,9 @@ export function SignIn({ client }: { client: StudioPulseClient }) {
                   We sent a confirmation link to {email.trim()}. Open it, then sign in here.
                 </Banner>
               ) : link === 'confirmed' ? (
-                <Banner tone="success" title="Your email address is confirmed">Sign in to continue.</Banner>
+                <Banner tone="success" title="Your email address is confirmed">
+                  Sign in to continue. To use the app on your computer, choose Sign in there.
+                </Banner>
               ) : link === 'failed' ? (
                 <Banner tone="warning" title="That link no longer works">
                   It was used already or is too old. Try signing in: your address may be confirmed.

@@ -61,7 +61,7 @@ export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
-/** Label of the window this page is loaded in: `main`, `indicator` or `sign-in`. */
+/** Label of the window this page is loaded in: `main` or `indicator`. */
 export function currentWindowLabel(): string {
   return getCurrentWindow().label;
 }
@@ -71,9 +71,9 @@ export function hideIndicator(): Promise<null> {
   return call('hide_indicator');
 }
 
-/** Open the sign-in window, or bring it to the front. */
+/** Open the website to sign in there. The account's change is announced like any other. */
 export function openSignIn(): Promise<null> {
-  return call('open_sign_in_window');
+  return call('start_sign_in');
 }
 
 /** Bring up the main window, optionally on a route. */

@@ -53,7 +53,7 @@ export function Shell() {
     setRoute((current) => resolveNavigation(current, requested));
   }, []);
 
-  // In a window of its own. If that fails, the page's button tries again and says what is wrong.
+  // In the browser. If that doesn't open, the page's button tries again and says what is wrong.
   const signIn = useCallback(() => { void openSignIn().catch(() => navigate('settings/profile')); }, [navigate]);
 
   // A new section starts at the top of the page.

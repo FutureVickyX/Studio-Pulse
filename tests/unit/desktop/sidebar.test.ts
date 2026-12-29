@@ -363,7 +363,7 @@ describe('Settings › Profile', () => {
     expect(page()).toContain('1 interval recorded on this device will upload once you sign in and a workspace is chosen.');
   });
 
-  it.each(['signedOut', 'sessionExpired'] as const)('has no login form, only a button that opens the sign-in window (%s)', (account) => {
+  it.each(['signedOut', 'sessionExpired'] as const)('has no login form, only a button that opens the browser (%s)', (account) => {
     state.account = account;
     const html = page();
     expect(html).not.toMatch(/<input|<form/);

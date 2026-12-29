@@ -37,7 +37,7 @@ describe('getting started', () => {
     expect(optional({})).toEqual(['startup', 'account', 'workspace']);
   });
 
-  it('signs in from the sign-in window, without leaving the page', () => {
+  it('signs in from the browser, without leaving the page', () => {
     const go = vi.fn(), signIn = vi.fn();
     tasks({}, fresh, go, signIn).find(({ id }) => id === 'account')?.action?.onSelect();
     expect([go.mock.calls.length, signIn.mock.calls.length]).toEqual([0, 1]);

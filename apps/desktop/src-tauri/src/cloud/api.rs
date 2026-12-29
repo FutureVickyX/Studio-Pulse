@@ -38,14 +38,6 @@ pub struct AuthUser {
     pub display_name: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SignUpOutcome {
-    /// The project does not require email confirmation: the user is signed in.
-    SignedIn(AuthSession),
-    /// The project requires the user to confirm their email before signing in.
-    ConfirmationRequired,
-}
-
 /// Serialized shape = `WorkspaceRole` in shared-types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -165,7 +157,7 @@ pub struct LiveInterval {
 }
 
 /// Everything that can go wrong talking to Supabase. Messages are shown to the user and logged:
-/// they never contain tokens, passwords or response bodies with user data.
+/// they never contain tokens or response bodies with user data.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum RemoteError {
     /// DNS, connection, TLS or timeout. Transient.
@@ -174,17 +166,13 @@ pub enum RemoteError {
     /// 401 / expired or invalid JWT. The caller refreshes the session and retries once.
     #[error("The session has expired.")]
     Unauthorized,
-    #[error("Wrong email or password.")]
-    InvalidCredentials,
-    #[error("Confirm your email address before signing in.")]
-    EmailNotConfirmed,
     /// 403 / SQLSTATE 42501 / 28000: not allowed (e.g. not a member of the workspace).
     #[error("{0}")]
     Forbidden(String),
     /// P0002 / 404.
     #[error("{0}")]
     NotFound(String),
-    /// A 4xx the user can act on (weak password, email already registered, invalid input).
+    /// A 4xx the user can act on (invalid input).
     #[error("{0}")]
     Rejected(String),
     /// 429.
@@ -207,21 +195,6 @@ impl RemoteError {
 
 /// The remote operations. Implementations must be safe to call from any thread.
 pub trait RemoteApi: Send + Sync {
-    /// Auth: `POST /auth/v1/token?grant_type=password`.
-    fn sign_in_with_password(
-        &self,
-        email: &str,
-        password: &str,
-    ) -> Result<AuthSession, RemoteError>;
-
-    /// Auth: `POST /auth/v1/signup` with `data.display_name`.
-    fn sign_up(
-        &self,
-        email: &str,
-        password: &str,
-        display_name: &str,
-    ) -> Result<SignUpOutcome, RemoteError>;
-
     /// Auth: `POST /auth/v1/token?grant_type=refresh_token`. Refresh tokens rotate: persist the
     /// returned one.
     fn refresh_session(&self, refresh_token: &str) -> Result<AuthSession, RemoteError>;

@@ -10,11 +10,11 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use studio_pulse_lib::cloud::account::AccountManager;
+use studio_pulse_lib::cloud::account::{AccountError, AccountManager, AccountStatus};
 use studio_pulse_lib::cloud::api::{
     AuthSession, AuthUser, EntryOutcome, EntryResult, InvitationCreated, LiveInterval, RemoteApi,
-    RemoteError, RemoteTimeEntry, SignUpOutcome, TimeEntryVisibility, WorkspaceRole,
-    WorkspaceSession, WorkspaceSummary,
+    RemoteError, RemoteTimeEntry, TimeEntryVisibility, WorkspaceRole, WorkspaceSession,
+    WorkspaceSummary,
 };
 use studio_pulse_lib::cloud::config::SupabaseConfig;
 use studio_pulse_lib::cloud::credentials::{CredentialStore, MemoryCredentialStore, StoredSession};
@@ -28,7 +28,6 @@ pub const MINUTE: i64 = 60_000;
 pub const TOKEN_TTL_MS: i64 = 3_600_000;
 
 pub const EMAIL: &str = "ada@example.com";
-pub const PASSWORD: &str = "correct horse battery";
 pub const DEVICE_ID: &str = "0190a7f0-0000-7000-8000-0000000000d1";
 pub const WS_A: &str = "0190a7f0-0000-7000-8000-00000000aaaa";
 pub const WS_B: &str = "0190a7f0-0000-7000-8000-00000000bbbb";
@@ -391,13 +390,6 @@ impl SyncLedger for FakeLedger {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Call {
-    SignIn {
-        email: String,
-    },
-    SignUp {
-        email: String,
-        display_name: String,
-    },
     Refresh,
     SignOut {
         access_token: String,
@@ -437,9 +429,7 @@ pub enum Call {
 pub struct FakeUser {
     pub id: String,
     pub email: String,
-    pub password: String,
     pub display_name: Option<String>,
-    pub confirmed: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -477,8 +467,6 @@ pub struct RemoteState {
     pub omit_ids: HashSet<String>,
     /// Returned (in order) by `refresh_session` before doing anything.
     pub refresh_failures: VecDeque<RemoteError>,
-    /// Returned (in order) by `sign_in_with_password` before doing anything.
-    pub sign_in_failures: VecDeque<RemoteError>,
     /// Returned (in order) by `my_workspaces` before doing anything.
     pub workspaces_failures: VecDeque<RemoteError>,
     /// Runs once after `my_workspaces` has read its answer and before it is delivered.
@@ -491,8 +479,6 @@ pub struct RemoteState {
     pub workspace_session_failures: VecDeque<RemoteError>,
     /// `workspace_session` answers for this user instead of the caller.
     pub workspace_session_user: Option<String>,
-    /// Sign-up answers without a session (email confirmation on).
-    pub require_confirmation: bool,
 
     pub calls: Vec<Call>,
 }
@@ -516,14 +502,12 @@ impl FakeRemote {
         lock(&self.state)
     }
 
-    pub fn add_user(&self, email: &str, password: &str, display_name: Option<&str>) -> String {
+    pub fn add_user(&self, email: &str, display_name: Option<&str>) -> String {
         let id = uuid::Uuid::new_v4().to_string();
         self.state().users.push(FakeUser {
             id: id.clone(),
             email: email.into(),
-            password: password.into(),
             display_name: display_name.map(str::to_owned),
-            confirmed: true,
         });
         id
     }
@@ -551,6 +535,19 @@ impl FakeRemote {
         if let Some(list) = self.state().memberships.get_mut(user_id) {
             list.retain(|w| w.id != workspace_id);
         }
+    }
+
+    /// The refresh token the website hands over once `email` has signed in there.
+    pub fn sign_in_on_website(&self, email: &str) -> String {
+        let user = self
+            .state()
+            .users
+            .iter()
+            .find(|u| u.email == email)
+            .expect("a user")
+            .id
+            .clone();
+        self.issue_session(&user).refresh_token
     }
 
     /// Issue a session directly (as if the user had signed in elsewhere).
@@ -649,64 +646,6 @@ impl FakeRemote {
 }
 
 impl RemoteApi for FakeRemote {
-    fn sign_in_with_password(
-        &self,
-        email: &str,
-        password: &str,
-    ) -> Result<AuthSession, RemoteError> {
-        let now = self.clock.now();
-        let mut state = self.state();
-        state.calls.push(Call::SignIn {
-            email: email.into(),
-        });
-        if let Some(err) = state.sign_in_failures.pop_front() {
-            return Err(err);
-        }
-        let user = state
-            .users
-            .iter()
-            .find(|u| u.email == email && u.password == password)
-            .cloned()
-            .ok_or(RemoteError::InvalidCredentials)?;
-        if !user.confirmed {
-            return Err(RemoteError::EmailNotConfirmed);
-        }
-        Ok(Self::issue(&mut state, &user.id, now))
-    }
-
-    fn sign_up(
-        &self,
-        email: &str,
-        password: &str,
-        display_name: &str,
-    ) -> Result<SignUpOutcome, RemoteError> {
-        let now = self.clock.now();
-        let mut state = self.state();
-        state.calls.push(Call::SignUp {
-            email: email.into(),
-            display_name: display_name.into(),
-        });
-        if state.users.iter().any(|u| u.email == email) {
-            return Err(RemoteError::Rejected(
-                "An account with this email address already exists. Sign in instead.".into(),
-            ));
-        }
-        let id = uuid::Uuid::new_v4().to_string();
-        let confirmed = !state.require_confirmation;
-        state.users.push(FakeUser {
-            id: id.clone(),
-            email: email.into(),
-            password: password.into(),
-            display_name: Some(display_name.into()),
-            confirmed,
-        });
-        if confirmed {
-            Ok(SignUpOutcome::SignedIn(Self::issue(&mut state, &id, now)))
-        } else {
-            Ok(SignUpOutcome::ConfirmationRequired)
-        }
-    }
-
     fn refresh_session(&self, refresh_token: &str) -> Result<AuthSession, RemoteError> {
         let now = self.clock.now();
         let mut state = self.state();
@@ -994,7 +933,7 @@ pub struct World {
     pub ledger: Arc<FakeLedger>,
     pub credentials: Arc<MemoryCredentialStore>,
     pub account: Arc<AccountManager>,
-    /// The default user ([`EMAIL`] / [`PASSWORD`]).
+    /// The default user ([`EMAIL`]).
     pub user_id: String,
 }
 
@@ -1003,7 +942,7 @@ impl World {
     pub fn new() -> Self {
         let clock = TestClock::new(T0);
         let remote = Arc::new(FakeRemote::new(clock.clone()));
-        let user_id = remote.add_user(EMAIL, PASSWORD, Some("Ada"));
+        let user_id = remote.add_user(EMAIL, Some("Ada"));
         let ledger = Arc::new(FakeLedger::default());
         let credentials = Arc::new(MemoryCredentialStore::default());
         let account = Arc::new(Self::manager(&clock, &remote, &ledger, &credentials));
@@ -1051,9 +990,15 @@ impl World {
         world
             .remote
             .add_membership(&world.user_id, WS_A, "Studio A", WorkspaceRole::Owner);
-        world.account.sign_in(EMAIL, PASSWORD).expect("sign in");
+        world.sign_in(EMAIL).expect("sign in");
         assert_eq!(world.ledger.state().sync_workspace.as_deref(), Some(WS_A));
         world
+    }
+
+    /// Sign in on the website, which hands the app a session begun for it.
+    pub fn sign_in(&self, email: &str) -> Result<AccountStatus, AccountError> {
+        self.account
+            .sign_in_from_browser(&self.remote.sign_in_on_website(email))
     }
 
     pub fn stored(&self) -> Option<StoredSession> {

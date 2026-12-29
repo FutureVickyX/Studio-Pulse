@@ -28,7 +28,9 @@ use std::time::Duration;
 use chrono::{DateTime, SecondsFormat, TimeZone, Utc};
 use rusqlite::{params, Connection};
 use studio_pulse_lib::cloud::account::{AccountManager, AccountState};
-use studio_pulse_lib::cloud::api::{EntryOutcome, EntryResult, RemoteApi, RemoteTimeEntry};
+use studio_pulse_lib::cloud::api::{
+    AuthSession, EntryOutcome, EntryResult, RemoteApi, RemoteTimeEntry,
+};
 use studio_pulse_lib::cloud::config::SupabaseConfig;
 use studio_pulse_lib::cloud::credentials::{CredentialStore, MemoryCredentialStore};
 use studio_pulse_lib::cloud::http::SupabaseHttp;
@@ -37,6 +39,26 @@ use studio_pulse_lib::cloud::sync::{PassOutcome, SyncCore, SyncPhase, SyncSettin
 use studio_pulse_lib::store::Store;
 use studio_pulse_lib::tracker::{EndReason, Interval, IntervalKind};
 use tempfile::TempDir;
+
+/// The website's part: check the password and begin a session for the app.
+fn sign_in_on_website(
+    config: &SupabaseConfig,
+    email: &str,
+    password: &str,
+) -> Result<AuthSession, String> {
+    let answer: serde_json::Value = reqwest::blocking::Client::new()
+        .post(format!("{}/auth/v1/token?grant_type=password", config.url))
+        .header("apikey", &config.publishable_key)
+        .json(&serde_json::json!({ "email": email.trim(), "password": password }))
+        .send()
+        .and_then(reqwest::blocking::Response::error_for_status)
+        .and_then(reqwest::blocking::Response::json)
+        .map_err(|err| err.without_url().to_string())?;
+    let token = answer["refresh_token"].as_str().ok_or("no session")?;
+    SupabaseHttp::new(config.clone())
+        .and_then(|http| http.refresh_session(token))
+        .map_err(|err| err.to_string())
+}
 
 const VARS: [&str; 5] = [
     "STUDIO_PULSE_SUPABASE_URL",
@@ -172,8 +194,7 @@ fn live_sync_is_idempotent_and_never_duplicates() {
         .unwrap_or_else(|err| panic!("STUDIO_PULSE_SUPABASE_URL / _PUBLISHABLE_KEY: {err}"));
     let http = SupabaseHttp::new(config.clone()).expect("HTTP client");
 
-    let session = http
-        .sign_in_with_password(email.trim(), &password)
+    let session = sign_in_on_website(&config, &email, &password)
         .unwrap_or_else(|err| panic!("sign in: {err}"));
     let workspaces = http
         .my_workspaces(&session.access_token)
@@ -298,7 +319,7 @@ impl Drop for DeleteRowsOnDrop {
         let Ok(http) = SupabaseHttp::new(self.config.clone()) else {
             return;
         };
-        let Ok(session) = http.sign_in_with_password(&self.email, &self.password) else {
+        let Ok(session) = sign_in_on_website(&self.config, &self.email, &self.password) else {
             eprintln!("cleanup: could not sign in to delete the test rows");
             return;
         };
@@ -374,8 +395,10 @@ fn live_desktop_pipeline_claims_uploads_and_never_duplicates() {
         Arc::clone(&ledger),
         Box::new(now_ms),
     ));
+    let session = sign_in_on_website(&config, &email, &password)
+        .unwrap_or_else(|err| panic!("sign in on the website: {err}"));
     let status = account
-        .sign_in(&email, &password)
+        .sign_in_from_browser(&session.refresh_token)
         .unwrap_or_else(|err| panic!("sign in: {err}"));
     assert_eq!(status.state, AccountState::SignedIn);
     let user_id = status.user_id.clone().expect("a user id");

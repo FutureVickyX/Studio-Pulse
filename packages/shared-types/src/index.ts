@@ -406,23 +406,6 @@ export interface AccountStatus {
   syncWorkspaceId: string | null;
 }
 
-export interface SignInInput {
-  email: string;
-  password: string;
-}
-
-export interface SignUpInput {
-  email: string;
-  password: string;
-  displayName: string;
-}
-
-export interface SignUpResult {
-  /** `confirmationRequired`: the project requires email confirmation before the first sign-in. */
-  status: 'signedIn' | 'confirmationRequired';
-  account: AccountStatus;
-}
-
 export interface InvitationCreated {
   invitationId: string;
   /** One-time token to hand to the invitee; only its hash is stored. */
@@ -539,9 +522,7 @@ export interface CommandMap {
   create_workspace_pass: { args: Record<string, never>; result: WorkspacePass };
   // Phase 2A — account, workspaces and sync (main window only)
   get_account_status: { args: Record<string, never>; result: AccountStatus };
-  open_sign_in_window: { args: Record<string, never>; result: null };
-  sign_in: { args: { input: SignInInput }; result: AccountStatus };
-  sign_up: { args: { input: SignUpInput }; result: SignUpResult };
+  start_sign_in: { args: Record<string, never>; result: null };
   sign_out: { args: Record<string, never>; result: AccountStatus };
   refresh_workspaces: { args: Record<string, never>; result: AccountStatus };
   create_workspace: { args: { name: string }; result: AccountStatus };

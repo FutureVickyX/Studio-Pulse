@@ -11,7 +11,7 @@ function policy(url: string | undefined): Record<string, string> {
 describe('the headers the site is served with', () => {
   it('run only its own scripts, and let only the desktop app show it in a frame', () => {
     expect(policy('https://abc.supabase.co')).toMatchObject({
-      'default-src': `'self'`, 'script-src': `'self'`, 'object-src': `'none'`, 'base-uri': `'none'`, 'form-action': `'self'`, 'frame-ancestors': 'http://tauri.localhost',
+      'default-src': `'self'`, 'script-src': `'self'`, 'object-src': `'none'`, 'base-uri': `'none'`, 'form-action': `'self' http://127.0.0.1:*`, 'frame-ancestors': 'http://tauri.localhost',
     });
   });
 

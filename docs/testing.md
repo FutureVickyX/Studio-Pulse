@@ -31,7 +31,8 @@ Phase 2A (Supabase accounts, workspaces, RLS and sync):
 | --- | --- | --- |
 | RLS and RPCs on a Supabase-shaped Postgres (PGlite): isolation, roles and no self-escalation, invitations, private notes and time entries, removed members, idempotent `sync_time_entries`, exact grants, policies evaluating `auth.uid()` once, foreign-key indexes | `tests/integration/supabase` | No |
 | Typed client and schema cross-check against the migrations, migration runner, verification payloads, secret scanner | `tests/unit/database` | No |
-| Account manager: sign-in/up/out, restore online and offline, rotating refresh tokens, memberships reloaded after an offline start, sign-out that fails safely | `apps/desktop/src-tauri/tests/cloud_account.rs` | No |
+| Account manager: taking over a sign-in, signing out, restore online and offline, rotating refresh tokens, memberships reloaded after an offline start, sign-out that fails safely | `apps/desktop/src-tauri/tests/cloud_account.rs` | No |
+| Signing in with the browser: one answer with the right secret, everybody else refused, the time limit | `apps/desktop/src-tauri/tests/browser_sign_in.rs`; the website's side in `tests/unit/web/app-sign-in.test.ts` | No |
 | Sync engine: batches, per-entry results, lost responses, backoff with jitter, no overlapping passes, signed-out history given to the account that uploads | `apps/desktop/src-tauri/tests/cloud_sync.rs` | No |
 | Local outbox and the in-place v1 → v2 upgrade | `apps/desktop/src-tauri/tests/store_sync_ledger.rs` | No |
 | HTTP client against a local fake server | `apps/desktop/src-tauri/tests/cloud_http.rs` | No |
@@ -156,6 +157,9 @@ must keep reporting the hung app, not `dwm.exe`. These are `#[ignore]` by defaul
 need an interactive, unlocked desktop. CI agents
 and service sessions have no foreground window.
 
+To try signing in without a tab opening, set `STUDIO_PULSE_OPEN_PAGES_IN_FILE` to a file's path before starting
+a debug build: the app writes the address there instead of opening the browser. Release builds ignore it.
+
 ## 3. Manual Windows verification checklist
 
 Run on a real Windows 10 or 11 machine with the installed build (see `docs/installation.md`).
@@ -182,7 +186,7 @@ Have the target apps installed. Use `npm run probe` side by side when something 
 | 17 | Signing out closes the workspace | With Tasks showing, log out of the desktop app. Sign in as somebody else and click Tasks. | The team pages go away. Tasks shows the second account, never the first. |
 | 17a | Links from the workspace | In the workspace, click **Open on the website**, then a project resource | Both open in the default browser. No new Studio Pulse window appears. |
 | 17b | Workspace offline | Disconnect the network, start the app and click Tasks. Reconnect and click **Try again**. | Within half a minute a message says the workspace isn't answering. It opens after reconnecting. |
-| 18 | Signed out | Log out | No Team workspace group and no profile: **Sign in** stands at the bottom of the sidebar. It opens a small window over the app, which closes by itself after signing in. No page of the app shows a sign-in form, also while the team pages load. |
+| 18 | Signed out | Log out | No Team workspace group and no profile: **Sign in** stands at the bottom of the sidebar. It opens the website in the browser. After signing in there, the app comes to the front signed in and the tab says it can be closed. No page of the app shows a sign-in form, also while the team pages load. |
 | 19 | Signed-out history uploads | Signed out, use a tracked app for a minute. Sign in to an account whose only workspace is its own. | Settings › Profile shows it waiting and then uploaded, without asking. With somebody else's workspace, or several, it waits until one is chosen there. |
 
 Record results (pass/fail, Windows build, app versions) in the release notes for each build.

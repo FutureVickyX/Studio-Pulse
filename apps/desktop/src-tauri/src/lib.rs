@@ -6,9 +6,11 @@
 //! - [`registry`] application definitions and process matching
 //! - [`store`]    local SQLite persistence
 //! - [`startup`]  launch-at-login registration
+//! - [`browser_sign_in`] waits for the website to sign the app in
 //! - [`settings`] user settings
 //! - `commands`, `tray`, `window_manager`, `app_state`: the Tauri shell
 
+pub mod browser_sign_in;
 pub mod cloud;
 pub mod error;
 pub mod platform;
@@ -133,14 +135,18 @@ fn jitter_source() -> Box<dyn FnMut() -> f64 + Send> {
     })
 }
 
-/// Phase 2A: the account manager and the sync thread. Without a valid Supabase configuration both
+/// Phase 2A: the account manager and the sync thread. Without a valid Supabase configuration, or
+/// without the website's address, both
 /// still exist (state `notConfigured` / phase `disabled`) so the UI can explain why.
 fn start_cloud(
     app: &AppHandle,
     store: &Arc<Store>,
     device_id: &str,
 ) -> std::io::Result<(Arc<AccountManager>, SyncHandle)> {
-    let config = cloud::config::load();
+    let config = cloud::config::with_website(
+        cloud::config::load(),
+        workspace_link::configured_base().as_deref(),
+    );
     let (api, credentials): (Option<Arc<dyn RemoteApi>>, Arc<dyn CredentialStore>) = match &config {
         Ok(cfg) => match cloud::http::SupabaseHttp::new(cfg.clone()) {
             Ok(http) => (
@@ -260,6 +266,7 @@ fn initialise(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         launched_at_login,
         data_dir,
         account,
+        browser_sign_in: Default::default(),
         sync,
     });
 
@@ -404,9 +411,7 @@ pub fn run() {
             commands::hide_indicator,
             commands::quit_app,
             commands::get_account_status,
-            commands::open_sign_in_window,
-            commands::sign_in,
-            commands::sign_up,
+            commands::start_sign_in,
             commands::sign_out,
             commands::refresh_workspaces,
             commands::create_workspace,

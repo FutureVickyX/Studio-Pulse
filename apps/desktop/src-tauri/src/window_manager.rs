@@ -1,8 +1,7 @@
-//! Main, indicator and sign-in windows: startup view, show/hide, tray anchoring, close-to-tray.
+//! Main and indicator windows: startup view, show/hide, tray anchoring, close-to-tray.
 //! docs/architecture.md §8 rule 6 and §9.
 
 use tauri::webview::NewWindowResponse;
-use tauri::window::Color;
 use tauri::{
     AppHandle, Manager, PhysicalPosition, PhysicalSize, Rect, Runtime, Theme, WebviewUrl,
     WebviewWindow, WebviewWindowBuilder, WindowEvent,
@@ -17,12 +16,9 @@ use crate::workspace_link;
 
 pub const MAIN: &str = "main";
 pub const INDICATOR: &str = "indicator";
-pub const SIGN_IN: &str = "sign-in";
 
 const INDICATOR_WIDTH: f64 = 320.0;
 const INDICATOR_HEIGHT: f64 = 204.0;
-const SIGN_IN_WIDTH: f64 = 400.0;
-const SIGN_IN_HEIGHT: f64 = 560.0;
 /// Gap between the indicator and the taskbar / screen edge, in logical pixels.
 const EDGE_GAP: f64 = 12.0;
 /// A tray click this soon after the indicator hid itself on blur is the same gesture: pressing
@@ -39,9 +35,6 @@ static INDICATOR_HAD_FOCUS: AtomicBool = AtomicBool::new(false);
 /// popover). False when it was shown at sign-in: focus moves around while Windows starts up, so
 /// it stays on screen until the user closes it (×, Escape, Open Studio Pulse or the tray icon).
 static DISMISS_ON_BLUR: AtomicBool = AtomicBool::new(true);
-
-/// Held while the sign-in window is made, so asking twice at once makes one.
-static OPENING_SIGN_IN: Mutex<()> = Mutex::new(());
 
 fn hidden_by_blur_just_now() -> bool {
     LAST_BLUR_HIDE
@@ -60,7 +53,7 @@ fn window_theme(preference: ThemePreference) -> Option<Theme> {
 
 /// Keep the native frame and WebView2's preferred colour scheme in step with the local UI.
 pub fn apply_theme<R: Runtime>(app: &AppHandle<R>, preference: ThemePreference) {
-    for label in [MAIN, INDICATOR, SIGN_IN] {
+    for label in [MAIN, INDICATOR] {
         if let Some(window) = app.get_webview_window(label) {
             if window.set_theme(window_theme(preference)).is_err() {
                 log::warn!("Could not apply the native window theme to {label}");
@@ -129,65 +122,6 @@ pub fn show_main<R: Runtime>(app: &AppHandle<R>) {
     hide_indicator(app);
 }
 
-/// The small window people sign in from, over the middle of the main one. No other window handles a
-/// password. Not for the main thread: making a window there would wait for itself.
-pub fn open_sign_in<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
-    let _one_at_a_time = OPENING_SIGN_IN
-        .lock()
-        .unwrap_or_else(|held| held.into_inner());
-    if let Some(window) = app.get_webview_window(SIGN_IN) {
-        return window.set_focus();
-    }
-    let main = app
-        .get_webview_window(MAIN)
-        .ok_or(tauri::Error::WindowNotFound)?;
-    let theme = app
-        .try_state::<crate::app_state::AppState>()
-        .map(|state| state.settings().general.theme)
-        .unwrap_or(ThemePreference::Dark);
-    let window = WebviewWindowBuilder::new(app, SIGN_IN, WebviewUrl::App("index.html".into()))
-        .title("Sign in to Studio Pulse")
-        .inner_size(SIGN_IN_WIDTH, SIGN_IN_HEIGHT)
-        .resizable(false)
-        .maximizable(false)
-        .minimizable(false)
-        .visible(false)
-        .theme(window_theme(theme))
-        .parent(&main)?
-        .on_new_window(|_, _| NewWindowResponse::Deny)
-        .build()?;
-    let (at, size, own) = (
-        main.outer_position()?,
-        main.outer_size()?,
-        window.outer_size()?,
-    );
-    window.set_position(PhysicalPosition::new(
-        at.x + (size.width as i32 - own.width as i32) / 2,
-        at.y + (size.height as i32 - own.height as i32) / 2,
-    ))?;
-    // What shows until the page is painted: the surface colour of the page (tokens.css, theme-light.css).
-    window.set_background_color(Some(match window.theme()? {
-        Theme::Light => Color(255, 254, 253, 255),
-        _ => Color(32, 9, 37, 255),
-    }))?;
-    window.show()?;
-    window.set_focus()
-}
-
-/// Somebody is signed in: back to the main window.
-pub fn finish_sign_in<R: Runtime>(app: &AppHandle<R>) {
-    close_sign_in(app);
-    if let Some(main) = app.get_webview_window(MAIN) {
-        let _ = main.set_focus();
-    }
-}
-
-fn close_sign_in<R: Runtime>(app: &AppHandle<R>) {
-    if let Some(window) = app.get_webview_window(SIGN_IN) {
-        let _ = window.destroy();
-    }
-}
-
 pub fn hide_indicator<R: Runtime>(app: &AppHandle<R>) {
     if let Some(window) = app.get_webview_window(INDICATOR) {
         let _ = window.hide();
@@ -230,7 +164,7 @@ fn indicator_window<R: Runtime>(app: &AppHandle<R>) -> Option<WebviewWindow<R>> 
         .visible(false)
         .focused(true)
         .theme(window_theme(theme))
-        .background_color(Color(11, 11, 15, 255))
+        .background_color(tauri::window::Color(11, 11, 15, 255))
         .build();
     match built {
         Ok(window) => {
@@ -329,7 +263,6 @@ pub fn handle_main_window_event<R: Runtime>(window: &tauri::Window<R>, event: &W
             if minimize_to_tray {
                 api.prevent_close();
                 let _ = window.hide();
-                close_sign_in(window.app_handle());
             } else {
                 // Closing quits; the tracker closes the open interval on exit.
                 window.app_handle().exit(0);
@@ -337,7 +270,6 @@ pub fn handle_main_window_event<R: Runtime>(window: &tauri::Window<R>, event: &W
         }
         WindowEvent::Resized(_) if minimize_to_tray && window.is_minimized().unwrap_or(false) => {
             let _ = window.hide();
-            close_sign_in(window.app_handle());
         }
         _ => {}
     }

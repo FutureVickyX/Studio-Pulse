@@ -73,16 +73,28 @@ fn is_web_page(next: &Url, base: Option<&str>) -> bool {
 
 /// A link that asked for a new window. Off the UI thread, which must not wait for the browser.
 pub fn open_outside(next: &Url) {
-    if !is_web_page(next, configured_base().as_deref()) {
-        log::warn!("a link that isn't a web page was not opened");
-        return;
-    }
     let address = next.to_string();
     std::thread::spawn(move || {
-        if let Err(error) = open_in_browser(&address) {
+        if let Err(error) = open_page(&address) {
             log::warn!("{error}");
         }
     });
+}
+
+/// Open a web page in the default browser. Don't call this on the UI thread. The errors don't name
+/// the address: it can hold a secret (`browser_sign_in`).
+pub fn open_page(address: &str) -> Result<(), String> {
+    let allowed =
+        Url::parse(address).is_ok_and(|next| is_web_page(&next, configured_base().as_deref()));
+    if !allowed {
+        return Err("a link that isn't a web page was not opened".into());
+    }
+    // Trying the app out without a tab appearing (docs/testing.md).
+    #[cfg(debug_assertions)]
+    if let Some(file) = std::env::var_os("STUDIO_PULSE_OPEN_PAGES_IN_FILE") {
+        return std::fs::write(file, address).map_err(|error| error.to_string());
+    }
+    open_in_browser(address)
 }
 
 /// Open `url` (checked by `is_web_page`) in the default browser.

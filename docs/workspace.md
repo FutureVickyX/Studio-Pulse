@@ -123,7 +123,8 @@ $env:STUDIO_PULSE_WORKSPACE_URL = "https://workspace.example.com"
 ```
 
 The address must be `https://` (or `http://` on `localhost` / `127.0.0.1` for development). It is
-compiled in. Debug builds also read the variable at runtime. Without it the team pages are disabled.
+compiled in. Debug builds also read the variable at runtime. Without it nobody can sign in to the app
+(§3.4), and there are no team pages.
 
 The app shows the site in a frame beside its own sidebar, signed in as the desktop's account (§4).
 There (`lib/embed.ts`, `app/InApp.tsx`):
@@ -135,6 +136,20 @@ There (`lib/embed.ts`, `app/InApp.tsx`):
 - The app decides the appearance, and its own shortcuts keep working while the workspace has focus.
 - There is no sign-in form, and nothing that looks like the sign-in page: while the workspace loads, only
   grey lines show. If signing in fails, the app says so and offers to try again.
+
+### 3.4 Signing in to the desktop app
+
+The app's **Sign in** opens `#/app/<port>/<secret>/<until>` in the browser (`lib/appSignIn.ts`, `app/AppSignIn.tsx`).
+The page is the usual one to sign in or create an account, and says that it is for the app on this computer.
+
+- It asks for the password even when this browser is signed in to the website. The session it begins is the
+  app's alone: it isn't stored in the browser, and doesn't change who is signed in there.
+- The page posts the session to the app, which waits on the same computer. `form-action` in the security
+  headers allows that one address (`http://127.0.0.1`, any port) and no other.
+- The app sends the tab on to `#/app/done` or `#/app/failed`. Any other address under `#/app` counts as failed,
+  and so does one whose time (`until`, 15 minutes after the click) is over, also while the page is open.
+- A new account's address must be confirmed first. Afterwards, sign in on the tab the app opened, or, once its
+  time is over, choose **Sign in** in the app again. The confirmation link itself opens the website, and says so.
 
 ## 4. Security model
 

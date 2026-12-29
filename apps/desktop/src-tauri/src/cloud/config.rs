@@ -38,6 +38,8 @@ pub struct SupabaseConfig {
 pub enum ConfigError {
     #[error("Sync isn't configured in this build of Studio Pulse.")]
     Missing,
+    #[error("This build doesn't know the website, where signing in happens.")]
+    NoWebsite,
     #[error("The Supabase project URL in this build is invalid ({0}).")]
     InvalidUrl(String),
     #[error("The Supabase key in this build is missing or malformed.")]
@@ -232,6 +234,15 @@ pub fn load() -> Result<SupabaseConfig, ConfigError> {
         |name| std::env::var(name).ok(),
         cfg!(debug_assertions),
     )
+}
+
+/// Signing in happens on the website (`browser_sign_in`): without its address, nobody could.
+pub fn with_website(
+    config: Result<SupabaseConfig, ConfigError>,
+    website: Option<&str>,
+) -> Result<SupabaseConfig, ConfigError> {
+    let config = config?;
+    website.map(|_| config).ok_or(ConfigError::NoWebsite)
 }
 
 #[cfg(test)]
@@ -548,6 +559,21 @@ mod tests {
                 true
             ),
             Err(ConfigError::SecretKey)
+        );
+    }
+
+    #[test]
+    fn nobody_can_sign_in_without_the_website() {
+        let config = || SupabaseConfig::validate("https://abc.supabase.co", PUBLISHABLE);
+        assert_eq!(
+            with_website(config(), Some("https://pulse.example.com")),
+            config()
+        );
+        assert_eq!(with_website(config(), None), Err(ConfigError::NoWebsite));
+        // The first thing that is wrong is the one to say.
+        assert_eq!(
+            with_website(Err(ConfigError::Missing), None),
+            Err(ConfigError::Missing)
         );
     }
 

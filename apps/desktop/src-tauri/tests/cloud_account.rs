@@ -236,7 +236,7 @@ fn ensure_workspaces_loaded_does_nothing_when_signed_out_or_already_loaded() {
     w.account.ensure_workspaces_loaded();
     assert_eq!(workspace_fetches(&w), 0, "signed out");
 
-    w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    w.sign_in(EMAIL).unwrap();
     let after_sign_in = workspace_fetches(&w);
     w.account.ensure_workspaces_loaded();
     assert_eq!(
@@ -337,7 +337,7 @@ fn restore_after_an_interrupted_sign_in_clears_the_expired_accounts_workspace() 
     assert_eq!(w.ledger.expired_account().unwrap(), None);
 }
 
-// ---- sign in / up ---------------------------------------------------------------------------
+// ---- signing in ----------------------------------------------------------------------------
 
 #[test]
 fn sign_in_stamps_the_user_persists_the_session_and_selects_the_only_workspace() {
@@ -346,7 +346,7 @@ fn sign_in_stamps_the_user_persists_the_session_and_selects_the_only_workspace()
         .add_membership(&w.user_id, WS_A, "Studio A", WorkspaceRole::Owner);
     let seen = observe(&w.account);
 
-    let status = w.account.sign_in(&format!("  {EMAIL} "), PASSWORD).unwrap();
+    let status = w.sign_in(EMAIL).unwrap();
 
     assert_eq!(status.state, AccountState::SignedIn);
     assert_eq!(status.user_id.as_deref(), Some(w.user_id.as_str()));
@@ -373,10 +373,8 @@ fn sign_in_stamps_the_user_persists_the_session_and_selects_the_only_workspace()
     assert_eq!(states(&seen).last(), Some(&AccountState::SignedIn));
     assert_eq!(
         w.remote.calls()[0],
-        Call::SignIn {
-            email: EMAIL.into()
-        },
-        "the email is trimmed"
+        Call::Refresh,
+        "nothing but the session is asked for"
     );
 }
 
@@ -387,7 +385,7 @@ fn sign_in_with_several_workspaces_selects_none() {
         .add_membership(&w.user_id, WS_A, "Studio A", WorkspaceRole::Owner);
     w.remote
         .add_membership(&w.user_id, WS_B, "Studio B", WorkspaceRole::Member);
-    let status = w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    let status = w.sign_in(EMAIL).unwrap();
     assert_eq!(status.workspaces.len(), 2);
     assert_eq!(status.sync_workspace_id, None);
 }
@@ -399,32 +397,47 @@ fn sign_in_still_succeeds_when_workspaces_cannot_be_loaded() {
         .state()
         .workspaces_failures
         .push_back(RemoteError::Server(502));
-    let status = w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    let status = w.sign_in(EMAIL).unwrap();
     assert_eq!(status.state, AccountState::SignedIn);
     assert!(status.workspaces.is_empty());
 }
 
 #[test]
-fn a_wrong_password_changes_nothing() {
+fn a_sign_in_the_website_handed_over_is_renewed_at_once() {
+    let w = World::new();
+    let handed_over = w.remote.sign_in_on_website(EMAIL);
+    w.account.sign_in_from_browser(&handed_over).unwrap();
+    // What travelled through the browser is worth nothing afterwards, and isn't kept.
+    assert_ne!(w.stored().unwrap().refresh_token, handed_over);
+    assert!(!w.remote.valid_refresh_tokens().contains(&handed_over));
+}
+
+#[test]
+fn a_sign_in_that_is_not_accepted_changes_nothing() {
     let w = World::new();
     w.account.restore();
-    let err = w.account.sign_in(EMAIL, "wrong password").unwrap_err();
-    assert_eq!(err, AccountError::Remote(RemoteError::InvalidCredentials));
-    assert_eq!(err.to_string(), "Wrong email or password.");
-    assert!(!err.to_string().contains("wrong password"));
+    assert_eq!(
+        w.account.sign_in_from_browser("made up").unwrap_err(),
+        AccountError::Remote(RemoteError::Unauthorized)
+    );
+    let offline = RemoteError::Network("offline".into());
+    let handed_over = w.remote.sign_in_on_website(EMAIL);
+    w.remote.state().refresh_failures.push_back(offline.clone());
+    assert_eq!(
+        w.account.sign_in_from_browser(&handed_over).unwrap_err(),
+        AccountError::Remote(offline)
+    );
     assert_eq!(w.account.status().state, AccountState::SignedOut);
     assert_eq!(w.stored(), None);
     assert_eq!(w.ledger.account_user().unwrap(), None);
 }
 
 #[test]
-fn unconfirmed_email_is_reported() {
-    let w = World::new();
-    w.remote.state().users[0].confirmed = false;
-    assert_eq!(
-        w.account.sign_in(EMAIL, PASSWORD).unwrap_err(),
-        AccountError::Remote(RemoteError::EmailNotConfirmed)
-    );
+fn a_sign_in_that_is_not_accepted_leaves_the_present_account_alone() {
+    let w = World::signed_in_with_workspace();
+    let before = (w.account.status(), w.stored());
+    w.account.sign_in_from_browser("made up").unwrap_err();
+    assert_eq!((w.account.status(), w.stored()), before);
 }
 
 #[test]
@@ -432,28 +445,7 @@ fn input_is_validated_before_anything_is_sent() {
     let w = World::new();
     let invalid =
         |r: Result<AccountStatus, AccountError>| matches!(r, Err(AccountError::Invalid(_)));
-    assert!(invalid(w.account.sign_in("not-an-email", PASSWORD)));
-    assert!(invalid(w.account.sign_in("", PASSWORD)));
-    assert!(invalid(w.account.sign_in(EMAIL, "")));
-    assert!(matches!(
-        w.account.sign_up(EMAIL, "7 chars", "Ada"),
-        Err(AccountError::Invalid(_))
-    ));
-    assert!(matches!(
-        w.account.sign_up(EMAIL, PASSWORD, "   "),
-        Err(AccountError::Invalid(_))
-    ));
-    assert!(matches!(
-        w.account.sign_up(EMAIL, PASSWORD, &"x".repeat(81)),
-        Err(AccountError::Invalid(_))
-    ));
-    assert!(matches!(
-        w.account.sign_up("a@b", PASSWORD, "Ada"),
-        Err(AccountError::Invalid(_))
-    ));
-    assert!(w.remote.calls().is_empty());
-
-    w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    w.sign_in(EMAIL).unwrap();
     let calls = w.remote.calls().len();
     assert!(invalid(w.account.create_workspace("  ")));
     assert!(invalid(w.account.create_workspace(&"w".repeat(81))));
@@ -476,42 +468,6 @@ fn input_is_validated_before_anything_is_sent() {
 }
 
 #[test]
-fn sign_up_signs_in_when_no_confirmation_is_required() {
-    let w = World::new();
-    w.account.restore();
-    let result = w
-        .account
-        .sign_up("bo@example.com", "a fine password", "  Bo  ")
-        .unwrap();
-    assert_eq!(result.status, "signedIn");
-    assert_eq!(result.account.state, AccountState::SignedIn);
-    assert_eq!(result.account.display_name.as_deref(), Some("Bo"));
-    assert_eq!(
-        w.remote.calls()[0],
-        Call::SignUp {
-            email: "bo@example.com".into(),
-            display_name: "Bo".into()
-        }
-    );
-    assert!(w.stored().is_some());
-}
-
-#[test]
-fn sign_up_with_confirmation_required_stays_signed_out() {
-    let w = World::new();
-    w.account.restore();
-    w.remote.state().require_confirmation = true;
-    let result = w
-        .account
-        .sign_up("bo@example.com", "a fine password", "Bo")
-        .unwrap();
-    assert_eq!(result.status, "confirmationRequired");
-    assert_eq!(result.account.state, AccountState::SignedOut);
-    assert_eq!(w.stored(), None);
-    assert_eq!(w.ledger.account_user().unwrap(), None);
-}
-
-#[test]
 fn signing_in_as_another_account_does_not_inherit_its_workspace() {
     let w = World::signed_in_with_workspace();
     let mine = w.ledger.record(2);
@@ -519,8 +475,8 @@ fn signing_in_as_another_account_does_not_inherit_its_workspace() {
     w.account.handle_unauthorized().unwrap_err();
     assert_eq!(w.account.status().state, AccountState::SessionExpired);
 
-    let other = w.remote.add_user("bo@example.com", PASSWORD, None);
-    let status = w.account.sign_in("bo@example.com", PASSWORD).unwrap();
+    let other = w.remote.add_user("bo@example.com", None);
+    let status = w.sign_in("bo@example.com").unwrap();
     assert_eq!(status.user_id.as_deref(), Some(other.as_str()));
     assert_eq!(
         status.sync_workspace_id, None,
@@ -617,7 +573,9 @@ fn sign_out_that_cannot_remove_the_saved_sign_in_stays_signed_in_and_says_so() {
         ledger,
         w.clock.boxed_sync(),
     );
-    account.sign_in(EMAIL, PASSWORD).unwrap();
+    account
+        .sign_in_from_browser(&w.remote.sign_in_on_website(EMAIL))
+        .unwrap();
     credentials.fail_clear.store(true, Ordering::SeqCst);
 
     let err = account.sign_out().unwrap_err();
@@ -743,7 +701,7 @@ fn select_sync_workspace_requires_a_current_membership() {
         .add_membership(&w.user_id, WS_A, "Studio A", WorkspaceRole::Owner);
     w.remote
         .add_membership(&w.user_id, WS_B, "Studio B", WorkspaceRole::Member);
-    w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    w.sign_in(EMAIL).unwrap();
 
     let status = w.account.select_sync_workspace(Some(WS_B)).unwrap();
     assert_eq!(status.sync_workspace_id.as_deref(), Some(WS_B));
@@ -801,7 +759,7 @@ fn refresh_workspaces_drops_a_workspace_the_user_left() {
 #[test]
 fn a_slow_refresh_does_not_undo_a_workspace_created_meanwhile() {
     let w = World::new();
-    w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    w.sign_in(EMAIL).unwrap();
     let account = Arc::clone(&w.account);
     w.remote.state().before_workspaces_arrive = Some(Box::new(move || {
         account.create_workspace("Night Studio").unwrap();
@@ -817,7 +775,7 @@ fn a_slow_refresh_does_not_undo_a_workspace_created_meanwhile() {
 #[test]
 fn create_workspace_selects_it_when_none_is_selected() {
     let w = World::new();
-    w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    w.sign_in(EMAIL).unwrap();
     let status = w.account.create_workspace("  Night Studio ").unwrap();
     assert_eq!(status.workspaces.len(), 1);
     assert_eq!(status.workspaces[0].name, "Night Studio");
@@ -843,7 +801,7 @@ fn signing_in_never_picks_somebody_elses_workspace() {
     w.remote
         .add_membership(&w.user_id, WS_B, "Studio B", WorkspaceRole::Admin);
     // Joined on the website, say: what this device recorded doesn't go there unasked.
-    let status = w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    let status = w.sign_in(EMAIL).unwrap();
     assert_eq!(status.workspaces.len(), 1);
     assert_eq!(status.sync_workspace_id, None);
 
@@ -851,7 +809,7 @@ fn signing_in_never_picks_somebody_elses_workspace() {
     let status = w.account.select_sync_workspace(Some(WS_B)).unwrap();
     assert_eq!(status.sync_workspace_id.as_deref(), Some(WS_B));
     w.account.sign_out().unwrap();
-    let status = w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    let status = w.sign_in(EMAIL).unwrap();
     assert_eq!(status.sync_workspace_id, None);
 }
 
@@ -860,7 +818,7 @@ fn signing_in_again_keeps_the_choice_of_no_workspace() {
     let w = World::signed_in_with_workspace();
     w.account.select_sync_workspace(None).unwrap();
     // The same account, its session renewed by hand: "none" was its own choice.
-    let status = w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    let status = w.sign_in(EMAIL).unwrap();
     assert_eq!(status.workspaces.len(), 1);
     assert_eq!(status.sync_workspace_id, None);
 }
@@ -887,7 +845,9 @@ fn an_expired_session_keeps_its_choice_across_a_restart() {
         if choice.is_none() {
             w.remote.remove_membership(&w.user_id, WS_B);
         }
-        let status = restarted.sign_in(EMAIL, PASSWORD).unwrap();
+        let status = restarted
+            .sign_in_from_browser(&w.remote.sign_in_on_website(EMAIL))
+            .unwrap();
         assert_eq!(status.sync_workspace_id.as_deref(), choice);
         assert_eq!(w.ledger.expired_account().unwrap(), None);
     }
@@ -900,17 +860,21 @@ fn an_expired_session_leaves_nothing_to_the_next_account() {
     w.account.handle_unauthorized().unwrap_err();
     let restarted = w.restart();
     restarted.restore();
-    let other = w.remote.add_user("bo@example.com", PASSWORD, None);
+    let other = w.remote.add_user("bo@example.com", None);
     w.remote
         .add_membership(&other, WS_B, "Studio B", WorkspaceRole::Owner);
-    let status = restarted.sign_in("bo@example.com", PASSWORD).unwrap();
+    let status = restarted
+        .sign_in_from_browser(&w.remote.sign_in_on_website("bo@example.com"))
+        .unwrap();
     assert_eq!(status.sync_workspace_id.as_deref(), Some(WS_B));
 
     // Logging out forgets the choice, so signing in starts over.
     restarted.select_sync_workspace(None).unwrap();
     restarted.sign_out().unwrap();
     assert_eq!(w.ledger.expired_account().unwrap(), None);
-    let status = restarted.sign_in("bo@example.com", PASSWORD).unwrap();
+    let status = restarted
+        .sign_in_from_browser(&w.remote.sign_in_on_website("bo@example.com"))
+        .unwrap();
     assert_eq!(status.sync_workspace_id.as_deref(), Some(WS_B));
 }
 
@@ -919,7 +883,7 @@ fn a_sign_in_that_cannot_read_the_local_database_keeps_no_session() {
     let w = World::new();
     w.ledger.fail_account_user.store(true, Ordering::SeqCst);
     assert!(matches!(
-        w.account.sign_in(EMAIL, PASSWORD).unwrap_err(),
+        w.sign_in(EMAIL).unwrap_err(),
         AccountError::Local(_)
     ));
     assert_eq!(w.account.status().state, AccountState::SignedOut);
@@ -933,7 +897,7 @@ fn a_sign_in_that_cannot_read_the_local_database_keeps_no_session() {
 #[test]
 fn accepting_an_invitation_joins_but_leaves_where_to_upload_to_the_person() {
     let w = World::new();
-    w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    w.sign_in(EMAIL).unwrap();
     w.remote.state().invitations.insert(
         INVITE_CODE.into(),
         (WS_B.into(), "Studio B".into(), WorkspaceRole::Member),
@@ -1093,16 +1057,17 @@ fn a_workspace_session_needs_an_account() {
 fn access_refreshes_only_within_the_margin() {
     let w = World::signed_in_with_workspace();
     let first = w.account.access().unwrap();
+    let before = w.remote.refresh_calls();
 
     w.clock.advance(TOKEN_TTL_MS - REFRESH_MARGIN_MS - 1_000);
     let same = w.account.access().unwrap();
     assert_eq!(same.access_token, first.access_token);
-    assert_eq!(w.remote.refresh_calls(), 0);
+    assert_eq!(w.remote.refresh_calls(), before);
 
     w.clock.advance(2_000); // now inside the margin
     let renewed = w.account.access().unwrap();
     assert_ne!(renewed.access_token, first.access_token);
-    assert_eq!(w.remote.refresh_calls(), 1);
+    assert_eq!(w.remote.refresh_calls(), before + 1);
     assert!(w
         .remote
         .valid_refresh_tokens()
@@ -1126,15 +1091,20 @@ fn a_still_valid_token_is_used_when_an_early_refresh_fails() {
 fn handle_unauthorized_refreshes_once_then_expires_on_rejection() {
     let w = World::signed_in_with_workspace();
     let first = w.account.access().unwrap();
+    let before = w.remote.refresh_calls();
     let renewed = w.account.handle_unauthorized().unwrap();
     assert_ne!(renewed.access_token, first.access_token);
-    assert_eq!(w.remote.refresh_calls(), 1);
+    assert_eq!(w.remote.refresh_calls(), before + 1);
 
     w.remote.revoke_all_sessions();
     let seen = observe(&w.account);
     let err = w.account.handle_unauthorized().unwrap_err();
     assert_eq!(err, AccountError::Remote(RemoteError::Unauthorized));
-    assert_eq!(w.remote.refresh_calls(), 2, "exactly one more refresh");
+    assert_eq!(
+        w.remote.refresh_calls(),
+        before + 2,
+        "exactly one more refresh"
+    );
     assert_eq!(w.account.status().state, AccountState::SessionExpired);
     assert_eq!(states(&seen), [AccountState::SessionExpired]);
     assert_eq!(w.stored(), None);
@@ -1179,6 +1149,7 @@ fn rotated_refresh_tokens_survive_a_restart() {
 fn concurrent_callers_share_one_refresh() {
     let w = World::signed_in_with_workspace();
     w.clock.advance(TOKEN_TTL_MS); // expired: every caller needs a new token
+    let before = w.remote.refresh_calls();
     let threads = 8;
     let barrier = Arc::new(Barrier::new(threads));
     let handles: Vec<_> = (0..threads)
@@ -1197,7 +1168,7 @@ fn concurrent_callers_share_one_refresh() {
         .collect();
     assert_eq!(
         w.remote.refresh_calls(),
-        1,
+        before + 1,
         "a rotating token is spent once"
     );
     assert!(tokens.windows(2).all(|p| p[0] == p[1]));
@@ -1215,7 +1186,7 @@ fn the_observer_hears_each_change_once() {
     w.account.restore();
     assert_eq!(states(&seen), [AccountState::SignedOut]);
 
-    w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    w.sign_in(EMAIL).unwrap();
     let after_sign_in = seen.lock().unwrap().len();
     assert_eq!(
         seen.lock()
@@ -1260,7 +1231,7 @@ fn a_build_without_configuration_is_not_configured() {
         let message = status.configuration_error.unwrap();
         assert_eq!(message, config.unwrap_err().to_string());
         assert!(matches!(
-            account.sign_in(EMAIL, PASSWORD),
+            account.sign_in_from_browser("a-refresh-token"),
             Err(AccountError::NotConfigured(_))
         ));
         assert!(matches!(

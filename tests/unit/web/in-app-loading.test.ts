@@ -3,6 +3,9 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+// Loaded here once, so that a busy computer's first load doesn't count against a test's time limit.
+import '../../../apps/web/src/app/AuthLayout';
+
 const load = async (embedded: boolean) => {
   vi.resetModules();
   vi.doMock('../../../apps/web/src/lib/embed', () => ({ embedded, onAppMessage: () => () => {}, tellApp: () => {}, followApp: () => {} }));

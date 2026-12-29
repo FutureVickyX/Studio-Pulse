@@ -4,7 +4,7 @@
  *
  * A client report's share link (anything under `#/r/`, malformed or not) is answered before all of
  * them, by a page with its own session-less client: the workspace client (and with it any stored
- * sign-in) is not even created for it.
+ * sign-in) is not even created for it. So is signing in to the desktop app (`#/app/`).
  *
  * The query cache outlives these gates, so it is cleared whenever its rows might not be the
  * signed-in user's or might be out of date: on sign-out, on a session for another user, and when a
@@ -17,6 +17,7 @@ import type { StudioPulseClient } from '@studio-pulse/database';
 import { Banner } from '@studio-pulse/ui';
 
 import * as api from '../lib/api';
+import { useAppSignIn } from '../lib/appSignIn';
 import { watchSession } from '../lib/desktopSession';
 import { embedded, onAppMessage } from '../lib/embed';
 import { pickWorkspace } from '../lib/model';
@@ -29,6 +30,7 @@ import type { ClientSetup, WorkspaceEnv } from '../lib/supabase';
 import { SharedReportPage } from '../views/project/SharedReportPage';
 import { ProblemBanner } from '../components/common';
 import { Notices } from '../components/notices';
+import { AppSignIn } from './AppSignIn';
 import { AuthLayout, Boot, OutsideCard } from './AuthLayout';
 import { Onboarding } from './Onboarding';
 import { Shell } from './Shell';
@@ -46,9 +48,12 @@ const env: WorkspaceEnv = {
 // Each client is created the first time it is needed, once.
 let workspaceSetup: ClientSetup | null = null;
 let publicSetup: ClientSetup | null = null;
+// Not the public one: this one holds a session for as long as the page is open.
+let appSetup: ClientSetup | null = null;
 
 export function App() {
   const shareLink = useShareLink();
+  const appSignIn = useAppSignIn();
   const sharing = shareLink !== null;
   // The share page reads no cached query; back in the workspace, everything is read afresh.
   useEffect(() => {
@@ -67,6 +72,10 @@ export function App() {
         <Notices />
       </>
     );
+  }
+  if (appSignIn !== null && !embedded) {
+    appSetup ??= setUpPublicClient(env);
+    return appSetup.ok ? <AppSignIn client={appSetup.client} link={appSignIn} /> : <NotConfigured />;
   }
   workspaceSetup ??= setUpClient(env);
   return (

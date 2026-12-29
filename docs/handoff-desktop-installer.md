@@ -14,9 +14,9 @@ one.
 
 **Update, 29 December, evening:** 0.3.5 is built, installed and in use, and the team pages signed in by
 themselves. The steps below are done. The next installer brings one change, asked for by the owner: signing
-in has a small window of its own, which closes by itself. Build it from `origin/main` once
-`feat/sign-in-window` is merged there, as **0.3.6** unless the owner picks another number. Back up from 0.3.5
-and run checks 16 to 18 of [testing.md §3](testing.md#3-manual-windows-verification-checklist). Leave check
+in and creating an account happen on the website, in the browser, and the app has no form for it. The website
+must have its part first, so build from `origin/main` once `feat/sign-in-window` is merged there, as **0.3.6**
+unless the owner picks another number. Back up from 0.3.5 and run checks 16 to 18 of [testing.md §3](testing.md#3-manual-windows-verification-checklist). Leave check
 18's sign-in to the owner.
 
 **Update, 29 December:** steps 1 to 3 are done, with the owner's go-ahead. Don't repeat them. Start at step 4.
@@ -128,7 +128,7 @@ wrong quietly:
 
 | Variable | If it is missing |
 | --- | --- |
-| `STUDIO_PULSE_WORKSPACE_URL` | The team pages are greyed out ("The team workspace isn't available in this build") |
+| `STUDIO_PULSE_WORKSPACE_URL` | From 0.3.6, signing in isn't available: it happens on that website |
 | `STUDIO_PULSE_SUPABASE_URL`, `STUDIO_PULSE_SUPABASE_PUBLISHABLE_KEY` | Signing in isn't available |
 | `CARGO_TARGET_DIR` | Several GB are written into the OneDrive folder |
 
@@ -249,7 +249,7 @@ signing in:
 
 These need the owner's account, so leave them to the owner and never ask for the password:
 
-9. Signing in (**Sign in** at the bottom of the sidebar), then choosing the workspace on Settings › Profile.
+9. Signing in (**Sign in** at the bottom of the sidebar; it opens the website in the browser), then choosing the workspace on Settings › Profile.
 10. Tasks, Notes and Projects (Ctrl+2, 3 and 4) show the live site inside the app's window, and the
     profile menu's Notifications opens the panel over it, all without a second sign-in or window.
 11. While a tracked app is in front, the web app's Overview shows it under "Right now", with the

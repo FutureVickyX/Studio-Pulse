@@ -1,38 +1,31 @@
-/** The sign-in window: the only place in the app with a password field. */
+/** Signing in happens on the website, in a browser tab. The app has no form for it. */
 /// <reference types="vite/client" />
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AccountStatus } from '@studio-pulse/shared-types';
-import { SignInApp } from '../../../apps/desktop/src/signIn/SignInApp';
+import { SignInButton } from '../../../apps/desktop/src/views/settings/accountForms';
 
-const account = vi.hoisted(() => ({ data: undefined as Partial<AccountStatus> | undefined, error: null as Error | null }));
+const action = vi.hoisted(() => ({ pending: false, error: null as unknown, data: null as unknown }));
 vi.mock('../../../apps/desktop/src/hooks/useCloud', () => ({
-  useAccount: () => account,
-  useCommandAction: () => ({ pending: false, error: null, clearError: () => {}, run: () => {} }),
+  storeAccount: () => {},
+  useCommandAction: () => ({ ...action, clearError: () => {}, run: () => {} }),
 }));
 
-const html = () => renderToStaticMarkup(createElement(SignInApp));
-beforeEach(() => { account.data = { state: 'signedOut', email: null }; account.error = null; });
+const sources = import.meta.glob<string>('../../../apps/desktop/src/**/*.{ts,tsx}', { query: '?raw', import: 'default', eager: true });
 
-describe('the sign-in window', () => {
-  it('asks for an address and a password, or offers to create an account', () => {
-    expect(html().match(/<input/g)).toHaveLength(2);
-    expect(html()).toMatch(/<h1[^>]*>Sign in</);
-    expect(html()).toContain('Create an account');
+describe('signing in from the app', () => {
+  beforeEach(() => { action.error = null; });
+
+  it('is one button, which says that the browser opens', () => {
+    const html = renderToStaticMarkup(createElement(SignInButton));
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(html).toContain('Sign in');
+    expect(html).toContain('browser');
   });
 
-  it('after a sign-in expired, is about that account and no other', () => {
-    account.data = { state: 'sessionExpired', email: 'sam@studio.example' };
-    expect(html()).toContain('value="sam@studio.example"');
-    expect(html()).toContain('Sign in again');
-    expect(html()).not.toContain('Create an account');
-  });
-
-  it('waits for who that is, but not when it can’t be read', () => {
-    account.data = undefined;
-    expect(html()).toBe('');
-    account.error = new Error('No answer');
-    expect(html()).toMatch(/<h1[^>]*>Sign in</);
+  it('never asks for a password or makes an account in the app', () => {
+    expect(Object.keys(sources).length).toBeGreaterThan(50);
+    const asking = Object.entries(sources).filter(([, text]) => /PasswordInput|type="password"|autoComplete="(current|new)-password"|sign_up|Create an account/.test(text));
+    expect(asking.map(([file]) => file)).toEqual([]);
   });
 });

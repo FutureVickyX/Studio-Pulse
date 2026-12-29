@@ -159,7 +159,7 @@ fn nothing_is_shown_signed_out_or_without_a_workspace() {
     core.set_recording(Some(open(&w)));
     assert_eq!(core.share_live(), ShareOutcome::Skipped);
 
-    w.account.sign_in(EMAIL, PASSWORD).unwrap(); // no memberships: nothing selected
+    w.sign_in(EMAIL).unwrap(); // no memberships: nothing selected
     core.set_recording(Some(open(&w)));
     assert_eq!(core.share_live(), ShareOutcome::Skipped);
     assert!(shown(&w).is_empty());

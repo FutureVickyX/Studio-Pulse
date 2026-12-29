@@ -191,7 +191,8 @@ through the publishable key, as those users.
 
 ## 4. Build the desktop app against the project
 
-The desktop app needs only the two public values, embedded at build time:
+The desktop app needs only the two public values, and the address of the website, where signing in
+happens ([workspace.md §3.3](workspace.md#33-link-the-desktop-app-to-it)), embedded at build time:
 
 ```powershell
 $env:STUDIO_PULSE_SUPABASE_URL = "https://<project-ref>.supabase.co"
@@ -199,12 +200,15 @@ $env:STUDIO_PULSE_SUPABASE_URL = "https://<project-ref>.supabase.co"
 ```powershell
 $env:STUDIO_PULSE_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_…"
 ```
+```powershell
+$env:STUDIO_PULSE_WORKSPACE_URL = "https://workspace.example.com"
+```
 ```bash
 npm run build
 ```
 
 Without them the app still builds and tracks normally. **Settings › Profile** then says signing in
-isn't available in this build. Debug builds also read the two variables at runtime.
+isn't available in this build. Debug builds also read the variables at runtime.
 
 ## 5. Security model
 
@@ -269,7 +273,8 @@ isn't available in this build. Debug builds also read the two variables at runti
   the task and refuses new time on archived projects and tasks. When a task moves to another
   project, a `SECURITY DEFINER` trigger moves every entry attributed to it along (migration 9),
   so time always counts on the task's project. Members can delete their own entries.
-- **Tokens stay out of the webview.** The desktop signs in from Rust. The refresh token is stored
+- **Tokens stay out of the webview.** Signing in happens on the website, which hands the app a session of
+  its own ([architecture.md §7](architecture.md)). The app's Rust side takes it. The refresh token is stored
   in **Windows Credential Manager** (`Studio Pulse/supabase/<project-ref>`); the access token stays
   in memory. The UI only receives status snapshots.
 
@@ -497,8 +502,8 @@ Phase 2B (`tests/integration/supabase/collaboration.test.ts` and the updated sui
 
 | Symptom | Cause |
 | --- | --- |
-| "Signing in isn't available in this build" | Build without `STUDIO_PULSE_SUPABASE_URL` / `…_PUBLISHABLE_KEY`, or the key was rejected (the message says why) |
-| "Confirm your email address before signing in" | The project requires email confirmation |
+| "Signing in isn't available in this build" | Build without `STUDIO_PULSE_SUPABASE_URL` / `…_PUBLISHABLE_KEY` or `STUDIO_PULSE_WORKSPACE_URL`, or the key was rejected (the app's log says why) |
+| "Confirm your email address first: open the link in the email we sent you." on the website | The project requires email confirmation |
 | "That code isn't valid" with the right code | Signed in with another address than the invited one, or the invitation expired, was cancelled or had ten tries. Sign in with the invited address, or make a new invitation |
 | "You're offline" or "The server isn't accepting uploads" on the Profile page | Offline or project paused; retries continue automatically |
 | "Couldn't finish signing out" | Windows Credential Manager or the local database refused a change. You are still signed in; try again |

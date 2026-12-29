@@ -10,8 +10,8 @@ use std::time::Duration;
 
 use serde_json::{json, Value};
 use studio_pulse_lib::cloud::api::{
-    EntryOutcome, LiveInterval, RemoteApi, RemoteError, RemoteTimeEntry, SignUpOutcome,
-    TimeEntryVisibility, WorkspaceRole,
+    EntryOutcome, LiveInterval, RemoteApi, RemoteError, RemoteTimeEntry, TimeEntryVisibility,
+    WorkspaceRole,
 };
 use studio_pulse_lib::cloud::config::SupabaseConfig;
 use studio_pulse_lib::cloud::http::SupabaseHttp;
@@ -19,7 +19,6 @@ use studio_pulse_lib::tracker::IntervalKind;
 
 const KEY: &str = "sb_publishable_stub_key_123";
 const ACCESS: &str = "eyJ-stub-access-token";
-const PASSWORD: &str = "hunter2-correct-horse";
 
 /// One canned HTTP response.
 #[derive(Clone)]
@@ -220,15 +219,11 @@ fn sample_entry(id: &str) -> RemoteTimeEntry {
 // ---- Auth -----------------------------------------------------------------------------------
 
 #[test]
-fn sign_in_posts_the_password_grant_and_parses_the_session() {
+fn refresh_posts_the_refresh_token_and_maps_rejection_to_unauthorized() {
     let stub = Stub::serve(vec![reply(200, session_json())]);
     let before = chrono::Utc::now().timestamp_millis();
-    let session = stub
-        .http()
-        .sign_in_with_password("ada@example.com", PASSWORD)
-        .unwrap();
+    let session = stub.http().refresh_session("stub-refresh-0").unwrap();
     let after = chrono::Utc::now().timestamp_millis();
-
     assert_eq!(session.access_token, ACCESS);
     assert_eq!(session.refresh_token, "stub-refresh-1");
     assert_eq!(session.user.id, "0190a7f0-0000-7000-8000-000000000001");
@@ -237,116 +232,6 @@ fn sign_in_posts_the_password_grant_and_parses_the_session() {
     assert!(session.expires_at_ms >= before + 3_600_000);
     assert!(session.expires_at_ms <= after + 3_600_000);
     assert!(!format!("{session:?}").contains(ACCESS));
-
-    let request = stub.single();
-    assert_public_request(&request);
-    assert_eq!(request.target, "/auth/v1/token?grant_type=password");
-    assert_eq!(
-        request.json(),
-        json!({ "email": "ada@example.com", "password": PASSWORD })
-    );
-}
-
-#[test]
-fn sign_in_failures_map_to_account_errors() {
-    let cases = [
-        (
-            raw(
-                400,
-                r#"{"code":400,"error_code":"invalid_credentials","msg":"Invalid login credentials"}"#,
-            ),
-            RemoteError::InvalidCredentials,
-        ),
-        (
-            raw(
-                400,
-                r#"{"error":"invalid_grant","error_description":"Invalid login credentials"}"#,
-            ),
-            RemoteError::InvalidCredentials,
-        ),
-        (
-            raw(
-                400,
-                r#"{"code":400,"error_code":"email_not_confirmed","msg":"Email not confirmed"}"#,
-            ),
-            RemoteError::EmailNotConfirmed,
-        ),
-        (
-            Canned {
-                status: 429,
-                headers: vec![("Retry-After", "12".into())],
-                body: r#"{"error_code":"over_request_rate_limit"}"#.into(),
-            },
-            RemoteError::RateLimited {
-                retry_after_ms: Some(12_000),
-            },
-        ),
-        (
-            raw(502, "<html>bad gateway</html>"),
-            RemoteError::Server(502),
-        ),
-    ];
-    for (canned, expected) in cases {
-        let stub = Stub::serve(vec![canned]);
-        let err = stub
-            .http()
-            .sign_in_with_password("ada@example.com", PASSWORD)
-            .unwrap_err();
-        assert_eq!(err, expected);
-        assert!(!err.to_string().contains(PASSWORD));
-        stub.finish();
-    }
-}
-
-#[test]
-fn sign_up_sends_the_display_name_and_detects_confirmation() {
-    // Email confirmation on: GoTrue answers with the user only.
-    let stub = Stub::serve(vec![reply(
-        200,
-        json!({ "id": "0190a7f0-0000-7000-8000-000000000002", "email": "bo@example.com",
-                "confirmation_sent_at": "2026-10-17T10:00:00Z" }),
-    )]);
-    let outcome = stub
-        .http()
-        .sign_up("bo@example.com", PASSWORD, "Bo")
-        .unwrap();
-    assert_eq!(outcome, SignUpOutcome::ConfirmationRequired);
-    let request = stub.single();
-    assert_public_request(&request);
-    assert_eq!(request.target, "/auth/v1/signup");
-    assert_eq!(
-        request.json(),
-        json!({ "email": "bo@example.com", "password": PASSWORD,
-                "data": { "display_name": "Bo" } })
-    );
-
-    // Confirmation off: a session comes back.
-    let stub = Stub::serve(vec![reply(200, session_json())]);
-    let outcome = stub
-        .http()
-        .sign_up("ada@example.com", PASSWORD, "Ada")
-        .unwrap();
-    assert!(matches!(outcome, SignUpOutcome::SignedIn(s) if s.access_token == ACCESS));
-    stub.finish();
-
-    // Already registered.
-    let stub = Stub::serve(vec![raw(
-        422,
-        r#"{"code":422,"error_code":"user_already_exists","msg":"User already registered"}"#,
-    )]);
-    let err = stub
-        .http()
-        .sign_up("ada@example.com", PASSWORD, "Ada")
-        .unwrap_err();
-    assert!(matches!(err, RemoteError::Rejected(m) if m.contains("already exists")));
-    stub.finish();
-}
-
-#[test]
-fn refresh_posts_the_refresh_token_and_maps_rejection_to_unauthorized() {
-    let stub = Stub::serve(vec![reply(200, session_json())]);
-    let session = stub.http().refresh_session("stub-refresh-0").unwrap();
-    assert_eq!(session.refresh_token, "stub-refresh-1");
     let request = stub.single();
     assert_public_request(&request);
     assert_eq!(request.target, "/auth/v1/token?grant_type=refresh_token");
@@ -700,13 +585,11 @@ fn an_unreachable_server_is_a_network_error_without_details() {
         SupabaseConfig::validate(&format!("http://127.0.0.1:{port}"), KEY).unwrap(),
     )
     .unwrap();
-    let err = http
-        .sign_in_with_password("ada@example.com", PASSWORD)
-        .unwrap_err();
+    let err = http.refresh_session("stub-refresh-0").unwrap_err();
     assert!(matches!(err, RemoteError::Network(_)), "{err:?}");
     assert!(err.is_transient());
     let text = err.to_string();
-    for secret in [PASSWORD, KEY, "127.0.0.1", "ada@example.com"] {
+    for secret in ["stub-refresh-0", KEY, "127.0.0.1"] {
         assert!(!text.contains(secret), "{text}");
     }
 }
