@@ -10,13 +10,15 @@ branch: it is `release/desktop-installer` plus those two. Where this document sa
 
 **Update, 28 December:** 0.3.0 was built and installed. It links to the site's old address and asks for a
 second sign-in in the workspace window. That window is gone, too: the team pages now show inside the main
-one. The order matters, and each of the first three steps needs the owner's go-ahead:
+one.
 
-1. Apply `20261228150000_invitation_codes.sql`. The new site and app need it.
-2. Build and deploy the Edge function `workspace-session`, with JWT verification on
-   ([supabase.md](supabase.md)). Without it the team pages can't open in the app.
-3. Merge `fix/desktop-signed-out` into `main`, right after step 1: that publishes the site, and the old
-   one can't take the 6-digit codes made in between.
+**Update, 29 December:** steps 1 to 3 are done, with the owner's go-ahead. Don't repeat them. Start at step 4.
+
+1. Done: `20261228150000_invitation_codes.sql` is applied to studio-pulse-dev and frozen. A fix needs a new
+   migration.
+2. Done: the Edge function `workspace-session` is deployed, with JWT verification on. It refuses callers who
+   aren't signed in. No real sign-in has gone through it yet: check 16 (step 4) is the first.
+3. Done: `fix/desktop-signed-out` is merged into `main` as `5e265b5`, and the site is live.
 4. Build the installer from `origin/main` with a new version number (0.4.0 fits), back up from 0.3.0
    instead of 0.2.1, and run checks 16 to 19 of
    [testing.md §3](testing.md#3-manual-windows-verification-checklist).
