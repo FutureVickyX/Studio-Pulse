@@ -19,8 +19,10 @@ one.
 2. Done: the Edge function `workspace-session` is deployed, with JWT verification on. It refuses callers who
    aren't signed in. No real sign-in has gone through it yet: check 16 (step 4) is the first.
 3. Done: `fix/desktop-signed-out` is merged into `main` as `5e265b5`, and the site is live.
-4. Build the installer from `origin/main` with a new version number (0.4.0 fits), back up from 0.3.0
-   instead of 0.2.1, and run checks 16 to 19 of
+4. Build the installer from `origin/main` as version **0.3.5** (the owner's choice). `main` still says 0.2.1,
+   because the 0.3.0 number was never merged: set it in `apps/desktop/package.json`,
+   `apps/desktop/src-tauri/tauri.conf.json`, `Cargo.toml`, `Cargo.lock` and the root `package-lock.json`. Back up from 0.3.0 instead of
+   0.2.1, and run checks 16 to 19 of
    [testing.md §3](testing.md#3-manual-windows-verification-checklist).
 5. After installing over 0.3.0, have the owner use **Sign out everywhere else** on the website once
    (Settings › Security), then sign in to the desktop again. The old workspace window kept its own sign-in
