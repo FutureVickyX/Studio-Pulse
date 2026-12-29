@@ -1,17 +1,16 @@
 /** Invite people by email, one after the other. Used in the workspace setup and in Settings › Workspace. */
 
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import type { FormEvent } from 'react';
 import { flushSync } from 'react-dom';
 import type { StudioPulseClient } from '@studio-pulse/database';
-import { Banner, Button, CopyText, Field, IconUserPlus, Select, TextInput } from '@studio-pulse/ui';
+import { Banner, Button, Field, IconButton, IconCheck, IconCopy, IconUserPlus, Select, TextInput } from '@studio-pulse/ui';
 
 import { keys } from '../app/workspace';
 import * as api from '../lib/api';
 import { asProblem } from '../lib/errors';
 import type { Problem } from '../lib/errors';
-import { formatLongDate } from '../lib/format';
-import { ROLE_LABEL, validateEmail } from '../lib/model';
+import { ROLE_LABEL, formatInviteCode, validateEmail } from '../lib/model';
 import type { WorkspaceInfo } from '../lib/model';
 import { invalidate } from '../lib/store';
 
@@ -20,13 +19,6 @@ type InviteRole = 'member' | 'admin';
 /** Owners invite admins and members, admins invite members (the database checks it again). */
 export function inviteRoles(role: WorkspaceInfo['role']): readonly InviteRole[] {
   return role === 'owner' ? ['member', 'admin'] : role === 'admin' ? ['member'] : [];
-}
-
-export interface CreatedInvitation {
-  readonly email: string;
-  readonly role: InviteRole;
-  readonly token: string;
-  readonly expiresAt: string;
 }
 
 export function InviteForm({ client, workspaceId, role }: {
@@ -41,8 +33,8 @@ export function InviteForm({ client, workspaceId, role }: {
   const [touched, setTouched] = useState(false);
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
-  // Every code made here stays on screen, newest first: the server can't show one again.
-  const [created, setCreated] = useState<readonly CreatedInvitation[]>([]);
+  // Only the newest, so it is never unclear whose code is on screen.
+  const [created, setCreated] = useState<{ email: string; code: string } | null>(null);
   const roles = inviteRoles(role);
   const error = touched ? validateEmail(email) : null;
 
@@ -55,8 +47,8 @@ export function InviteForm({ client, workspaceId, role }: {
     setPending(true);
     setProblem(null);
     try {
-      const invitation = await api.createInvitation(client, workspaceId, email, as);
-      setCreated((earlier) => [{ email: email.trim(), role: as, ...invitation }, ...earlier]);
+      const { token } = await api.createInvitation(client, workspaceId, email, as);
+      setCreated({ email: email.trim(), code: token });
       setEmail('');
       setTouched(false);
       invalidate(keys.invitations(workspaceId));
@@ -84,30 +76,38 @@ export function InviteForm({ client, workspaceId, role }: {
         </div>
       </form>
       {problem ? <Banner tone={problem.kind === 'network' ? 'warning' : 'danger'} compact>{problem.message}</Banner> : null}
-      <span className="sp-visually-hidden" role="status">{created[0] ? `Invitation for ${created[0].email} created.` : ''}</span>
-      {created.length > 0 ? <InvitationCodes invitations={created} /> : null}
+      <span className="sp-visually-hidden" role="status">{created ? `Invitation for ${created.email} created.` : ''}</span>
+      {created ? <InvitationCode key={created.code} {...created} /> : null}
     </div>
   );
 }
 
-export function InvitationCodes({ invitations }: { invitations: readonly CreatedInvitation[] }) {
+/** The code to send, and nothing else on screen: the waiting invitations are listed in Settings. */
+export function InvitationCode({ email, code }: { email: string; code: string }) {
+  const [result, setResult] = useState<'copied' | 'failed' | null>(null);
+  useEffect(() => {
+    if (!result) return;
+    const timer = window.setTimeout(() => setResult(null), 2500);
+    return () => window.clearTimeout(timer);
+  }, [result]);
+
+  async function copy() {
+    try {
+      // Without the space it is shown with.
+      await navigator.clipboard.writeText(code);
+      setResult('copied');
+    } catch {
+      setResult('failed');
+    }
+  }
+
   return (
-    <section className="web-invite__codes" aria-label="Invitation codes">
-      <p>
-        <strong>Copy each code and send it yourself.</strong> Studio Pulse doesn’t email it, and it can’t be shown again after you leave this page.
-      </p>
-      <ul>
-        {invitations.map((invitation) => (
-          <li key={invitation.token} className="web-invite__code">
-            <p>
-              {invitation.email}{' '}
-              <span className="web-invite__note">{ROLE_LABEL[invitation.role]}, valid until {formatLongDate(invitation.expiresAt)}</span>
-            </p>
-            <CopyText value={invitation.token} label={`invitation code for ${invitation.email}`} />
-          </li>
-        ))}
-      </ul>
-      <p className="web-invite__note">A code works once. They sign in with the address above it and enter it under Join workspace, or in Settings › Profile if they already have a workspace.</p>
-    </section>
+    <div className="sp-copy web-invite__code">
+      <code>{formatInviteCode(code)}</code>
+      <IconButton label={`Copy the invitation code for ${email}`} icon={result === 'copied' ? <IconCheck size={16} /> : <IconCopy size={16} />} onClick={() => void copy()} />
+      <span className={result === 'failed' ? 'sp-copy__failed' : 'sp-visually-hidden'} role="status">
+        {result === 'copied' ? 'Copied' : result === 'failed' ? 'Couldn’t copy. Select the code instead.' : ''}
+      </span>
+    </div>
   );
 }

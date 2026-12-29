@@ -73,7 +73,8 @@ pub struct WorkspaceSummary {
     pub time_entry_visibility: TimeEntryVisibility,
 }
 
-/// Serialized shape = `InvitationCreated` in shared-types. `Debug` never prints the token.
+/// Serialized shape = `InvitationCreated` in shared-types. `token` is the 6-digit code to pass on;
+/// `Debug` never prints it.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct InvitationCreated {
@@ -89,6 +90,25 @@ impl std::fmt::Debug for InvitationCreated {
             .field("invitation_id", &self.invitation_id)
             .field("token", &"<redacted>")
             .field("expires_at", &self.expires_at)
+            .finish()
+    }
+}
+
+/// A one-time sign-in to the team workspace (apps/web) for the account that asked. Whoever holds
+/// the hash can use it: it is never logged, and `Debug` never prints it. Serialized shape =
+/// `WorkspacePass` in shared-types.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkspaceSession {
+    pub token_hash: String,
+    pub user_id: String,
+}
+
+impl std::fmt::Debug for WorkspaceSession {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WorkspaceSession")
+            .field("token_hash", &"<redacted>")
+            .field("user_id", &self.user_id)
             .finish()
     }
 }
@@ -215,8 +235,9 @@ pub trait RemoteApi: Send + Sync {
     /// RPC `create_workspace(p_name)`. Returns the new workspace id.
     fn create_workspace(&self, access_token: &str, name: &str) -> Result<String, RemoteError>;
 
-    /// RPC `accept_invitation(p_token)`. Returns the workspace id.
-    fn accept_invitation(&self, access_token: &str, token: &str) -> Result<String, RemoteError>;
+    /// RPC `join_workspace(p_code)`: the workspace id. A code that is wrong, expired, cancelled or
+    /// locked after too many tries is [`RemoteError::Rejected`].
+    fn accept_invitation(&self, access_token: &str, code: &str) -> Result<String, RemoteError>;
 
     /// RPC `create_invitation(p_workspace_id, p_email, p_role)`.
     fn create_invitation(
@@ -249,4 +270,7 @@ pub trait RemoteApi: Send + Sync {
     /// REST `DELETE /rest/v1/time_entries?id=in.(…)` as the user. RLS limits it to the user's
     /// own rows; ids that are not there are ignored.
     fn delete_time_entries(&self, access_token: &str, ids: &[String]) -> Result<(), RemoteError>;
+
+    /// Edge function `POST /functions/v1/workspace-session`: a one-time sign-in to the workspace.
+    fn workspace_session(&self, access_token: &str) -> Result<WorkspaceSession, RemoteError>;
 }

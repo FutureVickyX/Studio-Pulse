@@ -28,6 +28,9 @@ async function shapes() {
   const invited = await client.rpc('create_invitation', { p_workspace_id: workspaceId, p_email: 'a@example.com' });
   type _Invite = Assert<Equals<NonNullable<typeof invited.data>[number]['token'], string>>;
 
+  await client.rpc('enter_invitation_code', { p_code: '000000' });
+  const joined = await client.rpc('join_workspace');
+  type _Joined = Assert<Equals<typeof joined.data, string | null>>;
   const accepted = await client.rpc('accept_invitation', { p_token: 'x' });
   type _Accepted = Assert<Equals<typeof accepted.data, string | null>>;
 
@@ -50,7 +53,7 @@ async function shapes() {
   // @ts-expect-error not an enum value
   void client.rpc('set_time_entry_visibility', { p_workspace_id: workspaceId, p_visibility: 'everyone' });
 
-  return [] as unknown as [_Sync, _Mine, _Created, _Invite, _Accepted, _Kind, _Active, _Reason, _Note];
+  return [] as unknown as [_Sync, _Mine, _Created, _Invite, _Joined, _Accepted, _Kind, _Active, _Reason, _Note];
 }
 
 /** The payload type matches what the SQL function reads (camelCase keys, no server-owned fields). */

@@ -9,9 +9,16 @@ import { MEASUREMENTS } from '../../lib/analytics';
 import type { ProjectProgressRow, TaskProgressSummary } from '../../lib/analytics';
 
 import type { SourceState } from './models';
-import { CardBody, PrivacyNote } from './shared';
+import { CardBody, DataTable, PrivacyNote } from './shared';
+import type { TableColumn } from './shared';
 import { TaskProgressCard } from './TaskCards';
-import { ProjectProgressTable } from './TimeCards';
+
+const PROGRESS_COLUMNS: ReadonlyArray<TableColumn<ProjectProgressRow>> = [
+  { id: 'project', header: 'Project', rowHeader: true, cell: (row) => row.label },
+  { id: 'done', header: 'Tasks done', title: 'Done of all tasks, current status', align: 'end', cell: (row) => `${row.tasksDone} of ${row.tasksTotal}` },
+  { id: 'review', header: 'In review', align: 'end', cell: (row) => row.inReview },
+  { id: 'overdue', header: 'Overdue', title: 'Not done, due before today', align: 'end', cell: (row) => row.overdue },
+];
 
 export interface WorkspacePrivatePanelProps {
   /** `privacyNote(workspace)`. */
@@ -49,7 +56,7 @@ export function WorkspacePrivatePanel({ note, tasks, progress, projectRows, onSh
             emptyText="Projects appear here once they have tasks."
             emptyIcon={<IconProjects size={20} />}
           >
-            <ProjectProgressTable rows={projectRows} showTime={false} caption="Projects: task progress" captionHidden />
+            <DataTable caption="Projects: task progress" captionHidden columns={PROGRESS_COLUMNS} rows={projectRows} rowKey={(row) => row.key} />
             <p className="web-footnote">{MEASUREMENTS.taskProgress}</p>
           </CardBody>
         </Card>

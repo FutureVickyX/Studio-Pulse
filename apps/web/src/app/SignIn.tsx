@@ -12,6 +12,7 @@ import type { StudioPulseClient } from '@studio-pulse/database';
 import { Banner, BrandMark, Button, PasswordInput, Tabs, TextInput } from '@studio-pulse/ui';
 
 import arrowBackUrl from '../assets/arrow-back.svg';
+import { forgetSignInLink, signInLink } from '../lib/signInLink';
 import { asProblem } from '../lib/errors';
 import type { Problem } from '../lib/errors';
 import { validateEmail, validateName } from '../lib/model';
@@ -35,6 +36,7 @@ export function SignIn({ client }: { client: StudioPulseClient }) {
   const [pending, setPending] = useState(false);
   const [problem, setProblem] = useState<Problem | null>(null);
   const [checkEmail, setCheckEmail] = useState(false);
+  const link = signInLink();
   const [touched, setTouched] = useState(false);
 
   const emailError = touched ? validateEmail(email) : null;
@@ -81,6 +83,7 @@ export function SignIn({ client }: { client: StudioPulseClient }) {
       if (mode === 'signIn') {
         const { error } = await client.auth.signInWithPassword({ email: email.trim(), password });
         if (error) setProblem(asProblem(error));
+        else forgetSignInLink();
       } else {
         const { data, error } = await client.auth.signUp({
           email: email.trim(),
@@ -88,8 +91,8 @@ export function SignIn({ client }: { client: StudioPulseClient }) {
           options: {
             data: { display_name: name.trim() },
             // The confirmation link leads back to this address when it is in the project's Redirect
-            // URLs (otherwise to the Site URL). The origin only: the session arrives as a #fragment,
-            // which a #/route in the address would break.
+            // URLs (otherwise to the Site URL). The origin only: the answer arrives as a #fragment,
+            // which a #/route in the address would break (lib/signInLink.ts).
             emailRedirectTo: window.location.origin,
           },
         });
@@ -134,6 +137,12 @@ export function SignIn({ client }: { client: StudioPulseClient }) {
               {checkEmail ? (
                 <Banner tone="success" title="Check your inbox">
                   We sent a confirmation link to {email.trim()}. Open it, then sign in here.
+                </Banner>
+              ) : link === 'confirmed' ? (
+                <Banner tone="success" title="Your email address is confirmed">Sign in to continue.</Banner>
+              ) : link === 'failed' ? (
+                <Banner tone="warning" title="That link no longer works">
+                  It was used already or is too old. Try signing in: your address may be confirmed.
                 </Banner>
               ) : null}
               {problem ? <Banner tone={problem.kind === 'network' ? 'warning' : 'danger'}>{problem.message}</Banner> : null}

@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { addDays, startOfLocalDay } from '@studio-pulse/time-engine';
 
 import * as api from '../lib/api';
-import type { MySession, MySessionsQuery } from '../lib/api';
+import type { MySession, MySessionsPageQuery, MySessionsQuery } from '../lib/api';
 import {
   ALL,
   ALL_PROJECTS,
@@ -43,7 +43,7 @@ import {
   majorTools,
   memberItems,
   mySessionsKey,
-  periodSeries,
+  newestSessionsKey,
   previousPeriodParams,
   previousReferenceShort,
   previousReferenceText,
@@ -80,12 +80,13 @@ import {
 import type {
   AnalyticsPreferences,
   AnalyticsView as ViewKind,
+  ApplicationItem,
   BucketChoice,
-  PeriodPoint,
   ProjectFilter,
   ProjectFilterMeta,
   RangeChoice,
   ReportBucket,
+  ReportLabels,
   ReportRange,
   ReportRow,
   SummaryExportInput,
@@ -117,19 +118,22 @@ import {
   ProjectsCard,
   RecentSessionsCard,
   ReportSettingsDialog,
+  SESSIONS_PER_PAGE,
+  SessionPageRows,
   SummaryTiles,
   TaskProgressCard,
   TimeByTaskCard,
   TimeZoneNotice,
   WorkspacePrivatePanel,
   dayTimeline,
+  newestSessions,
+  sessionGroups,
+  sessionPage,
   sessionRows,
   taskListItems,
 } from './analytics';
-import type { ActivityTimelineState, ExportKind, PreviousReference, SourceState, TimeOfFilter, ToolsOverTimeState } from './analytics';
+import type { ActivityTimelineState, ExportKind, PreviousReference, SessionGroup, SourceState, TimeOfFilter, ToolsOverTimeState } from './analytics';
 
-/** Sessions per page of the Recent sessions list. */
-const SESSIONS_PAGE = 20;
 /** A single day's timeline reads at most this many sessions. */
 const TIMELINE_MAX = 2_000;
 
@@ -140,8 +144,7 @@ const BROWSER_ZONE = isReportTimeZone(TIME_ZONE) ? TIME_ZONE : 'UTC';
 
 const NO_IDS: readonly string[] = [];
 const NO_ROWS: readonly ReportRow[] = [];
-const NO_POINTS: readonly PeriodPoint[] = [];
-const NO_SESSIONS: readonly MySession[] = [];
+const NO_NEWEST: ReadonlyMap<string, readonly MySession[]> = new Map();
 const MY_WORK_EXPORTS: readonly ExportKind[] = ['summary-csv', 'summary-json', 'sessions-csv', 'sessions-json'];
 const WORKSPACE_EXPORTS: readonly ExportKind[] = ['summary-csv', 'summary-json'];
 const EXPORT_NAME: Readonly<Record<ExportKind, string>> = {
@@ -223,12 +226,63 @@ interface ReportContext {
   readonly rangeLabel: string;
 }
 
-/** Later pages of the session list: they belong to one first page and go when it is read again. */
-interface MoreSessions {
-  readonly base: readonly MySession[];
-  readonly pages: readonly MySession[];
-  /** The last page was short: there are no more. */
-  readonly done: boolean;
+/** Recent sessions' applications, with the newest sessions of each. */
+interface ListedSessions {
+  readonly applications: readonly ApplicationItem[];
+  readonly newest: ReadonlyMap<string, readonly MySession[]>;
+}
+
+/** Which page of applications is shown and which rows are open, for one range and one set of filters. */
+interface SessionsPlace {
+  readonly key: string;
+  readonly page: number;
+  readonly open: readonly string[];
+}
+
+// ---------------------------------------------------------------------------------------------
+// Recent sessions: an opened application
+// ---------------------------------------------------------------------------------------------
+
+interface ApplicationSessionsProps {
+  id: string;
+  group: SessionGroup;
+  /** Its newest sessions, already here: at least the first page. */
+  newest: readonly MySession[];
+  query: MySessionsQuery;
+  labels: ReportLabels;
+  timeZone: string;
+  today: string;
+}
+
+/** An application's own sessions, ten at a time: each further page is read when it is asked for. */
+function ApplicationSessions({ id, group, newest, query, labels, timeZone, today }: ApplicationSessionsProps) {
+  const { client } = useWorkspace();
+  // Where each page after the first begins: after the last session of the page before it.
+  const [starts, setStarts] = useState<readonly NonNullable<MySessionsPageQuery['before']>[]>([]);
+  const before = starts[starts.length - 1];
+  const pageQuery = before ? { ...query, applicationId: group.applicationId, before, limit: SESSIONS_PER_PAGE + 1 } : null;
+  const later = useQuery(pageQuery ? mySessionsKey(pageQuery) : null, () => (pageQuery ? api.listMySessions(client, pageQuery) : Promise.resolve([])));
+  // Until a page is here, or when it can't be read, the one before it stays.
+  const shown = useShown('sessions', before ? later.data : newest, starts.length, true) ?? { data: newest, context: 0, stale: true };
+  const page = sessionPage(shown.data, shown.context, group.sessions);
+  const last = page.sessions[page.sessions.length - 1];
+  return (
+    <SessionPageRows
+      id={id}
+      application={group.application}
+      rows={sessionRows(page.sessions, labels, { timeZone, today })}
+      page={page}
+      onPrevious={() => setStarts(starts.slice(0, shown.context - 1))}
+      onNext={() => {
+        if (later.problem) void later.reload();
+        else if (last) setStarts([...starts.slice(0, shown.context), { startedAt: last.started_at, id: last.id }]);
+      }}
+      loading={false}
+      problem={later.problem}
+      onRetry={() => void later.reload()}
+      stale={shown.stale && later.problem === null}
+    />
+  );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -477,10 +531,6 @@ function AnalyticsPage({ shortcut, onConsumed, onReports }: AnalyticsProps) {
   // --- Time view models (each memoized: an unrelated change does not redraw the charts).
   const totals = useMemo(() => (parts ? reportTotals(parts.total) : null), [parts]);
   const unattributed = useMemo(() => (parts ? unattributedTime(parts.projects) : null), [parts]);
-  const points = useMemo(
-    () => (parts && shown ? periodSeries(parts.periods, shown.context) : NO_POINTS),
-    [parts, shown],
-  );
   const toolData = toolReports.data;
   const toolChart = useMemo(() => {
     if (!summaryData || !tools) return undefined;
@@ -539,18 +589,17 @@ function AnalyticsPage({ shortcut, onConsumed, onReports }: AnalyticsProps) {
     () => (taskList ? summarizeTaskProgress(taskList, { ...taskSelection, today }) : null),
     [taskList, taskSelection, today],
   );
-  const timeProjectRows = scope.showsTime ? (parts?.projects ?? NO_ROWS) : null;
   const progressRows = useMemo(
     () =>
       projectProgressRows({
         projects: projectList ?? [],
         tasks: taskList ?? [],
         selection: taskSelection,
-        projectRows: timeProjectRows,
+        projectRows: null,
         labels,
         today,
       }),
-    [projectList, taskList, taskSelection, timeProjectRows, labels, today],
+    [projectList, taskList, taskSelection, labels, today],
   );
   const deadlines = useMemo(
     () => (view === 'mine' && taskList ? taskListItems(upcomingDeadlines(taskList, { ...taskSelection, today }), projectList ?? null, ANALYTICS_ROUTE) : []),
@@ -564,8 +613,8 @@ function AnalyticsPage({ shortcut, onConsumed, onReports }: AnalyticsProps) {
     [view, projectList, taskList, me, parts, projectFilter],
   );
 
-  // --- Recent sessions (My work; the viewer's own rows only). Page 1 is cached; later pages are
-  // kept here and go when page 1 is asked again.
+  // --- Recent sessions (My work; the viewer's own rows only), one row per application. The
+  // applications, their counts and their totals are the report's; the sessions are read by application.
   const startIso = useMemo(() => new Date(range.startMs).toISOString(), [range.startMs]);
   const endIso = useMemo(() => new Date(range.endMs).toISOString(), [range.endMs]);
   // The list follows the page's Project and Application filters, like the figures around it;
@@ -575,57 +624,46 @@ function AnalyticsPage({ shortcut, onConsumed, onReports }: AnalyticsProps) {
     () => (view === 'mine' ? { workspaceId, userId: me, startIso, endIso, ...sessionFilters } : null),
     [view, workspaceId, me, startIso, endIso, sessionFilters],
   );
-  const firstPage = useQuery(sessionsQuery ? mySessionsKey({ ...sessionsQuery, limit: SESSIONS_PAGE }) : null, () =>
-    sessionsQuery ? api.listMySessions(client, { ...sessionsQuery, limit: SESSIONS_PAGE }) : Promise.resolve([]),
+  // The page's own report, unless "Only unattributed" narrows the list.
+  const sessionsParams = useMemo(
+    () => (params && sessionsQuery ? { ...params, unattributed: sessionsQuery.unattributedOnly === true } : null),
+    [params, sessionsQuery],
   );
-  const shownSessions = useShown('mine', firstPage.data, null, firstPage.problem === null);
-  const [more, setMore] = useState<MoreSessions | null>(null);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [moreProblem, setMoreProblem] = useState<Problem | null>(null);
-  const currentBase = useRef<readonly MySession[] | undefined>(undefined);
-  const firstPageRows = firstPage.data;
-  useEffect(() => {
-    currentBase.current = firstPageRows;
-    setLoadingMore(false);
-    setMoreProblem(null);
-  }, [firstPageRows]);
-
-  const baseSessions = shownSessions?.data ?? NO_SESSIONS;
-  const laterSessions = more !== null && more.base === baseSessions ? more : null;
-  const sessions = useMemo(
-    () => (laterSessions ? [...baseSessions, ...laterSessions.pages] : baseSessions),
-    [baseSessions, laterSessions],
+  const sessionsReport = useQuery(sessionsParams ? analyticsSummaryKey(sessionsParams) : null, () =>
+    sessionsParams ? api.analyticsSummary(client, sessionsParams) : Promise.resolve([]),
   );
-  const sessionsStale = shownSessions?.stale ?? false;
-  const hasMoreSessions = !sessionsStale && (laterSessions ? !laterSessions.done : baseSessions.length === SESSIONS_PAGE);
-  // "Show more" reached the end (not a first page that was short anyway).
-  const allSessionsShown = !sessionsStale && laterSessions !== null && laterSessions.done;
-  const sessionTable = useMemo(() => sessionRows(sessions, labels, { timeZone, today }), [sessions, labels, timeZone, today]);
-
-  const showMoreSessions = useCallback(async () => {
-    const last = sessions[sessions.length - 1];
-    if (!sessionsQuery || firstPageRows === undefined || !last) return;
-    const base = firstPageRows;
-    setLoadingMore(true);
-    setMoreProblem(null);
-    try {
-      const page = await api.listMySessions(client, {
-        ...sessionsQuery,
-        before: { startedAt: last.started_at, id: last.id },
-        limit: SESSIONS_PAGE,
-      });
-      if (currentBase.current !== base) return;
-      setMore({ base, pages: [...sessions.slice(base.length), ...page], done: page.length < SESSIONS_PAGE });
-      setAnnouncement(page.length === 0 ? 'No more sessions.' : `${page.length} more ${page.length === 1 ? 'session' : 'sessions'} loaded.`);
-    } catch (error) {
-      if (currentBase.current === base) setMoreProblem(asProblem(error));
-    } finally {
-      if (currentBase.current === base) setLoadingMore(false);
-    }
-  }, [client, sessions, sessionsQuery, firstPageRows]);
-  const reloadFirstPage = firstPage.reload;
-  const retrySessions = useCallback(() => void reloadFirstPage(), [reloadFirstPage]);
-  const onShowMore = useCallback(() => void showMoreSessions(), [showMoreSessions]);
+  const sessionsReportData = sessionsReport.data;
+  const sessionApplications = useMemo(
+    () => (sessionsReportData ? applicationItems(splitReport(sessionsReportData).applications) : null),
+    [sessionsReportData],
+  );
+  const sessionApplicationIds = useMemo(() => sessionApplications?.map((item) => item.applicationId).sort() ?? NO_IDS, [sessionApplications]);
+  const newest = useQuery(sessionsQuery && sessionApplications ? newestSessionsKey(sessionsQuery, sessionApplicationIds) : null, () =>
+    sessionsQuery ? newestSessions(client, sessionsQuery, sessionApplications ?? []) : Promise.resolve(NO_NEWEST),
+  );
+  const newestData = newest.data;
+  const listed = useMemo<ListedSessions | undefined>(
+    () => (sessionApplications && newestData ? { applications: sessionApplications, newest: newestData } : undefined),
+    [sessionApplications, newestData],
+  );
+  const sessionsProblem = sessionsReport.problem ?? newest.problem;
+  const shownSessions = useShown('mine', listed, sessionsQuery, sessionsProblem === null);
+  const groups = useMemo(
+    () => (shownSessions ? sessionGroups(shownSessions.data.applications, shownSessions.data.newest, labels, { timeZone, today }) : []),
+    [shownSessions, labels, timeZone, today],
+  );
+  const reloadSessionsReport = sessionsReport.reload;
+  const reloadNewest = newest.reload;
+  const retrySessions = () => {
+    if (sessionsReport.problem) void reloadSessionsReport();
+    if (newest.problem) void reloadNewest();
+  };
+  // Another range or filter starts on the first page with every row closed.
+  const placeKey = sessionsQuery ? mySessionsKey(sessionsQuery) : '';
+  const [savedPlace, setPlace] = useState<SessionsPlace | null>(null);
+  const place = savedPlace?.key === placeKey ? savedPlace : { key: placeKey, page: 0, open: NO_IDS };
+  const toggleSessions = (id: string) =>
+    setPlace({ ...place, open: place.open.includes(id) ? place.open.filter((other) => other !== id) : [...place.open, id] });
 
   // --- A single day in My work: that day's timeline instead of a one-point chart. It follows the
   // page's filters, like the figures around it (not the card's "Only unattributed").
@@ -924,13 +962,12 @@ function AnalyticsPage({ shortcut, onConsumed, onReports }: AnalyticsProps) {
                 who={who}
                 loading={timeLoading}
                 stale={stale}
-                points={points}
+                hasTime={(totals?.foregroundMs ?? 0) > 0}
                 tools={toolsState}
                 bucket={shownBucket}
                 bucketChoice={prefs.bucket}
                 bucketOptions={bucketOptions}
                 onBucketChange={changeBucket}
-                today={today}
                 rangeLabel={shownRangeLabel}
                 timeline={timeline}
               />
@@ -967,8 +1004,6 @@ function AnalyticsPage({ shortcut, onConsumed, onReports }: AnalyticsProps) {
                   loading={timeLoading}
                   stale={stale}
                   items={projectBars}
-                  progressRows={progressRows}
-                  tasks={listsSource}
                   attributeHref={view === 'mine' ? TIME_HREF : null}
                 />
               )}
@@ -986,22 +1021,35 @@ function AnalyticsPage({ shortcut, onConsumed, onReports }: AnalyticsProps) {
 
           {view === 'mine' ? (
             <RecentSessionsCard
-              rows={sessionTable}
+              groups={groups}
+              page={place.page}
+              onPageChange={(page) => setPlace({ ...place, page })}
+              open={place.open}
+              onToggle={toggleSessions}
+              renderSessions={(item, id) =>
+                shownSessions?.context ? (
+                  <ApplicationSessions
+                    key={mySessionsKey(shownSessions.context)}
+                    id={id}
+                    group={item}
+                    newest={shownSessions.data.newest.get(item.applicationId) ?? []}
+                    query={shownSessions.context}
+                    labels={labels}
+                    timeZone={timeZone}
+                    today={today}
+                  />
+                ) : null
+              }
               timeZone={timeZone}
-              loading={shownSessions === null && firstPage.problem === null}
-              problem={firstPage.problem}
+              loading={shownSessions === null && sessionsProblem === null}
+              problem={sessionsProblem}
               onRetry={retrySessions}
               onlyUnattributed={sessionFilters.unattributedOnly === true}
               onOnlyUnattributedChange={setOnlyUnattributed}
               showUnattributedToggle={projectFilter.kind === 'all'}
               projectName={projectFilter.kind === 'project' ? labels.project(projectFilter.id, false).label : null}
               applicationName={applicationId === null ? null : (selectedApplication?.name ?? applicationId)}
-              hasMore={hasMoreSessions}
-              allShown={allSessionsShown}
-              loadingMore={loadingMore}
-              onShowMore={onShowMore}
-              moreProblem={moreProblem}
-              stale={sessionsStale}
+              stale={shownSessions?.stale ?? false}
             />
           ) : scope.userIds === null && !timeFailed ? (
             <MembersCard loading={timeLoading} stale={stale} items={memberRows} rangeLabel={shownRangeLabel} />

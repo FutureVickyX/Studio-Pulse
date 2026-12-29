@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { AccountState, AccountStatus, SyncOverview, SyncPhase } from '@studio-pulse/shared-types';
+import type { AccountState, SyncOverview, SyncPhase } from '@studio-pulse/shared-types';
 
 import {
-  claimDismissKey,
-  claimPrompt,
-  claimQuestion,
   relativeTime,
   sidebarSyncLabel,
   uploadProblem,
+  waitingNote,
 } from '../../../apps/desktop/src/lib/sync';
 
 const PHASES: readonly SyncPhase[] = [
@@ -91,74 +89,25 @@ describe('relativeTime', () => {
   });
 });
 
-describe('claimPrompt (earlier history is uploaded only with explicit consent)', () => {
-  const USER = '00000000-0000-4000-8000-000000000001';
-
-  function account(overrides: Partial<AccountStatus> = {}): AccountStatus {
-    return {
-      state: 'signedIn',
-      configurationError: null,
-      userId: USER,
-      email: 'ada@studio.test',
-      displayName: 'Ada',
-      workspaces: [{ id: 'ws-1', name: 'Motion Team', role: 'owner', timeEntryVisibility: 'private' }],
-      syncWorkspaceId: 'ws-1',
-      ...overrides,
-    };
-  }
-
-  it('asks nothing when there is no unowned history', () => {
-    expect(claimPrompt(account(), overview('idle'))).toEqual({ kind: 'none' });
+describe('waitingNote (what becomes of time recorded before there was a workspace)', () => {
+  it('says beforehand that signing in and choosing a workspace uploads it', () => {
+    expect(waitingNote('signedOut', overview('needsSignIn', { unclaimedCount: 1234 }), { formatCount: () => '1,234' })).toBe(
+      '1,234 intervals recorded on this device will upload once you sign in and a workspace is chosen.',
+    );
+    expect(waitingNote('signedOut', overview('needsSignIn', { unclaimedCount: 1 }))).toMatch(/^1 interval recorded /);
   });
 
-  it('asks only while signed in', () => {
-    for (const state of ['notConfigured', 'signedOut', 'sessionExpired'] as const) {
-      expect(claimPrompt(account({ state }), overview('idle', { unclaimedCount: 5 })), state).toEqual({ kind: 'none' });
+  it('signed in, counts what the account recorded without a workspace too', () => {
+    expect(waitingNote('signedIn', overview('needsWorkspace', { unclaimedCount: 3, pendingCount: 2 }))).toBe(
+      '5 intervals recorded on this device will upload once you choose a workspace.',
+    );
+  });
+
+  it('says nothing when there is nothing, or while that is unknown', () => {
+    for (const state of ['signedOut', 'signedIn'] as const) {
+      expect(waitingNote(state, overview('needsWorkspace')), state).toBeNull();
+      expect(waitingNote(state, undefined), state).toBeNull();
     }
-  });
-
-  it('asks for consent naming the selected workspace', () => {
-    expect(claimPrompt(account(), overview('idle', { unclaimedCount: 5 }))).toEqual({
-      kind: 'ask',
-      count: 5,
-      workspaceName: 'Motion Team',
-    });
-  });
-
-  it('names the workspace from the account selection, not a stale overview', () => {
-    const stale = overview('idle', { unclaimedCount: 2, workspaceId: 'ws-old', workspaceName: 'Old Studio' });
-    expect(claimPrompt(account(), stale)).toMatchObject({ kind: 'ask', workspaceName: 'Motion Team' });
-    // Unknown membership: trust the overview only when it describes the same workspace.
-    const unknown = account({ workspaces: [] });
-    expect(claimPrompt(unknown, stale)).toMatchObject({ kind: 'ask', workspaceName: null });
-    expect(claimPrompt(unknown, overview('idle', { unclaimedCount: 2 }))).toMatchObject({ workspaceName: 'Motion Team' });
-  });
-
-  it('asks the user to choose a workspace first when none is selected', () => {
-    expect(claimPrompt(account({ syncWorkspaceId: null }), overview('needsWorkspace', { unclaimedCount: 3 }))).toEqual({
-      kind: 'chooseWorkspace',
-      count: 3,
-    });
-  });
-
-  it('respects "Keep local only" for exactly that account and count', () => {
-    const dismissed = new Set([claimDismissKey(USER, 5)]);
-    expect(claimPrompt(account(), overview('idle', { unclaimedCount: 5 }), dismissed)).toEqual({ kind: 'none' });
-    // More history recorded during a later signed-out stretch asks again.
-    expect(claimPrompt(account(), overview('idle', { unclaimedCount: 6 }), dismissed).kind).toBe('ask');
-    // So does another account on the same device.
-    const other = account({ userId: '00000000-0000-4000-8000-000000000002' });
-    expect(claimPrompt(other, overview('idle', { unclaimedCount: 5 }), dismissed).kind).toBe('ask');
-  });
-
-  it('phrases the question as the explicit consent it is', () => {
-    expect(claimQuestion(3, 'Motion Team')).toBe(
-      '3 intervals were recorded on this device while no account was signed in. Upload them to “Motion Team”?',
-    );
-    expect(claimQuestion(1, null)).toBe(
-      '1 interval was recorded on this device while no account was signed in. Upload it to your workspace?',
-    );
-    expect(claimQuestion(1234, 'X', { formatCount: () => '1,234' })).toMatch(/^1,234 intervals were/);
   });
 });
 
@@ -191,14 +140,12 @@ describe('sidebarSyncLabel', () => {
 
   it('stays quiet while signed out, even with history linked to no account', () => {
     // Signed out, the service reports needsSignIn exactly when unowned history exists. That is
-    // local-only mode, not a paused sync: those intervals upload only after a sign-in and a claim.
+    // local-only mode, not a paused sync: those intervals upload once someone signs in.
     const result = label('signedOut', overview('needsSignIn', { unclaimedCount: 3, pendingCount: 0 }));
     expect(result?.text).toBe('Local only');
     expect(result?.emphasis).toBe('quiet');
-    expect(result?.title).toContain('3 intervals aren’t linked to any account');
-    expect(result?.title).not.toContain('earlier sign-in');
-    const one = label('signedOut', overview('needsSignIn', { unclaimedCount: 1, pendingCount: 0 }));
-    expect(one?.title).toContain('1 interval isn’t linked');
+    expect(result?.title).toBe('Not signed in. 3 intervals recorded on this device will upload once you sign in and a workspace is chosen.');
+    expect(label('signedOut', overview('disabled'))?.title).toBe('Not signed in. Nothing leaves this device.');
   });
 
   it('asks for a workspace when none is selected', () => {

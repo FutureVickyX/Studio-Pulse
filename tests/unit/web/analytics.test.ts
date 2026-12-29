@@ -38,6 +38,7 @@ import {
   majorTools,
   memberItems,
   mySessionsKey,
+  newestSessionsKey,
   parsePreferences,
   periodSeries,
   predictTeammatesVisible,
@@ -597,6 +598,11 @@ describe('report requests and cache keys', () => {
       `ws:${WS}:time:analytics:sessions:{"endIso":"2026-11-14T00:00:00.000Z","limit":50,"startIso":"2026-11-07T00:00:00.000Z","unattributedOnly":true,"userId":"u-me"}`,
     );
     expect(mySessionsKey(query).startsWith(`ws:${WS}:time:`)).toBe(true);
+    // The newest sessions of each application follow new uploads (`watchLive`); a list being read doesn't.
+    const { limit: _, ...range } = query;
+    expect(newestSessionsKey(range, ['blender', 'figma'])).toBe(
+      `ws:${WS}:time:analytics:newest:{"applicationIds":["blender","figma"],"endIso":"2026-11-14T00:00:00.000Z","startIso":"2026-11-07T00:00:00.000Z","userId":"u-me"}`,
+    );
     expect(analyticsSummaryKey(base).startsWith(`ws:${WS}:time:`)).toBe(true);
     // The page's filters are part of the key: a filtered list is never shown for another filter.
     expect(mySessionsKey({ ...query, ...sessionQueryFilters({ kind: 'project', id: PROJECT }, 'figma', false) })).toBe(

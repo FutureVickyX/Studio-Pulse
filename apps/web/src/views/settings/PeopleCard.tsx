@@ -41,6 +41,10 @@ export function PeopleCard() {
   );
 }
 
+export function invitationNote({ role, expiresAt, locked }: PendingInvitation): string {
+  return `${ROLE_LABEL[role]} · ${locked ? 'Too many wrong codes. Invite them again.' : `Expires ${formatLongDate(expiresAt)}`}`;
+}
+
 function PendingInvitations() {
   const { client, workspace } = useWorkspace();
   const invitations = useQuery(keys.invitations(workspace.id), () => listPendingInvitations(client, workspace.id));
@@ -69,7 +73,7 @@ function PendingInvitations() {
               <li key={invitation.id} className="web-people__item">
                 <div className="web-people__name">
                   {invitation.email}
-                  <p className="sp-muted">{ROLE_LABEL[invitation.role]} · Expires {formatLongDate(invitation.expiresAt)}</p>
+                  <p className="sp-muted">{invitationNote(invitation)}</p>
                 </div>
                 <Button size="sm" aria-label={`Revoke the invitation for ${invitation.email}`} onClick={() => setRevoking(invitation)}>Revoke</Button>
               </li>

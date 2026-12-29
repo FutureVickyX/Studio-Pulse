@@ -18,8 +18,12 @@ import type { StudioPulseClient } from '@studio-pulse/database';
 import { Banner, BrandMark, SkeletonLines } from '@studio-pulse/ui';
 
 import * as api from '../lib/api';
+import { watchSession } from '../lib/desktopSession';
+import { embedded, onAppMessage } from '../lib/embed';
+import { pickWorkspace } from '../lib/model';
 import type { WorkspaceInfo } from '../lib/model';
-import { useNavigation, useShareLink } from '../lib/router';
+import { rememberedWorkspace, rememberWorkspace } from '../lib/preferences';
+import { formatLocation, linkedWorkspace, parseLocation, useNavigation, useShareLink } from '../lib/router';
 import { clearQueries, useQuery } from '../lib/store';
 import { setUpClient, setUpPublicClient } from '../lib/supabase';
 import type { ClientSetup, WorkspaceEnv } from '../lib/supabase';
@@ -59,7 +63,7 @@ export function App() {
         {publicSetup.ok ? (
           <SharedReportPage key={shareLink.token ?? ''} client={publicSetup.client} token={shareLink.token} />
         ) : (
-          <NotConfigured reason={publicSetup.reason} />
+          <NotConfigured />
         )}
         <Notices />
       </>
@@ -68,18 +72,19 @@ export function App() {
   workspaceSetup ??= setUpClient(env);
   return (
     <>
-      {workspaceSetup.ok ? <SessionGate client={workspaceSetup.client} /> : <NotConfigured reason={workspaceSetup.reason} />}
+      {workspaceSetup.ok ? <SessionGate client={workspaceSetup.client} /> : <NotConfigured />}
       <Notices />
     </>
   );
 }
 
-function NotConfigured({ reason }: { reason: string }) {
+/** A build without its settings. What is missing is in the browser's console. */
+function NotConfigured() {
   return (
     <AuthLayout>
       <OutsideCard title="Studio Pulse workspace">
-        <Banner tone="warning" title="Not connected to Supabase">
-          {reason} See apps/web/README.md.
+        <Banner tone="warning" title="Studio Pulse can’t open here yet">
+          This site hasn’t been set up completely. Contact whoever runs it for your team.
         </Banner>
       </OutsideCard>
     </AuthLayout>
@@ -125,27 +130,18 @@ function claimCache(session: Session | null): void {
 function SessionGate({ client }: { client: StudioPulseClient }) {
   const [state, setState] = useState<SessionState>({ status: 'loading' });
 
-  useEffect(() => {
-    let active = true;
-    void client.auth.getSession().then(({ data }) => {
-      if (!active) return;
-      claimCache(data.session);
-      setState(data.session ? { status: 'signedIn', session: data.session } : { status: 'signedOut' });
-    });
-    // Called on sign-in, sign-out, token refresh and when a refresh finally fails (expiry). Either
-    // this or getSession can answer first, so both settle the cache before anything is shown.
-    const { data } = client.auth.onAuthStateChange((event, session) => {
-      claimCache(event === 'SIGNED_OUT' ? null : session);
-      setState(session ? { status: 'signedIn', session } : { status: 'signedOut' });
-    });
-    return () => {
-      active = false;
-      data.subscription.unsubscribe();
-    };
-  }, [client]);
+  useEffect(
+    () =>
+      watchSession(client, (session) => {
+        claimCache(session);
+        setState(session ? { status: 'signedIn', session } : { status: 'signedOut' });
+      }),
+    [client],
+  );
 
   if (state.status === 'loading') return <Boot />;
-  if (state.status === 'signedOut') return <SignIn client={client} />;
+  // Never ask for a password inside another page: the desktop app says what happened and tries again.
+  if (state.status === 'signedOut') return embedded ? <Boot /> : <SignIn client={client} />;
   return <WorkspaceGate client={client} session={state.session} />;
 }
 
@@ -159,34 +155,32 @@ function Boot() {
   );
 }
 
-const SELECTED_KEY = 'studio-pulse:workspace:';
-
-function readSelected(userId: string): string | null {
-  try {
-    return window.localStorage.getItem(`${SELECTED_KEY}${userId}`);
-  } catch {
-    return null;
-  }
-}
-
-function writeSelected(userId: string, workspaceId: string): void {
-  try {
-    window.localStorage.setItem(`${SELECTED_KEY}${userId}`, workspaceId);
-  } catch {
-    // Private mode: the choice lasts for this tab only.
-  }
-}
-
 function WorkspaceGate({ client, session }: { client: StudioPulseClient; session: Session }) {
   const userId = session.user.id;
   const workspaces = useQuery(`user:${userId}:workspaces`, () => api.listMyWorkspaces(client));
   const profile = useQuery(`user:${userId}:profile`, () => api.listProfiles(client, [userId]));
-  const [selected, setSelected] = useState<string | null>(() => readSelected(userId));
+  // A link from the desktop app names its workspace, which goes before the one open here last.
+  const [wanted, setWanted] = useState<readonly (string | null)[]>(() => [linkedWorkspace(window.location.hash), rememberedWorkspace(userId)]);
   const nav = useNavigation();
 
   const list = workspaces.data ?? [];
-  const workspace: WorkspaceInfo | undefined = list.find((w) => w.id === selected) ?? list[0];
+  const workspace: WorkspaceInfo | undefined = pickWorkspace(list, wanted);
   const members = useMembersQuery(client, workspace?.id ?? null);
+
+  const memberships = workspaces.data;
+  useEffect(() => {
+    const linked = linkedWorkspace(window.location.hash);
+    if (linked === null || !memberships) return;
+    if (memberships.some((w) => w.id === linked)) rememberWorkspace(userId, linked);
+    // Used once: reloading after switching must not switch back.
+    window.history.replaceState(window.history.state, '', formatLocation(parseLocation(window.location.hash)));
+  }, [userId, memberships]);
+
+  // In the desktop app this page stays around while its settings can join another workspace.
+  const reloadWorkspaces = workspaces.reload;
+  useEffect(() => onAppMessage((message) => {
+    if (message.type === 'go') void reloadWorkspaces();
+  }), [reloadWorkspaces]);
 
   const user = useMemo(
     () => ({
@@ -213,8 +207,8 @@ function WorkspaceGate({ client, session }: { client: StudioPulseClient; session
       nav,
       memberName: (id) => (id ? (id === userId ? user.displayName : (names.get(id) ?? 'Former member')) : 'Unassigned'),
       selectWorkspace: (id) => {
-        writeSelected(userId, id);
-        setSelected(id);
+        rememberWorkspace(userId, id);
+        setWanted([id]);
         nav.navigate({ name: 'overview' });
       },
       reloadWorkspaces: workspaces.reload,
@@ -242,8 +236,8 @@ function WorkspaceGate({ client, session }: { client: StudioPulseClient; session
         client={client}
         email={user.email}
         onJoined={async (id) => {
-          writeSelected(userId, id);
-          setSelected(id);
+          rememberWorkspace(userId, id);
+          setWanted([id]);
           await workspaces.reload();
         }}
       />

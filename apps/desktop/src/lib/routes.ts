@@ -3,21 +3,22 @@
  * Pure helpers, unit-tested in tests/unit/desktop.
  */
 
-import type { Route, WorkspaceSection } from '@studio-pulse/shared-types';
+import type { AccountStatus, Route, WorkspaceSection } from '@studio-pulse/shared-types';
+import { hasAccount } from './account';
 
-export type Section = 'home' | 'tasks' | 'notes' | 'projects' | 'time' | 'team' | 'settings';
+export type Section = 'home' | 'tasks' | 'notes' | 'projects' | 'time' | 'settings';
 
 export type SettingsTab =
-  | 'general' | 'appearance' | 'tracking' | 'applications' | 'export' | 'workspace' | 'profile';
+  | 'general' | 'appearance' | 'tracking' | 'applications' | 'export' | 'profile';
 
 export interface NavItem {
   section: Section;
   label: string;
-  /** An in-app page. False for sections that live in the team workspace (see `workspace`). */
+  /** One of the app's own pages. False for those of the team workspace (see `workspace`). */
   available: boolean;
   /** Ctrl+<digit> shortcut. */
   digit: number;
-  /** Opens this page of the team workspace (apps/web) in the separate workspace window. */
+  /** A page of the team workspace (apps/web), shown in the main window. Needs an account. */
   workspace?: WorkspaceSection;
 }
 
@@ -27,22 +28,36 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { section: 'notes', label: 'Notes', available: false, digit: 3, workspace: 'notes' },
   { section: 'projects', label: 'Projects', available: false, digit: 4, workspace: 'projects' },
   { section: 'time', label: 'Activities', available: true, digit: 5 },
-  // Team members and invitations: the `settings/workspace` page.
-  { section: 'team', label: 'Team', available: true, digit: 6 },
   { section: 'settings', label: 'Settings', available: true, digit: 7 },
 ];
 
-export const SETTINGS_TABS: ReadonlyArray<{ tab: SettingsTab; label: string }> = [
+interface SettingsTabItem { tab: SettingsTab; label: string }
+
+/** With an account. See `settingsTabs`. */
+export const SETTINGS_TABS: readonly SettingsTabItem[] = [
   { tab: 'general', label: 'General' },
   { tab: 'appearance', label: 'Appearance' },
   { tab: 'tracking', label: 'Tracking' },
   { tab: 'applications', label: 'Applications' },
   { tab: 'export', label: 'Export' },
-  // Also in the main navigation, under the same name.
-  { tab: 'workspace', label: 'Team' },
   // Account, workspace choice and joining. Also opened by Account in the profile menu.
   { tab: 'profile', label: 'Profile' },
 ];
+
+/**
+ * The tabs of Settings. Profile exists only with an account; without one, its page is where you sign
+ * in. While the account isn't known, it is neither.
+ */
+export function settingsTabs(state: AccountStatus['state'] | undefined): readonly SettingsTabItem[] {
+  if (hasAccount(state)) return SETTINGS_TABS;
+  const device = SETTINGS_TABS.filter(({ tab }) => tab !== 'profile');
+  return state ? [...device, { tab: 'profile', label: 'Sign in' }] : device;
+}
+
+/** The page to show for a route: General for the profile's until it is known what that page is. */
+export function visibleRoute(route: Route, state: AccountStatus['state'] | undefined): Route {
+  return route === 'settings/profile' && !state ? 'settings/general' : route;
+}
 
 const ALL_ROUTES: ReadonlySet<string> = new Set<Route>([
   'home',
@@ -50,14 +65,12 @@ const ALL_ROUTES: ReadonlySet<string> = new Set<Route>([
   'notes',
   'projects',
   'time',
-  'team',
   'settings',
   'settings/general',
   'settings/appearance',
   'settings/tracking',
   'settings/applications',
   'settings/export',
-  'settings/workspace',
   'settings/profile',
 ]);
 
@@ -69,11 +82,6 @@ export function isRoute(value: unknown): value is Route {
 export function sectionOf(route: Route): Section {
   const head = route.split('/')[0];
   return (head ?? 'home') as Section;
-}
-
-/** Team uses the existing membership page. Keep its primary item selected there. */
-export function sidebarSection(route: Route): Section {
-  return route === 'settings/workspace' ? 'team' : sectionOf(route);
 }
 
 export function settingsTabOf(route: Route): SettingsTab | null {
@@ -92,13 +100,11 @@ export function isSectionAvailable(section: Section): boolean {
 
 /**
  * Resolve a navigation request against the current route. Sections that live in the team
- * workspace are not in-app pages (the current route is kept); `team` opens `settings/workspace`;
- * bare `settings` opens the General tab.
+ * workspace are not in-app pages (the current route is kept); bare `settings` opens the General tab.
  */
 export function resolveNavigation(current: Route, requested: Route): Route {
   const section = sectionOf(requested);
   if (!isSectionAvailable(section)) return current;
-  if (requested === 'team') return 'settings/workspace';
   if (requested === 'settings') return 'settings/general';
   return requested;
 }

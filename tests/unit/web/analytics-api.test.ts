@@ -17,6 +17,7 @@ import {
   toolReports,
 } from '../../../apps/web/src/lib/api';
 import type { AnalyticsSummaryParams, MySession, MySessionsQuery } from '../../../apps/web/src/lib/api';
+import { newestSessions } from '../../../apps/web/src/views/analytics/newestSessions';
 import { ProblemError, REPORT_NEEDS_MIGRATION, REPORT_TOO_SLOW } from '../../../apps/web/src/lib/errors';
 
 const WS = '0190a7f0-1111-7000-8000-00000000abcd';
@@ -560,6 +561,12 @@ describe('my sessions, page after page (keyset)', () => {
         gt: (column: string, value: unknown) => (filters.push((row) => text(row[column]) > text(value)), builder),
         gte: (column: string, value: unknown) => (filters.push((row) => text(row[column]) >= text(value)), builder),
         is: (column: string, value: unknown) => (filters.push((row) => row[column] === value), builder),
+        not: (column: string, operator: string, value: string) => {
+          if (operator !== 'in') throw new Error(`unexpected not filter: ${operator}`);
+          const values = JSON.parse(`[${value.slice(1, -1)}]`) as string[];
+          filters.push((row) => !values.includes(text(row[column])));
+          return builder;
+        },
         or: (expression: string) => {
           const match = /^started_at\.lt\."([^"]*)",and\(started_at\.eq\."([^"]*)",id\.lt\."([^"]*)"\)$/.exec(expression);
           if (!match) throw new Error(`unexpected or filter: ${expression}`);
@@ -633,6 +640,51 @@ describe('my sessions, page after page (keyset)', () => {
     ];
     const { sessions } = await listAllMySessions(server(rows).client, RANGE, 100);
     expect(ids(sessions)).toEqual([idOf(4), idOf(1), idOf(2), idOf(8)]);
+  });
+
+  const reported = (sessions: number, applicationIds: readonly string[]) => applicationIds.map((applicationId) => ({ applicationId, sessions }));
+
+  it('reads the newest eleven sessions of each application, under the same filters, in few requests', async () => {
+    const apps = ['figma', 'blender', 'photoshop', 'miro'];
+    const rows = Array.from({ length: 60 }, (_, i) => session(i, i, { application_id: apps[i % 4]!, ...(i === 56 ? { project_id: PROJECT } : {}) }));
+    const few = server(rows);
+    const newest = await newestSessions(few.client, { ...RANGE, unattributedOnly: true }, reported(15, apps));
+    expect([...newest.keys()]).toEqual(apps);
+    // One request held them all, so they can be counted.
+    expect(ids(newest.get('blender') ?? [])).toEqual(Array.from({ length: 15 }, (_, i) => idOf(57 - i * 4)));
+    expect(ids(newest.get('figma') ?? [])[0]).toBe(idOf(52)); // 56 has a project
+    expect(few.requests).toHaveLength(1);
+
+    // More than one request holds: those with too few among the newest are asked for on their own.
+    const many = server(Array.from({ length: 400 }, (_, i) => session(i, i, { application_id: i < 20 ? 'blender' : i === 390 ? 'miro' : 'figma' })));
+    const all = await newestSessions(many.client, RANGE, [...reported(20, ['blender']), ...reported(379, ['figma']), ...reported(1, ['miro'])]);
+    expect(ids(all.get('figma') ?? [])).toHaveLength(11);
+    expect(ids(all.get('miro') ?? [])).toEqual([idOf(390)]);
+    expect(ids(all.get('blender') ?? [])).toEqual(Array.from({ length: 11 }, (_, i) => idOf(19 - i)));
+    // The second asks for applications not seen yet: there are none.
+    expect(many.requests.map((request) => request.limit)).toEqual([200, 200, 11, 200]);
+
+    // Applications the report has no time for are found among the sessions.
+    const unreported = server(rows);
+    expect([...(await newestSessions(unreported.client, RANGE, reported(15, ['miro']))).keys()].sort()).toEqual([...apps].sort());
+    expect(unreported.requests).toHaveLength(1);
+    expect((await newestSessions(server([]).client, RANGE, [])).size).toBe(0);
+  });
+
+  it('finds every application of a long range, and reads those the report counts too low in full', async () => {
+    // 300 newer sessions hide all of Teams, Slack and "a "b", c"; the report knows only Figma, and Miro with too few.
+    const rows = Array.from({ length: 360 }, (_, i) =>
+      session(i, i, { application_id: i < 5 ? 'teams' : i < 25 ? 'slack' : i < 26 ? 'a "b", c' : i < 60 ? 'miro' : i % 2 === 0 ? 'figma' : 'miro' }));
+    const long = server(rows);
+    const newest = await newestSessions(long.client, RANGE, [...reported(150, ['figma']), ...reported(3, ['miro'])]);
+    expect(Object.fromEntries([...newest].map(([id, sessions]) => [id, sessions.length]))).toEqual({ figma: 11, miro: 184, teams: 5, slack: 20, 'a "b", c': 1 });
+    expect(long.requests.map((request) => request.limit)).toEqual([200, 200, 200]);
+  });
+
+  it('goes on while the applications it finds fill a request too', async () => {
+    const rows = Array.from({ length: 640 }, (_, i) => session(i, i, { application_id: i < 10 ? 'teams' : i < 220 ? 'slack' : 'figma' }));
+    const newest = await newestSessions(server(rows).client, RANGE, reported(420, ['figma']));
+    expect(Object.fromEntries([...newest].map(([id, sessions]) => [id, sessions.length]))).toEqual({ figma: 11, slack: 200, teams: 10 });
   });
 
   it('unattributedOnly keeps sessions with neither a project nor a task', async () => {

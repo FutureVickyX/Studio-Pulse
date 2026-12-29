@@ -11,7 +11,7 @@
  * - ranges       resolveAnalyticsRange, formatDayRange, showsPreviousReference, previousReferenceText
  * - buckets      autoBucket, allowedBuckets, resolveBucket
  * - requests     summaryParams, withoutApplicationFilter, previousPeriodParams, analyticsSummaryKey,
- *                mySessionsKey, stableJson
+ *                mySessionsKey, newestSessionsKey, stableJson
  * - view models  splitReport, reportTotals, periodSeries, activityChartData, createReportLabels,
  *                applicationItems, projectItems, taskItems, memberItems
  * - filters      timeOfOptions, applicationOptions, projectFilterOptions, encodeProjectFilter,
@@ -499,9 +499,17 @@ export function toolReportsKey(params: AnalyticsSummaryParams, applicationIds: r
   return `${analyticsSummaryKey(params)}:tools:${stableJson(applicationIds)}`;
 }
 
-/** The cache key of the first page of the session list (later pages are component state). */
+/** The cache key of a page of the session list. */
 export function mySessionsKey(query: MySessionsQuery & { readonly limit?: number }): string {
   return `ws:${query.workspaceId}:time:analytics:sessions:${stableJson({ ...query, workspaceId: undefined })}`;
+}
+
+/**
+ * The cache key of each application's newest sessions (`newestSessions`). Apart from the session
+ * lists: those stay put while they are read, this one follows new uploads like the report.
+ */
+export function newestSessionsKey(query: MySessionsQuery, applicationIds: readonly string[]): string {
+  return `ws:${query.workspaceId}:time:analytics:newest:${stableJson({ ...query, workspaceId: undefined, applicationIds })}`;
 }
 
 // ---------------------------------------------------------------------------------------------

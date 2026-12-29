@@ -6,6 +6,7 @@
   "description": "Shared Rust⇄UI contract types and the built-in application registry.",
   "exports": {
     ".": "./src/index.ts",
+    "./embed": "./src/embed.ts",
     "./default-applications.json": "./data/default-applications.json"
   },
   "scripts": {

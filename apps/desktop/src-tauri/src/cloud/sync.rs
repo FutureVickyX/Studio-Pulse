@@ -264,6 +264,9 @@ impl SyncCore {
         let Some(api) = self.api.clone() else {
             return self.block(SyncPhase::Disabled, None);
         };
+        // Memberships still unknown (restored offline): load them before reading the selection, which
+        // a fresh list may clear, and the account, which can change during the request.
+        self.account.ensure_workspaces_loaded();
         let account = self.account.status();
         let user_id = match (account.state, account.user_id) {
             (AccountState::SignedIn, Some(user_id)) => user_id,
@@ -282,14 +285,17 @@ impl SyncCore {
                 };
             }
         };
-        // Memberships still unknown (restored offline): load them before reading the selection,
-        // which a fresh list may clear.
-        self.account.ensure_workspaces_loaded();
         let workspace_id = match self.ledger.sync_workspace() {
             Ok(Some(workspace_id)) => workspace_id,
             Ok(None) => return self.block(SyncPhase::NeedsWorkspace, None),
             Err(err) => return self.local_failure(&err),
         };
+        // What was recorded while signed out goes to the account that uploads first.
+        match self.ledger.claim_unowned(&user_id) {
+            Ok(0) => {}
+            Ok(claimed) => log::info!("sync: {claimed} interval(s) had no account and now do"),
+            Err(err) => return self.local_failure(&err),
+        }
 
         let batch_size = self.settings.batch_size.clamp(1, SERVER_MAX_BATCH);
         // Every id this pass settled (synced or rejected): if the database lists one as pending

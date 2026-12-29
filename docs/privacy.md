@@ -70,11 +70,16 @@ Everything is recorded on your computer first, in a SQLite database at:
 %APPDATA%\com.studiopulse.desktop\studio-pulse.sqlite3
 ```
 
-The **Team workspace** window loads the hosted site when you open it. It uses its own web
-session in WebView2. It cannot read the tracker database or the tracker's Windows credentials.
-On a shared computer, log out of the workspace and the desktop account separately.
+The **Team workspace** pages in the app come from the hosted site, loaded when you open one. They cannot
+read the tracker database or the tracker's Windows credentials. When you are signed in to the desktop
+app, it gives them a one-time pass to sign in as you. That sign-in is never written to disk, and logging
+out of the desktop app ends it. Unsaved note text and page preferences stay on this computer, as they do
+in a browser. A browser where you opened the site is separate: log out there too. So is the workspace
+window of version 0.3.0 and earlier, which kept its own sign-in on this computer. If you used it, choose
+**Sign out everywhere else** on the website (**Settings › Security**) once after updating.
 
-Tracking records stay local until you sign in and choose a workspace in **Settings › Profile**.
+Tracking records stay local until you sign in and a workspace is chosen in **Settings › Profile**. If your
+only workspace is your own, signing in chooses it. One that belongs to somebody else is never chosen for you.
 From then on:
 
 - Each interval is uploaded to that workspace's Supabase project as soon as it ends.
@@ -85,8 +90,9 @@ From then on:
 - The same people see both. That is only you, unless the workspace's owner lets owners and admins see
   tracked time.
 
-Intervals recorded while signed out are uploaded only after you agree to it on the same page, and one
-that began while signed out is never shown live. The uploaded fields are listed in the
+What was recorded while signed out uploads as well, as soon as somebody is signed in and a workspace is
+chosen. It goes to **that** account, whoever was using the computer at the time. On a shared computer,
+use **Clear history** in Settings › General before signing in if the history isn't yours. The uploaded fields are listed in the
 [Supabase guide](supabase.md#8-what-is-uploaded); nothing under "Never recorded" is among them.
 
 **No telemetry.** Studio Pulse sends no usage statistics, crash reports or other data about how

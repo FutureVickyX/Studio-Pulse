@@ -4,9 +4,9 @@
 //! Ownership rules (docs/supabase.md):
 //! - While an account is signed in, intervals recorded on this device are stamped with its user
 //!   id when they are first written ([`SyncLedger::set_account_user`]).
-//! - Intervals recorded while signed out have no owner. They are uploaded only after the user
-//!   explicitly claims them ([`SyncLedger::claim_unowned`]); another account's intervals are
-//!   never uploaded under the current one.
+//! - Intervals recorded while signed out have no owner. The first pass that can upload (signed in,
+//!   with a workspace chosen) gives them to its account ([`SyncLedger::claim_unowned`]); another
+//!   account's intervals are never uploaded under the current one.
 
 use crate::tracker::EpochMs;
 
@@ -49,6 +49,11 @@ pub trait SyncLedger: Send + Sync {
     fn set_account_user(&self, user_id: Option<&str>) -> Result<(), LedgerError>;
     fn account_user(&self) -> Result<Option<String>, LedgerError>;
 
+    /// The account whose sign-in ended by itself and that hasn't signed in since: the workspace
+    /// stored is still its choice.
+    fn expired_account(&self) -> Result<Option<String>, LedgerError>;
+    fn set_expired_account(&self, user_id: Option<&str>) -> Result<(), LedgerError>;
+
     /// The workspace this device uploads to.
     fn sync_workspace(&self) -> Result<Option<String>, LedgerError>;
     fn set_sync_workspace(&self, workspace_id: Option<&str>) -> Result<(), LedgerError>;
@@ -88,8 +93,8 @@ pub trait SyncLedger: Send + Sync {
     /// stay pending.
     fn record_attempt_failure(&self, ids: &[String], error: &str) -> Result<(), LedgerError>;
 
-    /// Explicit consent: give intervals recorded while signed out (closed or open, `user_id`
-    /// NULL) to `user_id`. Returns rows claimed.
+    /// Give intervals recorded while signed out (closed or open, `user_id` NULL) to `user_id`.
+    /// Returns rows claimed.
     fn claim_unowned(&self, user_id: &str) -> Result<usize, LedgerError>;
 
     fn last_sync_success(&self) -> Result<Option<EpochMs>, LedgerError>;

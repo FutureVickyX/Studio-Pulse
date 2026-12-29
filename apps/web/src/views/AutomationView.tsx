@@ -22,6 +22,7 @@ function numberProblem(value:number,[min,max]:readonly [number,number]){
 // 'skipped', exact next-eligible times and completion times come only from servers before migration 14,
 // which folds skips into 'completed' and drops those times so members' private preferences stay private.
 const JOB_STATES:Record<string,string>={pending:'Scheduled',processing:'Processing',retry:'Retrying',completed:'Processed',skipped:'Processed',failed:'Failed'};
+const JOB_PROBLEMS:Record<string,string>={delivery_failed:'Couldn’t be delivered',reporting_failed:'Couldn’t be prepared',network:'No connection',invalid_data:'Couldn’t be read',interrupted:'Interrupted'};
 function jobKind(kind:string){return (api.NOTICE_LABELS as Record<string,string>)[kind]??kind;}
 function jobNext(job:api.AutomationOutcome){
   if(job.state!=='retry'&&job.state!=='pending')return '—';
@@ -59,7 +60,7 @@ export function AutomationView(){
   }
   return <div className="web-page web-automation-page">
     <PageHeader title="Automation settings" subtitle="Built-in rules for your own work. In-app delivery only." actions={<Button size="sm" onClick={()=>nav.showNotifications(true)}>Notifications</Button>}/>
-    <Banner tone="info" title="Delivered by the server">Scheduled work runs independently of your desktop. Saving preferences does not install or verify the server scheduler. Email and Windows notification delivery are not configured here.</Banner>
+    <Banner tone="info" title="Sent on a schedule">Reminders and summaries don’t need your computer to be on. They arrive in Notifications here, not by email or as Windows notifications.</Banner>
     {preferences.problem?<ProblemBanner problem={preferences.problem} onRetry={()=>void preferences.reload()}/>:null}
     {!preferences.data&&!preferences.problem?<LoadingRows/>:null}
     {preferences.data?<>
@@ -82,25 +83,25 @@ export function AutomationView(){
           <Field label="Weekly summary day" htmlFor="automation-weekday"><Select id="automation-weekday" value={String(draft.weeklyDay)} options={dayNames.map((name,i)=>({value:String(i+1),label:name}))} onChange={v=>edit('weeklyDay',Number(v))}/></Field>
           <HourSetting label="Weekly summary hour" value={draft.weeklyHour} onChange={v=>edit('weeklyHour',v)}/>
         </div>
-        <p className="web-automation-hint">Equal quiet-hour start and end disable quiet hours. Daily summaries cover the previous complete local day; weekly summaries cover seven complete local days. Inactivity reminders repeat at most weekly. Times are approximate to the server’s planning interval.</p>
+        <p className="web-automation-hint">Equal quiet-hour start and end disable quiet hours. Daily summaries cover the previous complete local day; weekly summaries cover seven complete local days. Inactivity reminders repeat at most weekly. Times are approximate.</p>
         {error?<Banner tone="danger">{error}</Banner>:null}
         <div className="web-automation-actions"><Button pending={action.pending} disabled={!dirty} onClick={()=>void save()}>Save preferences</Button><span role="status">{action.pending?'Saving…':dirty?'Unsaved changes':'Preferences loaded'}</span></div>
       </Card>
     </>:null}
     {rules.problem?<ProblemBanner problem={rules.problem} onRetry={()=>void rules.reload()}/>:null}
     {rules.data?<WorkspaceRules key={workspace.id} value={rules.data} admin={admin} save={value=>api.saveWorkspaceAutomation(client,workspace.id,value)} onSaved={()=>invalidate(prefix)}/>:null}
-    {admin?<Card title="Recent automation outcomes" description="Administrator view: job metadata only, without private payloads." actions={<Button size="sm" onClick={()=>void outcomes.reload()}>Refresh</Button>}>
+    {admin?<Card title="Recent automation outcomes" description="Reminders and summaries sent recently, for owners and admins. Not what they said, or to whom." actions={<Button size="sm" onClick={()=>void outcomes.reload()}>Refresh</Button>}>
       {outcomes.problem?<ProblemBanner problem={outcomes.problem} onRetry={()=>void outcomes.reload()}/>:null}
       {!outcomes.data&&!outcomes.problem?<LoadingRows label="Loading automation outcomes"/>:null}
-      {outcomes.data?.length===0?<p>No outcomes yet. Deploy and verify the server scheduler before expecting automatic delivery.</p>:null}
-      {outcomes.data?.length?<DataTable caption="Recent automation jobs" captionHidden rows={outcomes.data} rowKey={job=>job.id} columns={[
+      {outcomes.data?.length===0?<p>Nothing yet. Results appear once a reminder or summary has been due.</p>:null}
+      {outcomes.data?.length?<DataTable caption="Recent automation outcomes" captionHidden rows={outcomes.data} rowKey={job=>job.id} columns={[
         {id:'kind',header:'Type',rowHeader:true,cell:job=>jobKind(job.kind)},
         // Day-level on purpose (migration 14): shown as that calendar date, never as a local time of day.
         {id:'created',header:'Created',cell:job=>formatDay(job.created_at.slice(0,10))},
         {id:'state',header:'State',cell:job=>JOB_STATES[job.state]??job.state},
         {id:'attempts',header:'Attempts',align:'end',cell:job=>`${job.attempts}/5`},
         {id:'next',header:'Next eligible',cell:jobNext},
-        {id:'outcome',header:'Outcome',cell:job=>job.last_error??(job.completed_at?formatWhen(job.completed_at):'—')},
+        {id:'outcome',header:'Outcome',cell:job=>job.last_error?JOB_PROBLEMS[job.last_error]??'Failed':(job.completed_at?formatWhen(job.completed_at):'—')},
       ]}/>:null}
     </Card>:null}
   </div>;

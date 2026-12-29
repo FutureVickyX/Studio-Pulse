@@ -64,6 +64,12 @@ impl Scratch {
         RegKey::predef(HKEY_CURRENT_USER)
     }
 
+    /// The registered command, read independently of the module under test.
+    fn command(&self) -> Option<String> {
+        self.run_value()
+            .map(|value| String::from_reg_value(&value).expect("a text Run value"))
+    }
+
     /// Raw value under `subkey`, or `None` when the key or the value is absent.
     fn raw(subkey: &str, name: &str) -> Option<RegValue<'static>> {
         let key = match Self::hkcu().open_subkey_with_flags(subkey, KEY_READ) {
@@ -142,9 +148,6 @@ fn fresh_scratch_key_is_not_registered() {
     assert!(!status.enabled);
     assert_eq!(status.approved_by_windows, None);
     assert!(!status.points_to_current_executable);
-    assert_eq!(status.command, None);
-    assert_eq!(status.message, None);
-    assert_eq!(status.is_development_build, cfg!(debug_assertions));
 }
 
 #[test]
@@ -158,13 +161,10 @@ fn enable_writes_the_exact_command_and_approves() {
     assert!(status.enabled, "{status:?}");
     assert!(status.points_to_current_executable);
     assert_eq!(status.approved_by_windows, Some(true));
-    assert_eq!(status.command.as_deref(), Some(expected.as_str()));
-    assert_eq!(status.message, None);
 
-    // Read back independently of the module under test.
     let run = scratch.run_value().expect("Run value present");
     assert_eq!(run.vtype, RegType::REG_SZ);
-    assert_eq!(String::from_reg_value(&run).expect("string"), expected);
+    assert_eq!(scratch.command().as_deref(), Some(expected.as_str()));
     assert!(expected.starts_with('"') && expected.ends_with("\" --autostart"));
     let approved = scratch
         .approved_value()
@@ -183,7 +183,7 @@ fn enable_round_trips_paths_with_spaces_and_non_ascii() {
     let exe = Path::new(r"C:\Program Files\Studio Pulse Ünïcødé 工作室\Studio Pulse.exe");
     let status = enable(&scratch.config, exe).expect("enable");
     assert!(status.enabled, "{status:?}");
-    assert_eq!(status.command, Some(command_line(exe)));
+    assert_eq!(scratch.command(), Some(command_line(exe)));
 }
 
 #[test]
@@ -198,8 +198,6 @@ fn task_manager_disable_is_reported_and_enable_reapproves() {
     assert!(!status.enabled);
     assert!(status.points_to_current_executable);
     assert_eq!(status.approved_by_windows, Some(false));
-    let message = status.message.expect("a disabled entry is explained");
-    assert!(message.contains("Windows"), "{message}");
 
     let status = enable(&scratch.config, &exe).expect("re-enable");
     assert!(status.enabled, "{status:?}");
@@ -221,12 +219,7 @@ fn registration_for_another_executable_is_flagged() {
     assert!(status.registered);
     assert!(!status.points_to_current_executable);
     assert!(!status.enabled);
-    assert_eq!(status.command.as_deref(), Some(other));
-    let message = status.message.expect("a foreign entry is explained");
-    assert!(
-        message.contains(r"different copy at C:\Somewhere Else\Studio Pulse\Studio Pulse.exe"),
-        "{message}"
-    );
+    assert_eq!(scratch.command().as_deref(), Some(other), "left as it was");
 
     // Enabling takes the entry over for this executable.
     let status = enable(&scratch.config, &exe).expect("enable");
@@ -234,6 +227,7 @@ fn registration_for_another_executable_is_flagged() {
         status.enabled && status.points_to_current_executable,
         "{status:?}"
     );
+    assert_eq!(scratch.command(), Some(command_line(&exe)));
 }
 
 #[test]
@@ -260,7 +254,6 @@ fn disable_removes_both_values() {
     assert!(!status.registered);
     assert!(!status.enabled);
     assert_eq!(status.approved_by_windows, None);
-    assert_eq!(status.command, None);
     assert!(scratch.run_value().is_none());
     assert!(scratch.approved_value().is_none());
 }

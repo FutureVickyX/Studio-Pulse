@@ -37,7 +37,7 @@ describe.skipIf(!configured)('automation on the real development project',()=>{
    writeFileSync(usersFile,JSON.stringify({...fixture,automationWorkspace:workspace,
      automationWorkspaces:[...new Set([...(fixture.automationWorkspaces??[]),...(fixture.automationWorkspace?[fixture.automationWorkspace]:[]),workspace])]}),{mode:0o600});
    const invite=await api.createInvitation(owner,workspace,users.find(u=>u.label==='b')!.email,'member');
-   expect(await api.acceptInvitation(member,invite.token)).toBe(workspace);
+   expect(await api.acceptInvitation(member,invite.token,[])).toBe(workspace);
    await automation.saveWorkspaceAutomation(owner,workspace,{enabled:false,events_enabled:true,reminders_enabled:true,digests_enabled:true});
    const memberId=users.find(u=>u.label==='b')!.id;
    const entries=[

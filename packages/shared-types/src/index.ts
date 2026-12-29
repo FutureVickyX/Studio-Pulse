@@ -321,11 +321,6 @@ export interface StartupStatus {
   /** Windows' StartupApproved flag (Task Manager toggle). Null when Windows has no flag yet. */
   approvedByWindows: boolean | null;
   pointsToCurrentExecutable: boolean;
-  /** The exact command Windows will run, or null when not registered. */
-  command: string | null;
-  isDevelopmentBuild: boolean;
-  /** Human-readable explanation when the state needs attention. */
-  message: string | null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -365,11 +360,15 @@ export interface AppInfo {
   workspaceUrl: string | null;
 }
 
+/** Signs the team workspace in as the desktop's account, once. Whoever holds it can use it: hand it to the workspace only. */
+export interface WorkspacePass {
+  tokenHash: string;
+  userId: string;
+}
+
 /** A page of the team workspace (apps/web) the desktop can open. */
 export type WorkspaceSection =
-  | 'overview' | 'projects' | 'tasks' | 'notes' | 'time' | 'analytics' | 'notifications' | 'automation'
-  | 'workspaceSettings' | 'security';
-
+  | 'overview' | 'projects' | 'tasks' | 'notes' | 'time' | 'analytics' | 'notifications';
 
 // ---------------------------------------------------------------------------------------------
 // Account, workspaces and sync (Phase 2A) — docs/supabase.md
@@ -455,7 +454,7 @@ export interface SyncOverview {
   phase: SyncPhase;
   /** Closed intervals of the signed-in user waiting to upload. */
   pendingCount: number;
-  /** Intervals recorded while no account was signed in; uploaded only after an explicit claim. */
+  /** Intervals recorded while no account was signed in. They upload once there is one with a workspace. */
   unclaimedCount: number;
   /** Intervals the server rejected permanently (kept locally, never retried automatically). */
   rejectedCount: number;
@@ -504,14 +503,12 @@ export type Route =
   | 'notes'
   | 'projects'
   | 'time'
-  | 'team'
   | 'settings'
   | 'settings/general'
   | 'settings/appearance'
   | 'settings/tracking'
   | 'settings/applications'
   | 'settings/export'
-  | 'settings/workspace'
   | 'settings/profile';
 
 /** Typed map of every native command: name → args object passed to `invoke` → result. */
@@ -538,8 +535,8 @@ export interface CommandMap {
   show_main_window: { args: { route: Route | null }; result: null };
   hide_indicator: { args: Record<string, never>; result: null };
   quit_app: { args: Record<string, never>; result: null };
-  // Phase 2B — open the team workspace in the browser (main window only)
-  open_workspace: { args: { section: WorkspaceSection; browser?: boolean }; result: null };
+  // The team workspace, in the main window (which alone may ask)
+  create_workspace_pass: { args: Record<string, never>; result: WorkspacePass };
   // Phase 2A — account, workspaces and sync (main window only)
   get_account_status: { args: Record<string, never>; result: AccountStatus };
   sign_in: { args: { input: SignInInput }; result: AccountStatus };
@@ -555,7 +552,6 @@ export interface CommandMap {
   };
   get_sync_status: { args: Record<string, never>; result: SyncOverview };
   sync_now: { args: Record<string, never>; result: SyncOverview };
-  claim_local_history: { args: Record<string, never>; result: SyncOverview };
 }
 
 export type CommandName = keyof CommandMap;

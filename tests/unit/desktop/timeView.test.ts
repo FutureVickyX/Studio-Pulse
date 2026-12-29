@@ -88,6 +88,11 @@ describe('Activities', () => {
     expect(usage).toContain(swatch);
   });
 
+  it('has no list or table that repeats a chart', () => {
+    expect(html).toContain('Timeline</h2>');
+    expect(html).not.toMatch(/<details|as a (list|table)/);
+  });
+
   it('leaves applications excluded from reports out of the chart', () => {
     expect(html).toContain('figma');
     expect(html).not.toContain('secret');

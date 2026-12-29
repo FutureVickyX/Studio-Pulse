@@ -1,10 +1,8 @@
 import { Button, Dialog, Kbd } from '@studio-pulse/ui';
-import { SHORTCUTS, workspaceShortcutNote } from '../lib/keyboard';
-
-const workspaceNote = workspaceShortcutNote();
+import { shortcutList } from '../lib/keyboard';
 
 /** The shortcuts sheet: `?` and the page search open it. */
-export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
+export function ShortcutsDialog({ team, onClose }: { team: boolean; onClose: () => void }) {
   return (
     <Dialog
       open
@@ -17,7 +15,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
       }
     >
       <dl className="app-shortcuts">
-        {SHORTCUTS.map((shortcut) => (
+        {shortcutList(team).map((shortcut) => (
           <div key={shortcut.keys.join('+') + shortcut.description} className="app-shortcuts__row">
             <dt>{shortcut.description}</dt>
             <dd>
@@ -31,7 +29,6 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
           </div>
         ))}
       </dl>
-      {workspaceNote ? <p className="app-dialog-text sp-faint">{workspaceNote}</p> : null}
     </Dialog>
   );
 }

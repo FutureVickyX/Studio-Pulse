@@ -36,6 +36,7 @@ import type { SelectOption } from '@studio-pulse/ui';
 import { ErrorBanner, InlineError, SettingRow } from '../../components/common';
 import { useApplications, useSettings } from '../../hooks/useLive';
 import { ApiError, call, toCommandError } from '../../lib/api';
+import { appNameOf, runningChoices } from '../../lib/runningApps';
 import { terminalDetectionHint } from '../../lib/terminalTools';
 import { useSettingsPatcher } from './shared';
 
@@ -153,8 +154,7 @@ export function ApplicationsSettings() {
       {applications.data ? (
         <p className="app-count-note">
           {enabledCount} of {applications.data.length} applications tracked. Built-in applications added by a later update
-          start switched off. Only the matched application name is stored with each interval, never the executable path or
-          the names of other programs that were running.
+          start switched off. Only the application’s name is stored with your time.
         </p>
       ) : null}
 
@@ -666,11 +666,6 @@ function MatchersDialog({
   );
 }
 
-function defaultName(exeName: string): string {
-  const base = exeName.replace(/\.exe$/i, '').replace(/[-_]+/g, ' ').trim();
-  return base ? base.charAt(0).toUpperCase() + base.slice(1) : exeName;
-}
-
 function AddApplicationDialog({
   open,
   applications,
@@ -682,7 +677,8 @@ function AddApplicationDialog({
   onClose: () => void;
   onSaved: (app: ApplicationDefinition) => void;
 }) {
-  const [step, setStep] = useState<'source' | 'details'>('source');
+  /** `manual`: the details plus how to recognise the application, which a picked one already says. */
+  const [step, setStep] = useState<'source' | 'details' | 'manual'>('source');
   const [running, setRunning] = useState<RunningApplication[] | null>(null);
   const [runningError, setRunningError] = useState<ApiError | null>(null);
   const [loadingRunning, setLoadingRunning] = useState(false);
@@ -706,9 +702,7 @@ function AddApplicationDialog({
     setLoadingRunning(true);
     setRunningError(null);
     try {
-      const list = await call('list_running_applications');
-      list.sort((a, b) => Number(!!a.matchedApplicationId) - Number(!!b.matchedApplicationId) || a.exeName.localeCompare(b.exeName));
-      setRunning(list);
+      setRunning(await call('list_running_applications'));
     } catch (caught) {
       setRunningError(toCommandError(caught));
     } finally {
@@ -727,7 +721,7 @@ function AddApplicationDialog({
   }, [open]);
 
   function choose(source: RunningApplication) {
-    setName(defaultName(source.exeName));
+    setName(appNameOf(source.exeName));
     setCategory('other');
     setDrafts(toDrafts([{ exe: source.exeName, pathIncludes: null, host: null }]));
     setEnabled(true);
@@ -745,7 +739,7 @@ function AddApplicationDialog({
     setIncludeInReports(true);
     setError(null);
     setShowErrors(false);
-    setStep('details');
+    setStep('manual');
   }
 
   async function browse() {
@@ -764,7 +758,8 @@ function AddApplicationDialog({
   async function submit(event: FormEvent) {
     event.preventDefault();
     setShowErrors(true);
-    if (draftErrors(drafts).some((item) => item !== null) || !name.trim()) return;
+    // Only what is on screen stops here; saving checks the rest of a picked application.
+    if (!name.trim() || (step === 'manual' && draftErrors(drafts).some((item) => item !== null))) return;
     setPending(true);
     setError(null);
     try {
@@ -785,10 +780,7 @@ function AddApplicationDialog({
     }
   }
 
-  const visible = (running ?? []).filter((item) => {
-    const needle = filter.trim().toLowerCase();
-    return !needle || item.exeName.toLowerCase().includes(needle) || item.path.toLowerCase().includes(needle);
-  });
+  const visible = useMemo(() => runningChoices(running ?? [], filter), [running, filter]);
 
   return (
     <Dialog
@@ -799,10 +791,12 @@ function AddApplicationDialog({
       title="Add application"
       description={
         step === 'source'
-          ? 'Pick a running app or browse for its .exe. Paths are used for matching only and are not stored with your time.'
-          : 'Name it and check how Studio Pulse recognises it.'
+          ? 'Pick a running app or browse for one. Only its name is stored with your time.'
+          : step === 'manual'
+            ? 'Name it and say how Studio Pulse recognises it.'
+            : 'Give it a name and a category.'
       }
-      footerStart={step === 'details' ? <InlineError error={error} /> : null}
+      footerStart={step === 'source' ? null : <InlineError error={error} />}
       footer={
         step === 'source' ? (
           <>
@@ -810,7 +804,7 @@ function AddApplicationDialog({
               Enter manually
             </Button>
             <Button icon={<IconFolderOpen size={14} />} pending={browsePending} onClick={() => void browse()}>
-              Browse for .exe
+              Browse
             </Button>
           </>
         ) : (
@@ -844,24 +838,21 @@ function AddApplicationDialog({
           {running === null && loadingRunning ? <SkeletonLines lines={5} label="Loading running applications" /> : null}
           {running !== null && visible.length === 0 ? (
             <EmptyState compact title={filter ? 'No running app matches' : 'No windowed apps found'}>
-              Open the application first, or browse for its .exe.
+              Open the application first, or browse for it.
             </EmptyState>
           ) : null}
           <ul className="app-running__list" aria-label="Running applications">
             {visible.map((item) => {
               const matched = item.matchedApplicationId ? appNames.get(item.matchedApplicationId) : undefined;
               return (
-                <li key={`${item.path}|${item.exeName}`}>
+                <li key={`${item.exeName}|${item.matchedApplicationId}`}>
                   <button
                     type="button"
                     className="app-running__item"
                     data-matched={item.matchedApplicationId ? true : undefined}
                     onClick={() => choose(item)}
                   >
-                    <span className="app-running__exe">{item.exeName}</span>
-                    <span className="app-running__path sp-mono" title={item.path}>
-                      {item.path}
-                    </span>
+                    <span className="app-running__name sp-truncate">{item.name}</span>
                     {item.matchedApplicationId ? (
                       <Badge tone="subtle" className="sp-keep-case">
                         {matched ? `Already listed as ${matched.displayName}${matched.enabled ? '' : ' (off)'}` : 'Already listed'}
@@ -889,7 +880,7 @@ function AddApplicationDialog({
               <Select<AppCategory> id={categoryId} options={CATEGORY_OPTIONS} value={category} onChange={setCategory} />
             </Field>
           </div>
-          <MatcherEditor drafts={drafts} onChange={setDrafts} showErrors={showErrors} />
+          {step === 'manual' ? <MatcherEditor drafts={drafts} onChange={setDrafts} showErrors={showErrors} /> : null}
           <div className="app-add-form__checks">
             <Checkbox checked={enabled} onChange={setEnabled} label="Track this application" />
             <Checkbox checked={includeInReports} onChange={setIncludeInReports} label="Show it in this device’s reports" />

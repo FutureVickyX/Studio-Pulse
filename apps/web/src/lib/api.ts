@@ -149,10 +149,25 @@ export async function createWorkspace(client: StudioPulseClient, name: string): 
   return must(await client.rpc('create_workspace', { p_name: name.trim() })).id;
 }
 
-export async function acceptInvitation(client: StudioPulseClient, token: string): Promise<string> {
-  return must(await client.rpc('accept_invitation', { p_token: token.trim() }));
+/**
+ * `code` as `readInviteCode` gives it. Which way six digits were wrong is never said, so guessing
+ * teaches nothing. `known`: the workspaces the person was in when they entered it.
+ */
+export async function acceptInvitation(client: StudioPulseClient, code: string, known: readonly string[]): Promise<string> {
+  if (code.length > 6) return must(await client.rpc('accept_invitation', { p_token: code }));
+  // The try is counted first; only then can anybody ask whether it was right.
+  const entered = await client.rpc('enter_invitation_code', { p_code: code });
+  if (entered.error) fail(entered.error);
+  const { data, error } = await client.rpc('join_workspace');
+  if (error) fail(error);
+  if (data !== null) return data;
+  // It may have worked a moment ago, the answer lost on the way.
+  const joined = (await listMyWorkspaces(client)).find((workspace) => !known.includes(workspace.id));
+  if (joined) return joined.id;
+  throw new ProblemError({ kind: 'invalid', message: 'That code isn’t valid. Check it, or ask for a new one.' });
 }
 
+/** `token` is the code to send. It can't be read again later. */
 export async function createInvitation(
   client: StudioPulseClient,
   workspaceId: string,
@@ -665,11 +680,13 @@ export interface MySessionsPageQuery extends MySessionsQuery {
    * continues after it (keyset paging, newest first). Omitted or null for the first page.
    */
   readonly before?: { readonly startedAt: string; readonly id: string } | null;
+  /** Leaves out sessions in these applications. */
+  readonly exceptApplicationIds?: readonly string[];
   /** Sessions per page, 1 to `PAGE_ROWS`. */
   readonly limit: number;
 }
 
-/** A value in PostgREST's `or=(…)` syntax, quoted so its `:` `.` and `+` are read literally. */
+/** A value in PostgREST's `or=(…)` and `in.(…)` syntax, quoted so its `:` `.` and `+` are read literally. */
 export function orValue(value: string): string {
   return `"${value.replace(/["\\]/g, (char) => `\\${char}`)}"`;
 }
@@ -695,6 +712,7 @@ export async function listMySessions(client: StudioPulseClient, input: MySession
   // figures around it agree. A project and "unattributed" together match nothing, as in the report.
   if (input.projectId !== undefined) query = query.eq('project_id', input.projectId);
   if (input.applicationId !== undefined) query = query.eq('application_id', input.applicationId);
+  if (input.exceptApplicationIds?.length) query = query.not('application_id', 'in', `(${input.exceptApplicationIds.map(orValue).join(',')})`);
   if (input.unattributedOnly) query = query.is('project_id', null).is('task_id', null);
   if (input.before) {
     const startedAt = orValue(input.before.startedAt);

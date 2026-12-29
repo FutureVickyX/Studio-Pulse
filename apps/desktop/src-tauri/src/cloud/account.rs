@@ -11,7 +11,8 @@
 //! - The refresh token is persisted only in the [`CredentialStore`]; access tokens stay in memory.
 //! - A network failure never signs the user out or deletes anything; it only delays.
 //! - Signing in stamps new intervals with the user's id ([`SyncLedger::set_account_user`]);
-//!   signing out clears it. Intervals recorded while signed out stay unowned until claimed.
+//!   signing out clears it. Intervals recorded while signed out stay unowned until an account
+//!   uploads (`super::sync`).
 //! - The sync workspace must be one of the user's active memberships; a workspace id supplied by
 //!   the UI is checked against the server-provided list before it is stored.
 //!
@@ -26,18 +27,18 @@ use serde::Serialize;
 
 use super::api::{
     AuthSession, InvitationCreated, RemoteApi, RemoteError, SignUpOutcome, WorkspaceRole,
-    WorkspaceSummary,
+    WorkspaceSession, WorkspaceSummary,
 };
 use super::config::{ConfigError, SupabaseConfig};
 use super::credentials::{CredentialStore, StoredSession};
-use super::ledger::SyncLedger;
+use super::ledger::{LedgerError, SyncLedger};
 use crate::tracker::EpochMs;
 
 /// Refresh the access token when it expires within this window.
 pub const REFRESH_MARGIN_MS: i64 = 60_000;
 
-/// Supabase Auth's minimum password length (projects may require more; the server says so).
-const MIN_PASSWORD_CHARS: usize = 6;
+/// For new accounts, as in the web app (the server may require more, and says so).
+const MIN_PASSWORD_CHARS: usize = 8;
 /// Display names and workspace names: 1..=80 characters after trimming (same as the schema).
 const MAX_NAME_CHARS: usize = 80;
 const MAX_EMAIL_CHARS: usize = 254;
@@ -202,8 +203,9 @@ enum Selection<'a> {
     /// The same, unless another list was applied since this epoch: this one may be from before a
     /// create or join, and would undo it.
     KeepUnlessNewer(u64),
-    /// Also select the only membership when nothing is selected.
-    AutoSingle,
+    /// Also select the only membership when nothing is selected, if it is the person's own.
+    /// Somebody else's has to be chosen: what was recorded signed out goes there next.
+    OnlyOwn,
     /// Also select this workspace when nothing is selected.
     PreferIfNone(&'a str),
 }
@@ -289,7 +291,11 @@ impl AccountManager {
                 // Nobody is signed in on this device: new intervals stay unowned.
                 match self.ledger.account_user() {
                     Ok(None) => {}
-                    Ok(Some(_)) => {
+                    Ok(Some(owner)) => {
+                        // Its sign-in ended by itself. If it comes back, its choice stands.
+                        if let Err(err) = self.ledger.set_expired_account(Some(&owner)) {
+                            log::warn!("could not remember the expired account: {err}");
+                        }
                         if let Err(err) = self.ledger.set_account_user(None) {
                             log::warn!("could not clear the account stamp: {err}");
                         }
@@ -312,17 +318,19 @@ impl AccountManager {
             });
             inner.refresh_token = Some(stored.refresh_token.clone());
             // Heal the stamp if it was lost: this account owns what is recorded from now on.
-            match self.ledger.account_user() {
-                Ok(owner) if owner.as_deref() == Some(stored.user_id.as_str()) => {}
+            match self.previous_owner() {
                 Ok(owner) => {
-                    if owner.is_some() {
-                        // The stamp named someone else: their workspace is not this account's.
+                    if owner.is_some_and(|owner| owner != stored.user_id) {
+                        // It was someone else's: their workspace is not this account's.
                         if let Err(err) = self.ledger.set_sync_workspace(None) {
                             log::warn!("could not clear the sync workspace: {err}");
                         }
                     }
                     if let Err(err) = self.ledger.set_account_user(Some(&stored.user_id)) {
                         log::warn!("could not stamp the account on new intervals: {err}");
+                    }
+                    if let Err(err) = self.ledger.set_expired_account(None) {
+                        log::warn!("could not forget the expired account: {err}");
                     }
                 }
                 Err(err) => log::warn!("could not read the account stamp: {err}"),
@@ -391,10 +399,12 @@ impl AccountManager {
     pub fn sign_in(&self, email: &str, password: &str) -> Result<AccountStatus, AccountError> {
         let api = self.api()?;
         let email = validate_email(email)?;
-        validate_password(password)?;
+        if password.is_empty() {
+            return Err(AccountError::Invalid("Enter your password.".into()));
+        }
         let session = api.sign_in_with_password(&email, password)?;
-        let ctx = self.establish_session(api.as_ref(), session)?;
-        self.after_sign_in(&ctx);
+        let (ctx, selection) = self.establish_session(api.as_ref(), session)?;
+        self.after_sign_in(&ctx, selection);
         self.notify();
         Ok(self.status())
     }
@@ -407,12 +417,12 @@ impl AccountManager {
     ) -> Result<SignUpResult, AccountError> {
         let api = self.api()?;
         let email = validate_email(email)?;
-        validate_password(password)?;
+        validate_new_password(password)?;
         let display_name = validate_name(display_name, "Enter a display name")?;
         match api.sign_up(&email, password, &display_name)? {
             SignUpOutcome::SignedIn(session) => {
-                let ctx = self.establish_session(api.as_ref(), session)?;
-                self.after_sign_in(&ctx);
+                let (ctx, selection) = self.establish_session(api.as_ref(), session)?;
+                self.after_sign_in(&ctx, selection);
                 self.notify();
                 Ok(SignUpResult {
                     status: "signedIn".into(),
@@ -490,7 +500,7 @@ impl AccountManager {
 
     /// The local half of signing out, in an order where a failure part-way leaves a consistent,
     /// still-signed-in state: the saved sign-in, then the sync workspace (the next account
-    /// chooses its own), then the stamp (new intervals stay unowned until claimed). Called with
+    /// chooses its own), then the stamp (new intervals have no owner). Called with
     /// the `inner` lock held.
     fn clear_local_session(&self) -> Result<(), String> {
         self.credentials
@@ -499,6 +509,9 @@ impl AccountManager {
             .map_err(|err| err.to_string())?;
         self.ledger
             .set_sync_workspace(None)
+            .map_err(|err| err.to_string())?;
+        self.ledger
+            .set_expired_account(None)
             .map_err(|err| err.to_string())?;
         self.ledger
             .set_account_user(None)
@@ -609,18 +622,37 @@ impl AccountManager {
 
     pub fn accept_invitation(&self, token: &str) -> Result<AccountStatus, AccountError> {
         let token = validate_invitation_token(token)?;
-        let (workspace_id, _ctx) =
-            self.with_access(|api, ctx| api.accept_invitation(&ctx.access_token, &token))?;
+        let known = {
+            let inner = lock(&self.inner);
+            inner.workspaces_loaded.then(|| inner.workspaces.clone())
+        };
+        let refused =
+            match self.with_access(|api, ctx| api.accept_invitation(&ctx.access_token, &token)) {
+                Ok(_) => None,
+                Err(err @ AccountError::Remote(RemoteError::Rejected(_))) => Some(err),
+                Err(err) => return Err(err),
+            };
         match self.with_access(|api, ctx| api.my_workspaces(&ctx.access_token)) {
             Ok((workspaces, ctx)) => {
-                // With nothing selected yet, upload to the workspace just joined.
-                self.apply_workspaces(
-                    &ctx.user_id,
-                    workspaces,
-                    Selection::PreferIfNone(&workspace_id),
-                )?;
+                if let Some(err) = refused {
+                    // It may have worked a moment ago, the answer lost on the way.
+                    let joined = known.is_some_and(|known| {
+                        workspaces
+                            .iter()
+                            .any(|w| !known.iter().any(|k| same_id(&k.id, &w.id)))
+                    });
+                    if !joined {
+                        return Err(err);
+                    }
+                }
+                // It belongs to somebody else, so it isn't selected for uploads: this device's
+                // history goes there only when the person chooses it.
+                self.apply_workspaces(&ctx.user_id, workspaces, Selection::Keep)?;
             }
-            Err(err) => log::warn!("joined a workspace but could not reload memberships: {err}"),
+            Err(err) => match refused {
+                Some(refused) => return Err(refused),
+                None => log::warn!("joined a workspace but could not reload memberships: {err}"),
+            },
         }
         self.notify();
         Ok(self.status())
@@ -646,6 +678,17 @@ impl AccountManager {
             api.create_invitation(&ctx.access_token, workspace_id, &email, role)
         })?;
         Ok(invitation)
+    }
+
+    /// A one-time sign-in to the team workspace for the signed-in account. Never log it.
+    pub fn workspace_session(&self) -> Result<WorkspaceSession, AccountError> {
+        let (session, ctx) =
+            self.with_access(|api, ctx| api.workspace_session(&ctx.access_token))?;
+        if !same_id(&session.user_id, &ctx.user_id) {
+            log::error!("a workspace session came back for a different user");
+            return Err(RemoteError::Unauthorized.into());
+        }
+        Ok(session)
     }
 
     /// A valid access token, refreshing when it expires within [`REFRESH_MARGIN_MS`].
@@ -712,13 +755,23 @@ impl AccountManager {
         }
     }
 
+    /// Whose choice the stored sync workspace is: the account signed in, or the one whose sign-in
+    /// ended by itself.
+    fn previous_owner(&self) -> Result<Option<String>, LedgerError> {
+        match self.ledger.account_user()? {
+            Some(owner) => Ok(Some(owner)),
+            None => self.ledger.expired_account(),
+        }
+    }
+
     /// Persist a fresh session and make it current. On a local failure nothing is kept and the
-    /// new server session is revoked (best effort).
+    /// new server session is revoked (best effort). Also says how to choose the workspace: an
+    /// account that comes back after its session expired keeps its choice, "none" too.
     fn establish_session(
         &self,
         api: &dyn RemoteApi,
         session: AuthSession,
-    ) -> Result<AccessContext, AccountError> {
+    ) -> Result<(AccessContext, Selection<'static>), AccountError> {
         let stored = StoredSession {
             refresh_token: session.refresh_token.clone(),
             user_id: session.user.id.clone(),
@@ -727,20 +780,28 @@ impl AccountManager {
         };
         let result = {
             let mut inner = lock(&self.inner);
-            let persisted = (|| -> Result<(), AccountError> {
+            let persisted = (|| -> Result<Selection<'static>, AccountError> {
                 self.credentials.save(&stored).map_err(local)?;
-                let previous_owner = self.ledger.account_user().map_err(local)?;
-                if previous_owner.as_deref() != Some(session.user.id.as_str()) {
+                let previous_owner = self.previous_owner().map_err(local)?;
+                let returning = previous_owner.as_deref() == Some(session.user.id.as_str());
+                if !returning {
                     // A workspace chosen by (or for) someone else is not this account's choice.
                     self.ledger.set_sync_workspace(None).map_err(local)?;
                 }
                 self.ledger
                     .set_account_user(Some(&session.user.id))
                     .map_err(local)?;
-                Ok(())
+                if let Err(err) = self.ledger.set_expired_account(None) {
+                    log::warn!("could not forget the expired account: {err}");
+                }
+                Ok(if returning {
+                    Selection::Keep
+                } else {
+                    Selection::OnlyOwn
+                })
             })();
             match persisted {
-                Ok(()) => {
+                Ok(selection) => {
                     inner.drop_session();
                     inner.state = AccountState::SignedIn;
                     inner.user = Some(UserInfo {
@@ -751,10 +812,11 @@ impl AccountManager {
                     inner.refresh_token = Some(session.refresh_token.clone());
                     inner.access_token = Some(session.access_token.clone());
                     inner.expires_at_ms = session.expires_at_ms;
-                    Ok(AccessContext {
+                    let ctx = AccessContext {
                         access_token: session.access_token.clone(),
                         user_id: session.user.id.clone(),
-                    })
+                    };
+                    Ok((ctx, selection))
                 }
                 Err(err) => {
                     // Do not leave a half-saved sign-in behind for the current (old) state.
@@ -788,9 +850,9 @@ impl AccountManager {
         result
     }
 
-    /// After a sign-in: load memberships and pick the only one when nothing is selected.
-    fn after_sign_in(&self, ctx: &AccessContext) {
-        if let Err(err) = self.fetch_and_apply_workspaces(ctx, Selection::AutoSingle) {
+    /// After a sign-in: load the memberships and settle where uploads go.
+    fn after_sign_in(&self, ctx: &AccessContext, selection: Selection<'_>) {
+        if let Err(err) = self.fetch_and_apply_workspaces(ctx, selection) {
             log::warn!("signed in, but could not load workspaces: {err}");
         }
     }
@@ -842,8 +904,8 @@ impl AccountManager {
         if selected.is_none() {
             let pick = match selection {
                 Selection::Keep | Selection::KeepUnlessNewer(_) => None,
-                Selection::AutoSingle => match workspaces.as_slice() {
-                    [only] => Some(only.id.clone()),
+                Selection::OnlyOwn => match workspaces.as_slice() {
+                    [only] if only.role == WorkspaceRole::Owner => Some(only.id.clone()),
                     _ => None,
                 },
                 Selection::PreferIfNone(id) => workspaces
@@ -1025,7 +1087,7 @@ fn validate_email(email: &str) -> Result<String, AccountError> {
     Ok(email.to_owned())
 }
 
-fn validate_password(password: &str) -> Result<(), AccountError> {
+fn validate_new_password(password: &str) -> Result<(), AccountError> {
     if password.chars().count() < MIN_PASSWORD_CHARS {
         return Err(AccountError::Invalid(format!(
             "Use a password of at least {MIN_PASSWORD_CHARS} characters."
@@ -1046,15 +1108,19 @@ fn validate_name(name: &str, what: &str) -> Result<String, AccountError> {
     Ok(name.to_owned())
 }
 
-/// Invitation tokens are 64 hexadecimal characters (issued in lower case).
+/// Invitation codes are 6 digits, typed with or without spaces and dashes. Kept as text: they may
+/// begin with a zero.
 fn validate_invitation_token(token: &str) -> Result<String, AccountError> {
-    let token = token.trim().to_ascii_lowercase();
-    if token.len() != 64 || !token.bytes().all(|b| b.is_ascii_hexdigit()) {
+    let code: String = token
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '-')
+        .collect();
+    if code.len() != 6 || !code.bytes().all(|b| b.is_ascii_digit()) {
         return Err(AccountError::Invalid(
-            "That invitation code isn't valid. Paste the full code you were sent.".into(),
+            "Enter the 6-digit code you were sent.".into(),
         ));
     }
-    Ok(token)
+    Ok(code)
 }
 
 #[cfg(test)]
@@ -1088,12 +1154,12 @@ mod tests {
     }
 
     #[test]
-    fn password_minimum_is_six_characters_and_not_trimmed() {
-        assert!(validate_password("12345").is_err());
-        assert!(validate_password("123456").is_ok());
-        assert!(validate_password("     6").is_ok());
+    fn new_passwords_have_at_least_eight_characters_and_are_not_trimmed() {
+        assert!(validate_new_password("1234567").is_err());
+        assert!(validate_new_password("12345678").is_ok());
+        assert!(validate_new_password("       8").is_ok());
         // Counted in characters, not bytes.
-        assert!(validate_password("ééééé").is_err());
+        assert!(validate_new_password("ééééééé").is_err());
     }
 
     #[test]
@@ -1106,19 +1172,37 @@ mod tests {
     }
 
     #[test]
-    fn invitation_tokens_are_64_hex_characters() {
-        let token = "ab".repeat(32);
-        assert_eq!(
-            validate_invitation_token(&format!(" {token} ")).unwrap(),
-            token
-        );
-        assert_eq!(
-            validate_invitation_token(&token.to_ascii_uppercase()).unwrap(),
-            token
-        );
-        assert!(validate_invitation_token("").is_err());
-        assert!(validate_invitation_token(&"a".repeat(63)).is_err());
-        assert!(validate_invitation_token(&"g".repeat(64)).is_err());
+    fn invitation_codes_are_six_digits_however_they_are_typed() {
+        for typed in [
+            "042317",
+            " 042 317 ",
+            "042-317",
+            "0 4 2 - 3 1 7",
+            "042\u{a0}317\n",
+        ] {
+            assert_eq!(
+                validate_invitation_token(typed).unwrap(),
+                "042317",
+                "{typed:?}"
+            );
+        }
+        for bad in [
+            "",
+            "-",
+            "12345",
+            "1234567",
+            "12345a",
+            "+12345",
+            "12.345",
+            "١٢٣٤٥٦",
+        ] {
+            let err = validate_invitation_token(bad).unwrap_err();
+            assert_eq!(
+                err.to_string(),
+                "Enter the 6-digit code you were sent.",
+                "{bad:?}"
+            );
+        }
     }
 
     #[test]

@@ -31,7 +31,7 @@ interface Coded {
 }
 
 const NETWORK =
-  'Can’t reach Supabase right now. Check your connection and try again; nothing you typed was lost.';
+  'Can’t reach Studio Pulse right now. Check your connection and try again; nothing you typed was lost.';
 const SESSION = 'Your session has ended. Sign in again to continue.';
 const PERMISSION = 'You don’t have permission to do that in this workspace.';
 
@@ -77,7 +77,7 @@ export function toProblem(error: unknown): Problem {
     case 'invalid_credentials':
       return { kind: 'session', message: 'That email and password don’t match an account.', code };
     case 'email_not_confirmed':
-      return { kind: 'session', message: 'Confirm your email address first: open the link Supabase sent you.', code };
+      return { kind: 'session', message: 'Confirm your email address first: open the link in the email we sent you.', code };
     case 'user_already_exists':
     case 'email_exists':
       return { kind: 'duplicate', message: 'An account with that email already exists. Sign in instead.', code };
@@ -142,8 +142,7 @@ export function toProblem(error: unknown): Problem {
 // ---------------------------------------------------------------------------------------------
 
 export const REPORT_TOO_SLOW = 'This report took too long. Choose a shorter range or add a filter.';
-export const REPORT_NEEDS_MIGRATION =
-  'Analytics needs the latest database update. Ask the workspace owner to apply migration 10.';
+export const REPORT_NEEDS_MIGRATION = 'Analytics isn’t available here yet. Studio Pulse needs an update first.';
 
 /**
  * An error from the analytics report function. Besides `toProblem`'s rules: a statement timeout

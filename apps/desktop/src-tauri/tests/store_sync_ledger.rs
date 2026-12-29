@@ -271,6 +271,8 @@ fn account_workspace_and_last_success_live_in_meta_and_survive_restarts() {
         store.set_last_sync_success(at(5)).unwrap();
         // Later values replace earlier ones.
         store.set_account_user(Some(USER_2)).unwrap();
+        assert_eq!(store.expired_account().unwrap(), None);
+        store.set_expired_account(Some(USER_1)).unwrap();
         store.set_last_sync_success(at(6)).unwrap();
         store.save_pause(Some(PauseRecord::UntilResumed)).unwrap();
         store.device_id().unwrap()
@@ -288,6 +290,7 @@ fn account_workspace_and_last_success_live_in_meta_and_survive_restarts() {
         meta,
         [
             [text("account_user_id"), text(USER_2)],
+            [text("expired_account_user_id"), text(USER_1)],
             [text("last_sync_success_ms"), text(&at(6).to_string())],
             [text("sync_workspace_id"), text(WORKSPACE)],
         ],
@@ -297,6 +300,7 @@ fn account_workspace_and_last_success_live_in_meta_and_survive_restarts() {
     // Empty ids would create an owner or workspace nobody has: refused, nothing changes.
     assert!(store.set_account_user(Some("")).is_err());
     assert!(store.set_account_user(Some("  ")).is_err());
+    assert!(store.set_expired_account(Some(" ")).is_err());
     assert!(store.set_sync_workspace(Some("")).is_err());
     assert_eq!(store.account_user().unwrap().as_deref(), Some(USER_2));
     assert_eq!(store.sync_workspace().unwrap().as_deref(), Some(WORKSPACE));

@@ -74,7 +74,7 @@ describe.skipIf(!configured)('workspace data layer on the real project', () => {
     outsider = await signedIn(users.outsider);
     workspaceId = await api.createWorkspace(owner, `SP Live ${users.owner.email.split('@')[0]}`);
     const invitation = await api.createInvitation(owner, workspaceId, users.member.email, 'member');
-    expect(await api.acceptInvitation(member, invitation.token)).toBe(workspaceId);
+    expect(await api.acceptInvitation(member, invitation.token, [])).toBe(workspaceId);
   });
 
   afterAll(async () => {

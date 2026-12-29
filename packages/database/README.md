@@ -74,8 +74,9 @@ Error messages never contain the key or the URL.
 secret key cannot reach a client either.
 
 Sessions are in memory by default (`persistSession: false`, `autoRefreshToken: false`,
-`detectSessionInUrl: false`), which is right for scripts and tests. A browser app opts in:
-`createStudioPulseClient(config, { persistSession: true, detectSessionInUrl: true })`.
+`detectSessionInUrl: false`), which is right for scripts and tests. The web app keeps its
+session: `createStudioPulseClient(config, { persistSession: true })`. It doesn't take one from the
+address, because a crafted link could then sign people in to somebody else's account.
 
 The admin scripts in `scripts/supabase/` that legitimately need the secret key build their own
 client and never import this package.

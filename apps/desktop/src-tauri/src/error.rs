@@ -101,6 +101,21 @@ impl From<AccountError> for CommandError {
 
 impl From<StartupError> for CommandError {
     fn from(err: StartupError) -> Self {
+        log::error!("launch at login: {}", err.detail());
         Self::new(ErrorCode::StartupRegistration, err.to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn startup_problems_reach_the_ui_without_technical_details() {
+        let err: CommandError =
+            StartupError::Registry(r"could not open HKCU\Software: Access is denied.".into())
+                .into();
+        assert_eq!(err.code, ErrorCode::StartupRegistration);
+        assert!(!err.message.contains("HKCU"), "{}", err.message);
     }
 }

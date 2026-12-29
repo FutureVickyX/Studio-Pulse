@@ -1,40 +1,17 @@
 import '@studio-pulse/ui/sidebar.css';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import {
-  IconApps, IconBell, IconChart, IconClock, IconLock, IconMore, IconNotes, IconPlus, IconProjects, IconRefresh, IconSearch,
-  IconSettings, IconSignOut, IconTasks, IconUser, isSidebarShortcut, isTypingTarget, Kbd, Menu,
-  Separator, shortcutHint, SidebarFrame, SidebarNav, SidebarProfile, SidebarTip,
+  IconBell, IconLock, IconMore, IconProjects, IconSignOut, IconUser, isSidebarShortcut, isTypingTarget,
+  Separator, SidebarFrame, SidebarNav, SidebarProfile, SidebarTip,
 } from '@studio-pulse/ui';
 import type { MenuItem, NavItem, NavSubItem, SidebarControls } from '@studio-pulse/ui';
-import { ProjectDialog } from '../components/ProjectForm';
-import { NewTaskDialog } from '../components/TaskForm';
-import { canManageProjects, compareNotes, initials, isOpenTask, noteTitle, ROLE_LABEL } from '../lib/model';
+import { compareNotes, initials, isOpenTask, noteTitle, ROLE_LABEL } from '../lib/model';
 import type { Note, Project } from '../lib/model';
 import { formatRoute, sectionOf, SETTINGS_TABS, SETTINGS_TAB_LABEL, type Route, type Section } from '../lib/router';
 import type { ConnectionState } from '../lib/realtime';
-import type { SavedView } from '../lib/analytics';
-import { useNewNote } from './useNewNote';
 import { useNotes, useProjects, useTasks, useWorkspace } from './workspace';
 import { SidebarActivity } from './SidebarActivity';
-import { WorkspaceSearch } from './WorkspaceSearch';
-
-/** Every page. Notifications is a panel, opened from the profile menu and the search. */
-const pages = [
-  { label: 'Overview', icon: IconApps, route: { name: 'overview' } },
-  { label: 'Projects', icon: IconProjects, route: { name: 'projects' } },
-  { label: 'Tasks', icon: IconTasks, route: { name: 'tasks', view: 'mine' } },
-  { label: 'Notes', icon: IconNotes, route: { name: 'notes', id: null } },
-  { label: 'Time', icon: IconClock, route: { name: 'time' } },
-  { label: 'Analytics', icon: IconChart, route: { name: 'analytics' } },
-  { label: 'Automation', icon: IconRefresh, route: { name: 'automation' } },
-  { label: 'Settings', icon: IconSettings, route: { name: 'settings', tab: 'profile' } },
-] as const;
-
-/** For the search, which finds each settings page by its own name. */
-const searchPages = [
-  ...pages.filter((page) => page.route.name !== 'settings'),
-  ...SETTINGS_TABS.map((tab) => ({ label: `${SETTINGS_TAB_LABEL[tab]} settings`, icon: IconSettings, route: { name: 'settings', tab } as const })),
-];
+import { pages, useWorkspaceTools, type ReportLinks } from './WorkspaceTools';
 
 /** At most this many pinned notes and active projects. */
 const MAX_LISTED = 5;
@@ -63,12 +40,10 @@ export function profileItems({ unread, onNotifications, onAccount, onLogOut }: {
   ];
 }
 
-interface SidebarProps {
+interface SidebarProps extends ReportLinks {
   controls: SidebarControls;
   connection: ConnectionState;
   unread: number | undefined;
-  reports: readonly SavedView[];
-  openReport: (id: string | null) => void;
 }
 
 export function Sidebar({ controls, connection, unread, reports, openReport }: SidebarProps) {
@@ -76,10 +51,8 @@ export function Sidebar({ controls, connection, unread, reports, openReport }: S
   const projects = useProjects();
   const tasks = useTasks();
   const notes = useNotes();
-  const newNote = useNewNote();
-  const [dialog, setDialog] = useState<'search' | 'task' | 'project' | null>(null);
-  const close = () => setDialog(null);
   const { collapsed, toggle } = controls;
+  const tools = useWorkspaceTools({ reports, openReport }, collapsed);
   const { route } = nav.location;
   const section = sectionOf(route);
 
@@ -138,9 +111,6 @@ export function Sidebar({ controls, connection, unread, reports, openReport }: S
       if (isSidebarShortcut(event) && !isTypingTarget(event.target)) {
         event.preventDefault();
         toggle();
-      } else if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        setDialog('search');
       }
     };
     window.addEventListener('keydown', shortcut);
@@ -159,30 +129,7 @@ export function Sidebar({ controls, connection, unread, reports, openReport }: S
             onSelect: () => selectWorkspace(w.id),
           })) : [],
         }}
-        tools={
-          <>
-            <SidebarTip text={`Search workspace (${shortcutHint('K')})`}>
-              <button className={collapsed ? 'web-side-square' : 'web-find'} type="button" aria-label="Search workspace"
-                aria-keyshortcuts="Control+k Meta+k" onClick={() => setDialog('search')}>
-                <IconSearch size={16} />
-                {collapsed ? null : <>Search<Kbd>{shortcutHint('K')}</Kbd></>}
-              </button>
-            </SidebarTip>
-            <Menu aria-label="Create" placement={collapsed ? 'bottom-start' : 'bottom-end'} items={[
-              { id: 'task', icon: <IconTasks size={16} />, label: 'New task', onSelect: () => setDialog('task') },
-              { id: 'note', icon: <IconLock size={16} />, label: 'New private note', disabled: newNote.pending, onSelect: () => void newNote.create() },
-              ...(canManageProjects(workspace.role) ? [
-                { id: 'project', icon: <IconProjects size={16} />, label: 'New project', onSelect: () => setDialog('project') },
-              ] : []),
-            ]} trigger={(props) => (
-              <SidebarTip text="Quick create">
-                <button type="button" {...props} className="web-side-square" title={collapsed ? undefined : 'Quick create'} aria-label="Quick create">
-                  <IconPlus size={18} />
-                </button>
-              </SidebarTip>
-            )} />
-          </>
-        }
+        tools={tools.buttons}
         footer={
           <>
             <Connection state={connection} collapsed={collapsed} />
@@ -217,12 +164,7 @@ export function Sidebar({ controls, connection, unread, reports, openReport }: S
           </>
         )}
       </SidebarFrame>
-      {dialog === 'search' && <WorkspaceSearch pages={[
-        ...searchPages.map(({ route: to, ...page }) => ({ ...page, open: () => nav.navigate(to) })),
-        { label: 'Notifications', icon: IconBell, open: () => nav.showNotifications(true) },
-      ]} reports={reports} openReport={openReport} onClose={close} />}
-      {dialog === 'task' && <NewTaskDialog open onClose={close} projects={projects.data ?? []} />}
-      {dialog === 'project' && <ProjectDialog open onClose={close} onSaved={(p) => nav.navigate({ name: 'project', id: p.id })} />}
+      {tools.dialogs}
     </>
   );
 }

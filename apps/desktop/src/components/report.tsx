@@ -287,7 +287,7 @@ export function DayTimeline({
 }
 
 // ---------------------------------------------------------------------------------------------
-// Recent intervals (also the table twin of the timeline)
+// Recent intervals
 // ---------------------------------------------------------------------------------------------
 
 function OpenElapsed({ startMs, fallbackMs }: { startMs: number; fallbackMs: number }) {
@@ -299,14 +299,12 @@ export function IntervalList({
   summary,
   colors,
   timeZone,
-  limit = 8,
-  label = 'Recent intervals',
+  limit,
 }: {
   summary: UsageSummary;
   colors: ReadonlyMap<string, string>;
   timeZone: string;
-  limit?: number;
-  label?: string;
+  limit: number;
 }) {
   const names = useMemo(() => nameLookup(summary), [summary]);
   const recent = useMemo(
@@ -318,7 +316,7 @@ export function IntervalList({
     [summary.timeline, limit],
   );
   return (
-    <ul className="app-intervals" aria-label={label}>
+    <ul className="app-intervals" aria-label="Recent intervals">
       {recent.map((segment) => {
         const name = names.get(segment.applicationId) ?? segment.applicationId;
         const idle = segment.kind === 'idle';
@@ -504,49 +502,6 @@ export function DailyTrend({
         aria-label={`Active and idle time per day, ${summary.byDay.length} days`}
       />
       <Legend items={ACTIVE_IDLE_LEGEND} />
-    </div>
-  );
-}
-
-/** Table twin of the daily trend: every value of the chart, readable without hovering. */
-export function DailyTable({
-  summary,
-  timeZone,
-  anchorMs,
-}: {
-  summary: UsageSummary;
-  timeZone: string;
-  anchorMs: number;
-}) {
-  const days = useMemo(() => summary.byDay.slice().reverse(), [summary.byDay]);
-  return (
-    <div className="app-table-wrap">
-      <table className="app-table app-table--compact">
-        <thead>
-          <tr>
-            <th scope="col">Day</th>
-            <th scope="col" className="app-table__num">
-              Foreground
-            </th>
-            <th scope="col" className="app-table__num">
-              Active
-            </th>
-            <th scope="col" className="app-table__num">
-              Idle
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {days.map((day) => (
-            <tr key={day.day}>
-              <th scope="row">{formatDayLabel(day.day, timeZone, anchorMs, UI_LOCALE)}</th>
-              <td className="app-table__num">{short(day.foregroundMs)}</td>
-              <td className="app-table__num app-table__strong">{short(day.activeMs)}</td>
-              <td className="app-table__num">{short(day.idleMs)}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
     </div>
   );
 }

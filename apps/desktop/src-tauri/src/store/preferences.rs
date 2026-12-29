@@ -15,6 +15,9 @@ const PAUSE_KEY: &str = "tracker_pause";
 const PAUSE_UNTIL_RESUMED: &str = "until-resumed";
 /// The signed-in account that owns intervals written from now on. Absent = signed out.
 pub(super) const ACCOUNT_USER_KEY: &str = "account_user_id";
+/// The account whose sign-in ended by itself and that hasn't signed in since: the workspace stored
+/// is still its choice. Absent = nobody.
+pub(super) const EXPIRED_ACCOUNT_KEY: &str = "expired_account_user_id";
 /// The workspace this device uploads to. Absent = none chosen.
 pub(super) const SYNC_WORKSPACE_KEY: &str = "sync_workspace_id";
 /// UTC epoch ms of the last sync pass that completed successfully. Absent = never.

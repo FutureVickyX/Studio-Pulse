@@ -71,6 +71,8 @@ const RPC_CALLS: ReadonlyArray<[string, string, (world: World) => unknown[]]> = 
     (w) => [w.wsA, 'anon@example.test'],
   ],
   ['accept_invitation', `select public.accept_invitation($1)`, () => ['0'.repeat(64)]],
+  ['enter_invitation_code', `select public.enter_invitation_code($1)`, () => ['000000']],
+  ['join_workspace', `select public.join_workspace()`, () => []],
   ['revoke_invitation', `select public.revoke_invitation($1)`, () => [DEVICE_ID]],
   [
     'set_member_role',
@@ -254,6 +256,8 @@ describe('the authenticated role without a user id (no sub claim)', () => {
 
   it('cannot accept an invitation (28000)', async () => {
     fails(await asNoSub(`select public.accept_invitation($1)`, ['0'.repeat(64)]), '28000');
+    fails(await asNoSub(`select public.enter_invitation_code($1)`, ['000000']), '28000');
+    fails(await asNoSub(`select public.join_workspace()`), '28000');
   });
 
   it('cannot sync time entries (28000)', async () => {

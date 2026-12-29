@@ -247,7 +247,7 @@ const COLUMN_GRANTS: Record<Table, Partial<Record<ColumnPrivilege, typeof ALL | 
     UPDATE: ['project_id', 'task_id'],
   },
   workspace_invitations: {
-    // Everything except token_hash.
+    // Everything except token_hash, guess_hash and guessed_in.
     SELECT: [
       'accepted_at',
       'accepted_by',
@@ -258,6 +258,7 @@ const COLUMN_GRANTS: Record<Table, Partial<Record<ColumnPrivilege, typeof ALL | 
       'invited_by',
       'revoked_at',
       'role',
+      'tries',
       'workspace_id',
     ],
   },
@@ -304,7 +305,9 @@ const AUTHENTICATED_FUNCTIONS = [
   'create_invitation',
   'create_project_report_link',
   'create_workspace',
+  'enter_invitation_code',
   'integration_delivery_history',
+  'join_workspace',
   'my_workspaces',
   'preview_project_report',
   'publish_project_report',
@@ -376,7 +379,7 @@ const INTEGRATION_FUNCTIONS = [
   'purge_integrations',
 ];
 const WORKER_FUNCTIONS = ['authorize_automation_worker','claim_automation_jobs','finish_automation_job','fail_automation_job','plan_automation_jobs',...INTEGRATION_FUNCTIONS].sort();
-const INTERNAL_FUNCTIONS = ['automation_defaults','automation_config','validate_automation_preferences','automation_delivery_at','enqueue_automation','task_automation_events','automation_membership_schedule','plan_automation','automation_comment_activity','automation_settings_changed',
+const INTERNAL_FUNCTIONS = ['invited_address','automation_defaults','automation_config','validate_automation_preferences','automation_delivery_at','enqueue_automation','task_automation_events','automation_membership_schedule','plan_automation','automation_comment_activity','automation_settings_changed',
   // Phase 4B: the helpers and trigger functions of the integrations.
   'calendar_items',
   'calendar_settings_changed',
@@ -447,7 +450,9 @@ const SECURITY_DEFINER_FUNCTIONS = [
   'create_invitation',
   'create_project_report_link',
   'create_workspace',
+  'enter_invitation_code',
   'handle_new_user',
+  'join_workspace',
   'my_workspaces',
   'preview_project_report',
   'projects_guard_delete',
@@ -643,10 +648,13 @@ describe('tables', () => {
         order by 1`,
     );
     expect(rows.filter((r) => r.update).map((r) => r.column)).toEqual(['project_id', 'task_id']);
-    const [hash] = await db().admin<{ hash_select: boolean }>(
-      `select has_column_privilege('authenticated', 'public.workspace_invitations', 'token_hash', 'SELECT') as hash_select`,
-    );
-    expect(hash).toEqual({ hash_select: false });
+    for (const column of ['token_hash', 'guess_hash']) {
+      const [hash] = await db().admin<{ hash_select: boolean }>(
+        `select has_column_privilege('authenticated', 'public.workspace_invitations', $1, 'SELECT') as hash_select`,
+        [column],
+      );
+      expect(hash, column).toEqual({ hash_select: false });
+    }
     const [link] = await db().admin<{ hash_select: boolean }>(
       `select has_column_privilege('authenticated', 'public.project_report_links', 'token_hash', 'SELECT') as hash_select`,
     );

@@ -1,11 +1,11 @@
 import type { Route } from '@studio-pulse/shared-types';
-import { SetupChecklist, usePreference } from '@studio-pulse/ui';
+import { parseSkipped, SetupChecklist, usePreference, withoutSkipped } from '@studio-pulse/ui';
 import { useAccount } from '../hooks/useCloud';
 import { useDataSummary } from '../hooks/useDataSummary';
 import { useApplications } from '../hooks/useLive';
 import { useStartupStatus } from '../hooks/useStartupStatus';
-import { gettingStartedTasks, loaded } from '../lib/gettingStarted';
-import { GETTING_STARTED_KEY } from '../lib/preferences';
+import { gettingStartedTasks, loaded, skippedSteps } from '../lib/gettingStarted';
+import { GETTING_STARTED_KEY, SKIPPED_STEPS_KEY } from '../lib/preferences';
 
 interface GettingStartedProps {
   onNavigate: (route: Route) => void;
@@ -25,11 +25,13 @@ function Checklist({ onNavigate, recordedToday, onHide }: GettingStartedProps & 
   const data = useDataSummary();
   const startup = useStartupStatus();
   const account = useAccount();
-  const tasks = gettingStartedTasks({
+  const [skipped, setSkipped] = usePreference(SKIPPED_STEPS_KEY, parseSkipped);
+  const tasks = withoutSkipped(gettingStartedTasks({
     applications: loaded(applications.data, applications.error),
     recorded: recordedToday || loaded(data.summary && data.summary.eventCount > 0, data.error),
     startup: loaded(startup.status, startup.error),
     account: loaded(account.data, account.error),
-  }, onNavigate);
-  return tasks.length > 0 ? <SetupChecklist title="Getting started" tasks={tasks} onHide={onHide} /> : null;
+  }, onNavigate), skippedSteps(skipped, account.data));
+  const skip = (id: string) => setSkipped((ids) => [...ids, id]);
+  return tasks.length > 0 ? <SetupChecklist title="Getting started" tasks={tasks} onHide={onHide} onSkip={skip} /> : null;
 }

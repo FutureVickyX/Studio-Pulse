@@ -4,7 +4,7 @@
  * the state is never conveyed by colour alone.
  */
 
-import type { AccountState, AccountStatus, SyncOverview } from '@studio-pulse/shared-types';
+import type { AccountState, SyncOverview } from '@studio-pulse/shared-types';
 
 /** Mirrors `StatusTone` in @studio-pulse/ui (kept local so this module stays DOM-free). */
 export type SyncToneName = 'tracking' | 'idle' | 'paused' | 'off' | 'away' | 'danger' | 'accent';
@@ -59,6 +59,19 @@ export function uploadProblem(overview: SyncOverview, options: CountFormat = {})
     : null;
 }
 
+/**
+ * What becomes of time recorded while there is no workspace to send it to, or null when there is
+ * none. It uploads without asking, so this says so beforehand.
+ */
+export function waitingNote(account: AccountState, overview: SyncOverview | undefined, options: CountFormat = {}): string | null {
+  if (!overview) return null;
+  const signedIn = account === 'signedIn';
+  const waiting = overview.unclaimedCount + (signedIn ? overview.pendingCount : 0);
+  if (waiting === 0) return null;
+  const then = signedIn ? 'once you choose a workspace' : 'once you sign in and a workspace is chosen';
+  return `${intervals(waiting, options.formatCount ?? String)} recorded on this device will upload ${then}.`;
+}
+
 // ---------------------------------------------------------------------------------------------
 // Relative time
 // ---------------------------------------------------------------------------------------------
@@ -81,55 +94,6 @@ export function relativeTime(targetMs: number, nowMs: number): string {
     amount = hours < 24 ? `${hours} h` : `${Math.round(distance / DAY_MS)} d`;
   }
   return future ? `in ${amount}` : `${amount} ago`;
-}
-
-// ---------------------------------------------------------------------------------------------
-// Consent for history recorded while signed out (`claim_local_history` is never automatic)
-// ---------------------------------------------------------------------------------------------
-
-/**
- * - `none`            nothing to ask (no unowned intervals, not signed in, or dismissed)
- * - `chooseWorkspace` unowned intervals exist but there is no sync workspace to upload them to yet
- * - `ask`             ask for explicit consent to upload them to `workspaceName`
- */
-export type ClaimPrompt =
-  | { kind: 'none' }
-  | { kind: 'chooseWorkspace'; count: number }
-  | { kind: 'ask'; count: number; workspaceName: string | null };
-
-/**
- * Identifies one "Keep local only" answer. Keyed by account and count, so history recorded during
- * a later signed-out stretch (a different count) or another account asks again.
- */
-export function claimDismissKey(userId: string | null, unclaimedCount: number): string {
-  return `${userId ?? ''}:${unclaimedCount}`;
-}
-
-export function claimPrompt(
-  account: AccountStatus,
-  overview: SyncOverview,
-  dismissed: ReadonlySet<string> = new Set(),
-): ClaimPrompt {
-  const count = overview.unclaimedCount;
-  if (account.state !== 'signedIn' || !Number.isFinite(count) || count <= 0) return { kind: 'none' };
-  if (dismissed.has(claimDismissKey(account.userId, count))) return { kind: 'none' };
-  const workspaceId = account.syncWorkspaceId;
-  if (!workspaceId) return { kind: 'chooseWorkspace', count };
-  const workspaceName =
-    account.workspaces.find((workspace) => workspace.id === workspaceId)?.name ??
-    (overview.workspaceId === workspaceId ? overview.workspaceName : null);
-  return { kind: 'ask', count, workspaceName };
-}
-
-/** The consent question, e.g. `3 intervals were recorded … Upload them to “Motion Team”?` */
-export function claimQuestion(count: number, workspaceName: string | null, options: CountFormat = {}): string {
-  const formatCount = options.formatCount ?? String;
-  const one = count === 1;
-  const where = workspaceName ? `“${workspaceName}”` : 'your workspace';
-  return (
-    `${formatCount(count)} ${one ? 'interval was' : 'intervals were'} recorded on this device while no account was ` +
-    `signed in. Upload ${one ? 'it' : 'them'} to ${where}?`
-  );
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -160,8 +124,6 @@ function defaultParse(iso: string | null): number | null {
   return Number.isFinite(ms) ? ms : null;
 }
 
-const LOCAL_ONLY_TITLE = 'Not signed in. Nothing leaves this device.';
-
 /**
  * The one-line sync state under the sidebar navigation. Returns null while the state is unknown,
  * rather than guessing ("Local only" would be wrong if the device is actually syncing).
@@ -183,16 +145,13 @@ export function sidebarSyncLabel(input: SidebarSyncInput): SidebarSyncLabel | nu
       return { text: 'Local only', title: 'Sync isn’t configured in this build. Nothing leaves this device.', emphasis: 'quiet' };
     case 'sessionExpired':
       return signInLabel;
-    case 'signedOut': {
-      // Signed out is the local-only mode, never an alert. What can be waiting then is history
-      // linked to no account: it uploads only if someone signs in and chooses to claim it.
-      const unlinked = overview?.unclaimedCount ?? 0;
-      const title =
-        unlinked > 0
-          ? `Not signed in. ${formatCount(unlinked)} ${unlinked === 1 ? 'interval isn’t' : 'intervals aren’t'} linked to any account and stay on this device; after you sign in, you decide whether to upload them.`
-          : LOCAL_ONLY_TITLE;
-      return { text: 'Local only', title, emphasis: 'quiet' };
-    }
+    case 'signedOut':
+      // The local-only mode, never an alert, also with history that waits for an account.
+      return {
+        text: 'Local only',
+        title: `Not signed in. ${waitingNote(account, overview, { formatCount }) ?? 'Nothing leaves this device.'}`,
+        emphasis: 'quiet',
+      };
     case 'signedIn':
       break;
   }

@@ -1,6 +1,6 @@
 /**
  * Workspace keyboard map. Pure: takes the relevant key-event fields, returns an action.
- * Ctrl+1…7 sections (Tasks, Notes and Projects open the workspace window), Ctrl+,
+ * Ctrl+1…5 and Ctrl+7 sections (Tasks, Notes and Projects are pages of the team workspace), Ctrl+,
  * Settings, Ctrl+B sidebar, Ctrl+Shift+P pause/resume,
  * `?` shortcuts sheet. Unit-tested in tests/unit/desktop.
  */
@@ -33,6 +33,8 @@ export interface KeyContext {
   modalOpen: boolean;
   /** A menu is open: it hangs from a control the sidebar would move. */
   menuOpen?: boolean;
+  /** The team pages can be opened: there is an account, and this build has a workspace address. */
+  team?: boolean;
 }
 
 /**
@@ -64,7 +66,7 @@ export function matchShortcut(input: KeyInput, context: KeyContext): ShortcutAct
     if (digit !== null) {
       const item = navItemForDigit(digit);
       // Do not reopen a workspace page on every key repeat.
-      if (item?.workspace) return input.repeat ? null : { type: 'openWorkspace', section: item.workspace };
+      if (item?.workspace) return input.repeat || !context.team ? null : { type: 'openWorkspace', section: item.workspace };
       if (!item || !item.available) return null;
       return { type: 'navigate', route: item.section };
     }
@@ -86,25 +88,18 @@ export interface ShortcutDescription {
   description: string;
 }
 
-/** The shortcuts sheet: one Ctrl+digit row per section. */
-export const SHORTCUTS: readonly ShortcutDescription[] = [
-  ...NAV_ITEMS.filter((item) => item.available || item.workspace).map((item) => ({
-    keys: ['Ctrl', String(item.digit)],
-    description: item.workspace ? `${item.label} (team workspace)` : item.label,
-  })),
-  { keys: ['Ctrl', 'K'], description: 'Find a page' },
-  { keys: ['Ctrl', 'B'], description: 'Collapse or expand the sidebar' },
-  { keys: ['Ctrl', ','], description: 'Settings' },
-  { keys: ['Ctrl', 'Shift', 'P'], description: 'Pause or resume tracking' },
-  { keys: ['?'], description: 'Show keyboard shortcuts' },
-  { keys: ['Esc'], description: 'Close a dialog or menu' },
-];
-
-/** Sentence for the sheet's footnote: which sections open the workspace window. */
-export function workspaceShortcutNote(): string | null {
-  const linked = NAV_ITEMS.filter((item) => item.workspace);
-  if (linked.length === 0) return null;
-  const labels = linked.map((item) => item.label);
-  const names = labels.length === 1 ? labels[0] : `${labels.slice(0, -1).join(', ')} and ${labels[labels.length - 1]}`;
-  return `${names} open in the workspace window when configured.`;
+/** The shortcuts sheet: one Ctrl+digit row per section, the team's only while they can be opened. */
+export function shortcutList(team: boolean): readonly ShortcutDescription[] {
+  return [
+    ...NAV_ITEMS.filter((item) => team || !item.workspace).map((item) => ({
+      keys: ['Ctrl', String(item.digit)],
+      description: item.workspace ? `${item.label} (team workspace)` : item.label,
+    })),
+    { keys: ['Ctrl', 'K'], description: 'Find a page' },
+    { keys: ['Ctrl', 'B'], description: 'Collapse or expand the sidebar' },
+    { keys: ['Ctrl', ','], description: 'Settings' },
+    { keys: ['Ctrl', 'Shift', 'P'], description: 'Pause or resume tracking' },
+    { keys: ['?'], description: 'Show keyboard shortcuts' },
+    { keys: ['Esc'], description: 'Close a dialog or menu' },
+  ];
 }

@@ -16,8 +16,10 @@ use studio_pulse_lib::cloud::credentials::{
     CredentialError, CredentialStore, MemoryCredentialStore, StoredSession,
 };
 use studio_pulse_lib::cloud::ledger::SyncLedger;
+use studio_pulse_lib::error::{CommandError, ErrorCode};
 
-const INVITE_TOKEN: &str = "0a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f9";
+const INVITE_CODE: &str = "042317";
+const WRONG_CODE: &str = "That code isn't valid. Check it, or ask for a new one.";
 
 /// Persist a session for the default user as an earlier launch would have.
 fn store_session(world: &World) -> String {
@@ -316,6 +318,25 @@ fn restore_after_another_account_clears_its_workspace() {
     assert_eq!(w.ledger.sync_workspace().unwrap(), None);
 }
 
+#[test]
+fn restore_after_an_interrupted_sign_in_clears_the_expired_accounts_workspace() {
+    let w = World::new();
+    // The app was closed after saving this account's sign-in and before anything else.
+    store_session(&w);
+    w.ledger.set_account_user(None).unwrap();
+    w.ledger.set_expired_account(Some("someone-else")).unwrap();
+    w.ledger.set_sync_workspace(Some(WS_A)).unwrap();
+    w.remote
+        .add_membership(&w.user_id, WS_A, "Studio A", WorkspaceRole::Member);
+    w.account.restore();
+    assert_eq!(
+        w.ledger.account_user().unwrap().as_deref(),
+        Some(w.user_id.as_str())
+    );
+    assert_eq!(w.account.status().sync_workspace_id, None);
+    assert_eq!(w.ledger.expired_account().unwrap(), None);
+}
+
 // ---- sign in / up ---------------------------------------------------------------------------
 
 #[test]
@@ -413,7 +434,11 @@ fn input_is_validated_before_anything_is_sent() {
         |r: Result<AccountStatus, AccountError>| matches!(r, Err(AccountError::Invalid(_)));
     assert!(invalid(w.account.sign_in("not-an-email", PASSWORD)));
     assert!(invalid(w.account.sign_in("", PASSWORD)));
-    assert!(invalid(w.account.sign_in(EMAIL, "12345")));
+    assert!(invalid(w.account.sign_in(EMAIL, "")));
+    assert!(matches!(
+        w.account.sign_up(EMAIL, "7 chars", "Ada"),
+        Err(AccountError::Invalid(_))
+    ));
     assert!(matches!(
         w.account.sign_up(EMAIL, PASSWORD, "   "),
         Err(AccountError::Invalid(_))
@@ -433,8 +458,9 @@ fn input_is_validated_before_anything_is_sent() {
     assert!(invalid(w.account.create_workspace("  ")));
     assert!(invalid(w.account.create_workspace(&"w".repeat(81))));
     assert!(invalid(w.account.accept_invitation("")));
-    assert!(invalid(w.account.accept_invitation("abc")));
-    assert!(invalid(w.account.accept_invitation(&"z".repeat(64))));
+    for code in ["abc", "12345", "1234567", "12345a", "١٢٣٤٥٦"] {
+        assert!(invalid(w.account.accept_invitation(code)), "{code}");
+    }
     assert!(matches!(
         w.account
             .create_invitation(WS_A, "nope", WorkspaceRole::Member),
@@ -812,41 +838,166 @@ fn create_workspace_selects_it_when_none_is_selected() {
 }
 
 #[test]
-fn accepting_an_invitation_joins_and_selects_it_when_none_is_selected() {
+fn signing_in_never_picks_somebody_elses_workspace() {
+    let w = World::new();
+    w.remote
+        .add_membership(&w.user_id, WS_B, "Studio B", WorkspaceRole::Admin);
+    // Joined on the website, say: what this device recorded doesn't go there unasked.
+    let status = w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    assert_eq!(status.workspaces.len(), 1);
+    assert_eq!(status.sync_workspace_id, None);
+
+    // Chosen, it stays until logging out; then it is asked again.
+    let status = w.account.select_sync_workspace(Some(WS_B)).unwrap();
+    assert_eq!(status.sync_workspace_id.as_deref(), Some(WS_B));
+    w.account.sign_out().unwrap();
+    let status = w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    assert_eq!(status.sync_workspace_id, None);
+}
+
+#[test]
+fn signing_in_again_keeps_the_choice_of_no_workspace() {
+    let w = World::signed_in_with_workspace();
+    w.account.select_sync_workspace(None).unwrap();
+    // The same account, its session renewed by hand: "none" was its own choice.
+    let status = w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    assert_eq!(status.workspaces.len(), 1);
+    assert_eq!(status.sync_workspace_id, None);
+}
+
+#[test]
+fn an_expired_session_keeps_its_choice_across_a_restart() {
+    for choice in [None, Some(WS_B)] {
+        let w = World::signed_in_with_workspace();
+        w.remote
+            .add_membership(&w.user_id, WS_B, "Studio B", WorkspaceRole::Member);
+        w.account.refresh_workspaces().unwrap();
+        w.account.select_sync_workspace(choice).unwrap();
+        w.remote.revoke_all_sessions();
+        w.account.handle_unauthorized().unwrap_err();
+        assert_eq!(w.account.status().state, AccountState::SessionExpired);
+
+        // Nobody signed in again before the app closed. Two launches later they do.
+        w.restart().restore();
+        let restarted = w.restart();
+        restarted.restore();
+        assert_eq!(restarted.status().state, AccountState::SignedOut);
+        assert_eq!(w.ledger.account_user().unwrap(), None);
+        // With "none", the person's own only workspace isn't picked for them.
+        if choice.is_none() {
+            w.remote.remove_membership(&w.user_id, WS_B);
+        }
+        let status = restarted.sign_in(EMAIL, PASSWORD).unwrap();
+        assert_eq!(status.sync_workspace_id.as_deref(), choice);
+        assert_eq!(w.ledger.expired_account().unwrap(), None);
+    }
+}
+
+#[test]
+fn an_expired_session_leaves_nothing_to_the_next_account() {
+    let w = World::signed_in_with_workspace();
+    w.remote.revoke_all_sessions();
+    w.account.handle_unauthorized().unwrap_err();
+    let restarted = w.restart();
+    restarted.restore();
+    let other = w.remote.add_user("bo@example.com", PASSWORD, None);
+    w.remote
+        .add_membership(&other, WS_B, "Studio B", WorkspaceRole::Owner);
+    let status = restarted.sign_in("bo@example.com", PASSWORD).unwrap();
+    assert_eq!(status.sync_workspace_id.as_deref(), Some(WS_B));
+
+    // Logging out forgets the choice, so signing in starts over.
+    restarted.select_sync_workspace(None).unwrap();
+    restarted.sign_out().unwrap();
+    assert_eq!(w.ledger.expired_account().unwrap(), None);
+    let status = restarted.sign_in("bo@example.com", PASSWORD).unwrap();
+    assert_eq!(status.sync_workspace_id.as_deref(), Some(WS_B));
+}
+
+#[test]
+fn a_sign_in_that_cannot_read_the_local_database_keeps_no_session() {
+    let w = World::new();
+    w.ledger.fail_account_user.store(true, Ordering::SeqCst);
+    assert!(matches!(
+        w.account.sign_in(EMAIL, PASSWORD).unwrap_err(),
+        AccountError::Local(_)
+    ));
+    assert_eq!(w.account.status().state, AccountState::SignedOut);
+    assert!(w.stored().is_none());
+    assert!(
+        w.remote.valid_refresh_tokens().is_empty(),
+        "the new session is revoked"
+    );
+}
+
+#[test]
+fn accepting_an_invitation_joins_but_leaves_where_to_upload_to_the_person() {
     let w = World::new();
     w.account.sign_in(EMAIL, PASSWORD).unwrap();
     w.remote.state().invitations.insert(
-        INVITE_TOKEN.into(),
+        INVITE_CODE.into(),
         (WS_B.into(), "Studio B".into(), WorkspaceRole::Member),
     );
-    // Pasted with spaces and in upper case: normalised to the issued form.
-    let status = w
-        .account
-        .accept_invitation(&format!(" {} ", INVITE_TOKEN.to_ascii_uppercase()))
-        .unwrap();
-    assert_eq!(status.sync_workspace_id.as_deref(), Some(WS_B));
+    // Typed in two halves: sent as the six digits, the leading zero kept.
+    let status = w.account.accept_invitation(" 042-317 ").unwrap();
+    assert_eq!(status.workspaces.len(), 1);
+    // Somebody else's workspace: this device's history doesn't go there until it is chosen.
+    assert_eq!(status.sync_workspace_id, None);
+    assert_eq!(w.account.status().sync_workspace_id, None);
     assert!(w.remote.calls().contains(&Call::AcceptInvitation {
-        token: INVITE_TOKEN.into()
+        token: INVITE_CODE.into()
     }));
+}
 
-    // Used once: a second attempt is "not found", with the server's message.
-    let err = w.account.accept_invitation(INVITE_TOKEN).unwrap_err();
-    assert_eq!(
-        err,
-        AccountError::Remote(RemoteError::NotFound(
-            "this invitation is invalid or has expired".into()
-        ))
-    );
+#[test]
+fn a_wrong_invitation_code_is_tried_once_and_changes_nothing() {
+    let w = World::signed_in_with_workspace();
+    let before = w.account.status();
+    let refreshes = w.remote.refresh_calls();
+    let err = w.account.accept_invitation(INVITE_CODE).unwrap_err();
+    // Something the user can fix, in the words shown to them; the code itself isn't repeated.
+    assert_eq!(err.to_string(), WRONG_CODE);
+    assert_eq!(CommandError::from(err).code, ErrorCode::Validation);
+    let tries = w
+        .remote
+        .calls()
+        .iter()
+        .filter(|c| matches!(c, Call::AcceptInvitation { .. }))
+        .count();
+    assert_eq!(tries, 1, "every try counts against the code");
+    assert_eq!(w.remote.refresh_calls(), refreshes);
+    assert_eq!(w.account.status(), before);
+}
+
+#[test]
+fn joining_again_after_the_answer_was_lost_says_so_instead_of_blaming_the_code() {
+    let w = World::signed_in_with_workspace();
+    // The server let them in; the connection dropped before the answer arrived.
+    w.remote
+        .add_membership(&w.user_id, WS_B, "Studio B", WorkspaceRole::Member);
+    let status = w.account.accept_invitation(INVITE_CODE).unwrap();
+    assert_eq!(status.workspaces.len(), 2);
+    assert_eq!(status.sync_workspace_id.as_deref(), Some(WS_A));
+    // The next time it is just a used code.
+    let err = w.account.accept_invitation(INVITE_CODE).unwrap_err();
+    assert_eq!(err.to_string(), WRONG_CODE);
+    // Without the list there is nothing to go by: the code's own answer stands.
+    w.remote
+        .state()
+        .workspaces_failures
+        .push_back(RemoteError::Network("offline".into()));
+    let err = w.account.accept_invitation(INVITE_CODE).unwrap_err();
+    assert_eq!(err.to_string(), WRONG_CODE);
 }
 
 #[test]
 fn accepting_an_invitation_keeps_an_existing_selection() {
     let w = World::signed_in_with_workspace();
     w.remote.state().invitations.insert(
-        INVITE_TOKEN.into(),
+        INVITE_CODE.into(),
         (WS_B.into(), "Studio B".into(), WorkspaceRole::Member),
     );
-    let status = w.account.accept_invitation(INVITE_TOKEN).unwrap();
+    let status = w.account.accept_invitation(INVITE_CODE).unwrap();
     assert_eq!(status.workspaces.len(), 2);
     assert_eq!(status.sync_workspace_id.as_deref(), Some(WS_A));
 }
@@ -858,7 +1009,7 @@ fn create_invitation_returns_the_token_once_and_never_prints_it() {
         .account
         .create_invitation(WS_A, " Bo@Example.com ", WorkspaceRole::Admin)
         .unwrap();
-    assert_eq!(invitation.token.len(), 64);
+    assert_eq!(invitation.token.len(), 6);
     assert!(!format!("{invitation:?}").contains(&invitation.token));
     assert!(w.remote.calls().contains(&Call::CreateInvitation {
         workspace_id: WS_A.into(),
@@ -877,6 +1028,63 @@ fn create_invitation_returns_the_token_once_and_never_prints_it() {
         err,
         AccountError::Remote(RemoteError::Forbidden(_))
     ));
+}
+
+// ---- signing in to the workspace ------------------------------------------------------------
+
+fn session_calls(w: &World) -> usize {
+    let calls = w.remote.calls();
+    calls
+        .iter()
+        .filter(|c| **c == Call::WorkspaceSession)
+        .count()
+}
+
+#[test]
+fn a_workspace_session_is_this_accounts() {
+    let w = World::signed_in_with_workspace();
+    let session = w.account.workspace_session().unwrap();
+    assert_eq!(session.user_id, w.user_id);
+    assert_eq!(session.token_hash, "one-time-hash");
+    assert!(!format!("{session:?}").contains("one-time-hash"));
+
+    // An answer for somebody else is never handed on.
+    w.remote.state().workspace_session_user = Some("somebody-else".into());
+    let err = w.account.workspace_session().unwrap_err();
+    assert_eq!(err, AccountError::Remote(RemoteError::Unauthorized));
+    assert_eq!(w.account.status().state, AccountState::SignedIn);
+}
+
+#[test]
+fn a_workspace_session_renews_the_sign_in_once() {
+    let w = World::signed_in_with_workspace();
+    w.remote.invalidate_access_tokens();
+    let before = w.remote.refresh_calls();
+    assert!(w.account.workspace_session().is_ok());
+    assert_eq!(w.remote.refresh_calls(), before + 1);
+    assert_eq!(session_calls(&w), 2);
+
+    // Refused again with a new token: an error, and the account stays signed in.
+    w.remote
+        .state()
+        .workspace_session_failures
+        .extend([RemoteError::Unauthorized, RemoteError::Unauthorized]);
+    assert_eq!(
+        w.account.workspace_session().unwrap_err(),
+        AccountError::Remote(RemoteError::Unauthorized)
+    );
+    assert_eq!(session_calls(&w), 4);
+    assert_eq!(w.account.status().state, AccountState::SignedIn);
+}
+
+#[test]
+fn a_workspace_session_needs_an_account() {
+    let w = World::new();
+    assert_eq!(
+        w.account.workspace_session().unwrap_err(),
+        AccountError::NotSignedIn
+    );
+    assert_eq!(session_calls(&w), 0);
 }
 
 // ---- tokens ---------------------------------------------------------------------------------

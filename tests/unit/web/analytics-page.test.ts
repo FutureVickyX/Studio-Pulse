@@ -9,17 +9,18 @@ import { StackedAreaChart } from '@studio-pulse/ui';
 
 import { WorkspaceContext, keys } from '../../../apps/web/src/app/workspace';
 import type { WorkspaceContextValue } from '../../../apps/web/src/app/workspace';
-import type { ToolReports } from '../../../apps/web/src/lib/api';
+import type { MySession, MySessionsQuery, ToolReports } from '../../../apps/web/src/lib/api';
 import {
   ALL_PROJECTS,
   analyticsSummaryKey,
+  newestSessionsKey,
   preferencesKey,
   resolveAnalyticsRange,
   resolveScope,
   summaryParams,
   toolReportsKey,
 } from '../../../apps/web/src/lib/analytics';
-import type { RangeChoice, ReportRow } from '../../../apps/web/src/lib/analytics';
+import type { ProjectFilter, RangeChoice, ReportRow } from '../../../apps/web/src/lib/analytics';
 import { TIME_ZONE } from '../../../apps/web/src/lib/format';
 import { clearQueries, seedQueryData, useQuery } from '../../../apps/web/src/lib/store';
 import { AnalyticsView } from '../../../apps/web/src/views/AnalyticsView';
@@ -54,15 +55,15 @@ const report = (apps: Record<string, number>, activeMs = Object.values(apps).red
   ...Object.entries(apps).map(([id, ms]) => row('application', { applicationId: id, applicationName: id.toUpperCase(), activeMs: ms, entryCount: 1 })),
 ];
 
-function request(range: RangeChoice) {
+function request(range: RangeChoice, projectFilter: ProjectFilter = ALL_PROJECTS) {
   const resolved = resolveAnalyticsRange(range, { now: NOW, timeZone: TIME_ZONE });
   if (!resolved.ok) throw new Error(resolved.message);
   const scope = resolveScope({ view: 'mine', me: 'u1', teammatesVisible: false });
-  return summaryParams({ workspaceId: 'ws', range: resolved.range, bucket: 'day', scope, projectFilter: ALL_PROJECTS, applicationId: null });
+  return summaryParams({ workspaceId: 'ws', range: resolved.range, bucket: 'day', scope, projectFilter, applicationId: null });
 }
 
-function render(range: RangeChoice): string {
-  const saved = JSON.stringify({ version: 1, range });
+function render(range: RangeChoice, projectFilter: ProjectFilter = ALL_PROJECTS): string {
+  const saved = JSON.stringify({ version: 1, range, projectFilter });
   vi.stubGlobal('window', { localStorage: { getItem: (key: string) => (key === preferencesKey('u1', 'ws') ? saved : null), setItem: () => {} } });
   const value = {
     client: {}, members: [], workspaces: [], workspace: { id: 'ws', name: 'Northwind', role: 'owner', timeEntryVisibility: 'private' },
@@ -84,6 +85,59 @@ afterEach(() => {
   vi.mocked(StackedAreaChart).mockClear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe('Analytics: Recent sessions', () => {
+  const last7 = resolveAnalyticsRange({ preset: 'last7' }, { now: NOW, timeZone: TIME_ZONE });
+  if (!last7.ok) throw new Error(last7.message);
+  const query: MySessionsQuery = {
+    workspaceId: 'ws', userId: 'u1', startIso: new Date(last7.range.startMs).toISOString(), endIso: new Date(last7.range.endMs).toISOString(),
+  };
+  const session = (id: string, app: string, startMs: number): MySession => ({
+    id, application_id: app, application_name: app.toUpperCase(), kind: 'active', active_ms: H / 2, idle_ms: 0, project_id: null, task_id: null,
+    started_at: new Date(startMs).toISOString(), ended_at: new Date(startMs + H / 2).toISOString(),
+  });
+  const card = (html: string) => html.slice(html.indexOf('Recent sessions'));
+  const asked = () => new Set(vi.mocked(useQuery).mock.calls.map(([key]) => key).filter((key) => key?.includes(':newest:')));
+
+  it('stacks each application’s sessions, the one used last first, from the page’s own report', () => {
+    const reports = report({ blender: 5 * H, figma: 2 * H });
+    seedQueryData(analyticsSummaryKey(request({ preset: 'last7' })), reports.map((line) => (line.applicationId === 'blender' ? { ...line, entryCount: 30 } : line)));
+    seedQueryData(newestSessionsKey(query, ['blender', 'figma']), new Map([
+      ['blender', Array.from({ length: 11 }, (_, index) => session(`b${index}`, 'blender', NOW - (index + 5) * H))],
+      ['figma', [session('f1', 'figma', NOW - H)]],
+    ]));
+    const html = card(render({ preset: 'last7' }));
+    expect(html.indexOf('FIGMA')).toBeGreaterThan(0);
+    expect(html.indexOf('FIGMA')).toBeLessThan(html.indexOf('BLENDER'));
+    expect(html).toContain('30 sessions');
+    expect(html).toContain('5h 00m');
+    // One report for the page and this card: nothing else is added up.
+    expect(new Set(vi.mocked(useQuery).mock.calls.map(([key]) => key).filter((key) => key?.includes(':summary:') && !key.includes(':tools:'))).size).toBe(2);
+  });
+
+  it('waits for the sessions before it lists anything, also when the report has no time', () => {
+    seedQueryData(analyticsSummaryKey(request({ preset: 'last7' })), report({ figma: 2 * H }));
+    expect(card(render({ preset: 'last7' }))).toContain('Loading sessions');
+    expect(asked()).toEqual(new Set([newestSessionsKey(query, ['figma'])]));
+
+    vi.mocked(useQuery).mockClear();
+    seedQueryData(analyticsSummaryKey(request({ preset: 'last7' })), report({}));
+    expect(card(render({ preset: 'last7' }))).toContain('Loading sessions');
+    expect(asked()).toEqual(new Set([newestSessionsKey(query, [])]));
+    seedQueryData(newestSessionsKey(query, []), new Map());
+    expect(card(render({ preset: 'last7' }))).toContain('No sessions in this range');
+    // Another device covered all of its time.
+    seedQueryData(newestSessionsKey(query, []), new Map([['figma', [session('f1', 'figma', NOW - H)]]]));
+    expect(card(render({ preset: 'last7' }))).toContain('FIGMA');
+  });
+
+  it('follows the Unattributed filter, in the count and in the sessions', () => {
+    const unattributed = { kind: 'unattributed' } as const;
+    seedQueryData(analyticsSummaryKey(request({ preset: 'last7' }, unattributed)), report({ figma: 2 * H }));
+    render({ preset: 'last7' }, unattributed);
+    expect(asked()).toEqual(new Set([newestSessionsKey({ ...query, unattributedOnly: true }, ['figma'])]));
+  });
 });
 
 describe('Analytics: Tools over time', () => {

@@ -10,3 +10,8 @@ verify_jwt = false
 # Members call this from the web app. The gateway checks the token, and the handler asks Auth for
 # the member behind it, because the gateway also accepts the public key.
 verify_jwt = true
+
+[functions.workspace-session]
+# The desktop app asks for a one-time pass that signs its workspace view in. The gateway checks the
+# token, and the handler asks Auth whether that session is still signed in.
+verify_jwt = true

@@ -358,13 +358,19 @@ export async function runChecks(rec, { url, publishableKey, provision, runId, st
   const own = /** @type {{ projectId: string, taskId: string, privateNoteId: string, sharedNoteId: string }} */ (content);
 
   // -- Invitations ------------------------------------------------------------------------------
+  /** Enters a code, then asks which workspace it led to. @param {typeof A} client @param {string} code */
+  const joinWith = async (client, code) => {
+    expect.ok(await client.rpc('enter_invitation_code', { p_code: code }), 'enter_invitation_code');
+    return expect.ok(await client.rpc('join_workspace'), 'join_workspace');
+  };
+
   const token = await rec.check(
     'invitations: the owner invites B as member; only a hash is stored',
     async () => {
       const r = await A.rpc('create_invitation', { p_workspace_id: ws, p_email: userB.email, p_role: 'member' });
       const row = single(expect.ok(r, 'create_invitation'));
       const t = row?.token;
-      expect.that(typeof t === 'string' && /^[0-9a-f]{64}$/.test(t), 'create_invitation returned no 64-hex token');
+      expect.that(typeof t === 'string' && /^[0-9]{6}$/.test(t), 'create_invitation returned no 6-digit code');
       secrets.add(/** @type {string} */ (t));
       const listed = await A.from('workspace_invitations').select('id, email, role').eq('workspace_id', ws);
       const rows = rowsOf({ data: expect.ok(listed, 'listing invitations') });
@@ -378,16 +384,26 @@ export async function runChecks(rec, { url, publishableKey, provision, runId, st
   );
 
   await rec.check('invitations: an invitation addressed to B cannot be accepted by C', async () => {
-    expect.denied(await C.rpc('accept_invitation', { p_token: /** @type {string} */ (token) }), 'C accepting B\'s invitation', [
-      '42501',
-    ]);
+    expect.that((await joinWith(C, /** @type {string} */ (token))) === null, 'C joined with B\'s code');
+  });
+
+  await rec.check('invitations: a try is counted before it is answered, and can\'t be taken back', async () => {
+    const wrong = String((Number(token) + 1) % 1_000_000).padStart(6, '0');
+    const counted = async () => {
+      const r = await A.from('workspace_invitations').select('tries').eq('workspace_id', ws);
+      return rowsOf({ data: expect.ok(r, 'reading the count') })[0]?.tries;
+    };
+    expect.that((await joinWith(B, wrong)) === null, 'a wrong code worked');
+    expect.that((await counted()) === 1, 'the try was not counted: codes could be guessed without a limit');
+    // Asking to undo the answer only undoes the answer.
+    expect.that(expect.ok(await B.rpc('join_workspace').rollback(), 'join_workspace') === null, 'a wrong code worked');
+    expect.that((await counted()) === 1, 'the try was taken back');
   });
 
   await rec.check(
     'invitations: B accepts and becomes a member',
     async () => {
-      const r = await B.rpc('accept_invitation', { p_token: /** @type {string} */ (token) });
-      expect.that(expect.ok(r, 'accept_invitation') === ws, 'accept_invitation returned a different workspace');
+      expect.that((await joinWith(B, /** @type {string} */ (token))) === ws, 'join_workspace returned a different workspace');
       const mine = rowsOf({ data: expect.ok(await B.rpc('my_workspaces'), 'my_workspaces') });
       expect.that(mine.some((w) => w.workspace_id === ws && w.role === 'member'), 'B is not listed as a member');
     },
@@ -395,7 +411,7 @@ export async function runChecks(rec, { url, publishableKey, provision, runId, st
   );
 
   await rec.check('invitations: a used invitation cannot be accepted again', async () => {
-    expect.denied(await B.rpc('accept_invitation', { p_token: /** @type {string} */ (token) }), 'accepting twice', ['P0002']);
+    expect.that((await joinWith(B, /** @type {string} */ (token))) === null, 'the code worked twice');
   });
 
   await rec.check('invitations: a member cannot invite', async () => {
@@ -708,6 +724,8 @@ export async function runChecks(rec, { url, publishableKey, provision, runId, st
     expect.denied(await anon.rpc('my_workspaces'), 'anonymous my_workspaces', ['42501', 'PGRST202']);
     expect.denied(await anon.rpc('create_workspace', { p_name: 'anon' }), 'anonymous create_workspace', ['42501', 'PGRST202']);
     expect.denied(await anon.rpc('accept_invitation', { p_token: '0'.repeat(64) }), 'anonymous accept_invitation', ['42501', 'PGRST202']);
+    expect.denied(await anon.rpc('enter_invitation_code', { p_code: '000000' }), 'anonymous enter_invitation_code', ['42501', 'PGRST202']);
+    expect.denied(await anon.rpc('join_workspace'), 'anonymous join_workspace', ['42501', 'PGRST202']);
     expect.denied(await sync(anon, ws, []), 'anonymous sync_time_entries', ['42501', 'PGRST202']);
   });
 

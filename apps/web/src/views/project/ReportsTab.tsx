@@ -437,7 +437,7 @@ function ReportComposer({ project, onCancel, onPublished }: { project: Project; 
             This is exactly what will be published and what anyone with a share link will see. After publishing it can’t be edited; publish a new report instead.
           </Banner>
           {preview.options.timeZone !== reportTimeZone(TIME_ZONE) ? (
-            <p className="web-muted">{`Dates are in UTC: this database doesn’t know the time zone ${TIME_ZONE}.`}</p>
+            <p className="web-muted">{`Dates are in UTC: Studio Pulse doesn’t know the time zone ${TIME_ZONE}.`}</p>
           ) : null}
           <div className="web-report-frame">
             <ReportDocument report={preview.report} label="Report preview" />

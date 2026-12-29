@@ -26,7 +26,6 @@ export {
   ActivityCard,
   ApplicationsCard,
   MembersCard,
-  ProjectProgressTable,
   ProjectsCard,
   SummaryTiles,
   TOP_TASKS,
@@ -38,14 +37,14 @@ export type {
   ApplicationsCardProps,
   MembersCardProps,
   PreviousReference,
-  ProjectProgressTableProps,
   ProjectsCardProps,
   SummaryTilesProps,
   TimeByTaskCardProps,
   ToolsOverTimeState,
 } from './TimeCards';
-export { RecentSessionsCard, sessionsDescription } from './SessionsCard';
-export type { RecentSessionsCardProps } from './SessionsCard';
+export { newestSessions } from './newestSessions';
+export { RecentSessionsCard, SessionPageRows, sessionsDescription } from './SessionsCard';
+export type { RecentSessionsCardProps, SessionPageRowsProps } from './SessionsCard';
 
 // Tasks (current state)
 export { AssignedProjectsCard, MyTasksCard, TaskList, TaskProgress, TaskProgressCard } from './TaskCards';
@@ -66,5 +65,5 @@ export { INSIGHTS_RANGE_OPTIONS, ProjectInsights } from './ProjectInsights';
 export type { ProjectInsightsProps } from './ProjectInsights';
 
 // View models built here (pure; see ./models)
-export { clockText, dayTimeline, sessionRows, taskListItems } from './models';
-export type { DayTimeline, DayTimelineItem, SessionRow, SourceState, TaskListItem } from './models';
+export { SESSIONS_PER_PAGE, clockText, dayTimeline, sessionGroups, sessionPage, sessionRows, taskListItems } from './models';
+export type { DayTimeline, DayTimelineItem, PageRange, SessionGroup, SessionRow, SourceState, TaskListItem } from './models';

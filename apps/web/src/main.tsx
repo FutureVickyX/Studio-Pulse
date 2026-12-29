@@ -8,9 +8,13 @@ import './styles/setup.css';
 import './styles/inbox.css';
 
 import { App } from './app/App';
+import { followApp } from './lib/embed';
 import { captureProviderReturn } from './lib/integrationReturn';
+import { dropSignInLink } from './lib/signInLink';
 
 captureProviderReturn();
+dropSignInLink(import.meta.env);
+followApp();
 
 const container = document.getElementById('root');
 if (!container) throw new Error('#root element missing');

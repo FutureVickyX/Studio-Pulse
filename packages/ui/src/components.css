@@ -20,6 +20,8 @@
   text-transform: var(--sp-label-case, uppercase);
   line-height: 1;
   white-space: nowrap;
+  /* A link can look like a button too. */
+  text-decoration: none;
   user-select: none;
   transition:
     background-color var(--sp-duration) var(--sp-ease),
@@ -1254,60 +1256,6 @@
 
 .sp-menu > .sp-separator {
   margin-block: 4px;
-}
-
-/* ------------------------------------------------------------------------------------------ */
-/* Disclosure                                                                                 */
-/* ------------------------------------------------------------------------------------------ */
-
-/* The summary is a control label: 12 px uppercase 500, muted until hovered. */
-.sp-disclosure {
-  border-top: var(--sp-hairline) solid var(--sp-border);
-}
-
-/* Nothing above it to set it apart from. */
-.sp-disclosure:first-child {
-  border-top: 0;
-}
-
-.sp-disclosure > summary {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 8px 0;
-  list-style: none;
-  cursor: pointer;
-  color: var(--sp-text-muted);
-  font-size: var(--sp-text-sm);
-  font-weight: 500;
-  line-height: 1.2;
-  letter-spacing: var(--sp-caps-tracking);
-  text-transform: var(--sp-label-case, uppercase);
-  font-variation-settings: 'wdth' 100;
-  user-select: none;
-  transition: color var(--sp-duration) var(--sp-ease);
-}
-
-.sp-disclosure > summary::-webkit-details-marker {
-  display: none;
-}
-
-.sp-disclosure > summary:hover {
-  color: var(--sp-text);
-}
-
-.sp-disclosure__chevron {
-  flex: none;
-  transition: rotate var(--sp-duration) var(--sp-ease);
-}
-
-.sp-disclosure[open] .sp-disclosure__chevron {
-  rotate: 90deg;
-}
-
-.sp-disclosure__body {
-  padding-bottom: 4px;
 }
 
 /* ------------------------------------------------------------------------------------------ */

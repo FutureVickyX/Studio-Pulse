@@ -79,7 +79,7 @@ export function noticeDetail(item: Notification): string | null {
 }
 function fail(error: unknown): never {
   const code=(error as {code?:string}|null)?.code;
-  if(code==='PGRST205'||code==='42P01'||code==='PGRST202')throw new ProblemError({kind:'blocked',message:'Notifications need the latest database migrations. Ask the workspace administrator to deploy Phase 3B.'});
+  if(code==='PGRST205'||code==='42P01'||code==='PGRST202')throw new ProblemError({kind:'blocked',message:'Notifications aren’t available here yet. Studio Pulse needs an update first.'});
   throw new ProblemError(toProblem(error));
 }
 

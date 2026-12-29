@@ -42,6 +42,20 @@ if (typeof window !== 'undefined') {
   });
 }
 
+function store(key: string, entry: Entry, value: unknown): void {
+  put(entry, value);
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage is blocked or full: the choice lasts for this window only.
+  }
+}
+
+/** Sets a preference from outside React. `text` is read like stored text. */
+export function storePreference<T>(key: string, parse: (text: string | null) => T, text: string): void {
+  store(key, entryFor(key, parse), parse(text));
+}
+
 /** `parse` turns stored text into a value and never throws. The value has to survive JSON. */
 export function usePreference<T>(
   key: string,
@@ -54,14 +68,6 @@ export function usePreference<T>(
   }, [entry]);
   const get = () => entry.value as T;
   const value = useSyncExternalStore(subscribe, get, get);
-  const save = useCallback((update: (current: T) => T) => {
-    const next = update(entry.value as T);
-    put(entry, next);
-    try {
-      window.localStorage.setItem(key, JSON.stringify(next));
-    } catch {
-      // Storage is blocked or full: the choice lasts for this window only.
-    }
-  }, [entry, key]);
+  const save = useCallback((update: (current: T) => T) => store(key, entry, update(entry.value as T)), [entry, key]);
   return [value, save];
 }

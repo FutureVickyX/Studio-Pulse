@@ -148,16 +148,15 @@ export async function invite(
   };
 }
 
+/** Enters an invitation code as `user`: the workspace's id, or null for a code that isn't valid. */
 export async function accept(
   db: SupabaseTestDb,
   user: TestUser,
   token: string | null,
-): Promise<Outcome<string>> {
-  const outcome = await db.query<{ ws: string }>(
-    user,
-    `select public.accept_invitation($1) as ws`,
-    [token],
-  );
+): Promise<Outcome<string | null>> {
+  const entered = await db.query(user, `select public.enter_invitation_code($1)`, [token]);
+  if (!entered.ok) return entered;
+  const outcome = await db.query<{ ws: string | null }>(user, `select public.join_workspace() as ws`);
   if (!outcome.ok) return outcome;
   return { ok: true, value: only(outcome.value).ws };
 }

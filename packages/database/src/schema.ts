@@ -189,6 +189,9 @@ export const TABLE_COLUMNS = {
     accepted_by: opt('uuid'),
     revoked_at: opt('timestamptz'),
     created_at: dflt('timestamptz'),
+    tries: dflt('integer'),
+    guess_hash: opt('text'),
+    guessed_in: opt('bigint'),
   },
   projects: {
     id: dflt('uuid'),
@@ -627,7 +630,7 @@ export const TABLE_RELATIONSHIPS = {
 
 export type ReturnSpec =
   | { readonly kind: 'void' }
-  | { readonly kind: 'scalar'; readonly type: ColumnType }
+  | { readonly kind: 'scalar'; readonly type: ColumnType; readonly nullable?: true }
   /** A single row of a table (`RETURNS public.<table>`). */
   | { readonly kind: 'row'; readonly table: TableName }
   /** `RETURNS TABLE (...)`: a set of records. */
@@ -698,6 +701,18 @@ export const FUNCTIONS = {
   create_workspace: {
     args: { p_name: req('text') },
     returns: { kind: 'row', table: 'workspaces' },
+    securityDefiner: true,
+  },
+  /** Saves and counts a try. Says nothing about the code: `join_workspace` does, in a request of its own. */
+  enter_invitation_code: {
+    args: { p_code: req('text') },
+    returns: { kind: 'void' },
+    securityDefiner: true,
+  },
+  /** Null: the code entered last is wrong, expired, cancelled or was guessed at too often. */
+  join_workspace: {
+    args: {},
+    returns: { kind: 'scalar', type: 'uuid', nullable: true },
     securityDefiner: true,
   },
   my_workspaces: {
@@ -1019,7 +1034,7 @@ type ArgsOf<A> = keyof A extends never ? never : InsertOf<A>;
 type ReturnsOf<R> = R extends { readonly kind: 'void' }
   ? undefined
   : R extends { readonly kind: 'scalar'; readonly type: infer T }
-    ? TsType<T>
+    ? TsType<T> | Nullable<R>
     : R extends { readonly kind: 'row'; readonly table: infer T extends TableName }
       ? Schema['Tables'][T]['Row']
       : R extends { readonly kind: 'table'; readonly columns: infer C }

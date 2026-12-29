@@ -2,15 +2,18 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Route } from '@studio-pulse/shared-types';
+import type { AccountStatus, Route, WorkspaceSection } from '@studio-pulse/shared-types';
 import { ActivityGrid } from '@studio-pulse/ui';
 import type { SidebarControls } from '@studio-pulse/ui';
 import { profileItems, Sidebar } from '../../../apps/desktop/src/app/Sidebar';
 import { SignOutButton, SignOutDialog } from '../../../apps/desktop/src/views/settings/accountForms';
 import { ProfileSettings } from '../../../apps/desktop/src/views/settings/ProfileSettings';
-import { WorkspaceSettings } from '../../../apps/desktop/src/views/settings/WorkspaceSettings';
+import { SettingsView } from '../../../apps/desktop/src/views/settings/SettingsView';
 
-const state = vi.hoisted(() => ({ linked: true, signedIn: true, offline: false, tracking: false, own: false, rejected: 0 }));
+const state = vi.hoisted(() => ({
+  linked: true, account: 'signedIn' as AccountStatus['state'] | 'loading' | 'failed',
+  offline: false, tracking: false, own: false, rejected: 0, chosen: true, unclaimed: 0, pending: 0,
+}));
 vi.mock('../../../apps/desktop/src/hooks/useLive', () => ({
   useAppInfo: () => ({ data: { workspaceUrl: state.linked ? 'https://studio.example' : null, version: '1.2.3' } }),
   useNow: () => 0,
@@ -23,17 +26,22 @@ vi.mock('../../../apps/desktop/src/hooks/useLive', () => ({
         } }
       : { state: 'paused', current: null, pausedUntil: null } }),
   useTrackerActions: () => ({ pending: false }),
+  useSettings: () => ({}),
 }));
 vi.mock('../../../apps/desktop/src/hooks/useCloud', () => ({
-  useAccount: () => ({ data: state.signedIn
-    ? {
-        state: 'signedIn', userId: 'a', displayName: 'Sam Park', email: 'sam@studio.example', syncWorkspaceId: 'b',
-        workspaces: [{ id: 'b', name: 'Northwind', role: 'admin', timeEntryVisibility: 'private' }],
-      }
-    : { state: 'signedOut', userId: null, email: null, displayName: null, syncWorkspaceId: null, workspaces: [] } }),
+  useAccount: () => {
+    if (state.account === 'loading') return {};
+    if (state.account === 'failed') return { error: { code: 'internal', message: 'No answer' } };
+    return { data: state.account === 'signedIn' || state.account === 'sessionExpired'
+      ? {
+          state: state.account, userId: 'a', displayName: 'Sam Park', email: 'sam@studio.example', syncWorkspaceId: state.chosen ? 'b' : null,
+          workspaces: [{ id: 'b', name: 'Northwind', role: 'admin', timeEntryVisibility: 'private' }],
+        }
+      : { state: state.account, userId: null, email: null, displayName: null, syncWorkspaceId: null, workspaces: [] } };
+  },
   useSyncStatus: () => ({ data: {
     workspaceId: 'b', phase: state.offline ? 'waitingForNetwork' : 'idle',
-    pendingCount: 0, rejectedCount: state.rejected, lastSuccessAt: null,
+    pendingCount: state.pending, unclaimedCount: state.unclaimed, rejectedCount: state.rejected, lastSuccessAt: null,
   } }),
   useCommandAction: () => ({ pending: false, error: null }),
   useFreshMemberships: () => false,
@@ -44,11 +52,11 @@ vi.mock('../../../apps/desktop/src/hooks/useEvents', () => ({
 
 const noop = () => {};
 
-function render(route: Route, controls: Partial<SidebarControls> = {}, linkError: string | null = null, searchOpen = false) {
+function render(route: Route, controls: Partial<SidebarControls> = {}, searchOpen = false, team: { page: WorkspaceSection | null } | null = null) {
   return renderToStaticMarkup(createElement(Sidebar, {
     controls: { collapsed: false, sliding: false, open: {}, toggle: noop, setOpen: noop, ...controls },
     route, onNavigate: noop, onOpenWorkspace: noop, onSearch: noop, searchOpen,
-    linkError, onShowShortcuts: noop, shortcutError: null,
+    workspaceShown: team !== null, workspacePage: team?.page ?? null, onShowShortcuts: noop, shortcutError: null,
   }));
 }
 
@@ -66,13 +74,20 @@ function groups(html: string): string[][] {
 const current = (html: string) =>
   [...html.matchAll(/<button[^>]*aria-current="page".*?<\/button>/gs)].map(([item]) => text(item));
 
-const MAIN = ['Main', 'Home', 'Activities', 'Team', 'Settings'];
+const MAIN = ['Main', 'Home', 'Activities', 'Settings'];
 const TEAM = ['Team workspace', 'Overview', 'Projects', 'Tasks', 'Notes', 'Time', 'Analytics'];
-const SETTINGS = ['General', 'Appearance', 'Tracking', 'Applications', 'Export', 'Profile'];
+/** Without an account the app is only this device: no team, no profile. */
+const DEVICE_SETTINGS = ['General', 'Appearance', 'Tracking', 'Applications', 'Export'];
+const SETTINGS = [...DEVICE_SETTINGS, 'Profile'];
+
+/** Every result of the page search, as "name · group". */
+const found = () => [...render('home', {}, true).matchAll(/<\/svg><span>([^<]*)<\/span><small>([^<]*)</g)]
+  .map(([, name, group]) => `${name} · ${group}`);
 
 describe('Desktop sidebar', () => {
   beforeEach(() => {
-    state.linked = state.signedIn = true;
+    state.linked = true;
+    state.account = 'signedIn';
     state.offline = state.tracking = state.own = false;
     state.rejected = 0;
   });
@@ -87,20 +102,21 @@ describe('Desktop sidebar', () => {
     expect(html).not.toMatch(/1\.2\.3|<kbd/);
   });
 
-  it.each([true, false])('names only the product in the header (signed in: %s)', (signedIn) => {
-    state.signedIn = signedIn;
+  it.each(['signedIn', 'signedOut'] as const)('names only the product in the header (%s)', (account) => {
+    state.account = account;
     const [header = ''] = /<header.*?<\/header>/s.exec(render('home')) ?? [];
     expect(text(header)).toBe('Studio Pulse');
     expect(header).toContain('aria-label="Collapse sidebar"');
     expect(header).not.toContain('aria-haspopup');
   });
 
-  it('finds the pages the sidebar leaves out, unless there is no workspace link', () => {
-    const found = () => [...render('home', {}, null, true).matchAll(/<\/svg><span>([^<]*)<\/span><small>([^<]*)</g)].map(([, name, group]) => `${name} · ${group}`);
-    const extra = ['Automation', 'Workspace settings', 'Password and security', 'Open workspace in browser'].map((name) => `${name} · Team workspace`);
-    expect(found()).toEqual(expect.arrayContaining(['Activities · This device', 'Time · Team workspace', ...extra]));
-    // The Team page is also a tab of Settings; it is one result.
-    expect(found().filter((entry) => /^(Team|Workspace) · /.test(entry))).toEqual(['Team · This device']);
+  it('finds every page, and the workspace’s only with a link to it', () => {
+    expect(found()).toEqual([
+      ...MAIN.slice(1).map((name) => `${name} · This device`),
+      ...[...TEAM.slice(1), 'Notifications'].map((name) => `${name} · Team workspace`),
+      ...SETTINGS.map((name) => `${name} · Settings`),
+      'Keyboard shortcuts · Help',
+    ]);
     state.linked = false;
     expect(found()).toContain('Activities · This device');
     expect(found().filter((entry) => entry.endsWith('Team workspace'))).toEqual([]);
@@ -120,7 +136,7 @@ describe('Desktop sidebar', () => {
   });
 
   it.each<[Route, string]>([
-    ['home', 'Home'], ['time', 'Activities'], ['settings/workspace', 'Team'], ['settings/general', 'General'], ['settings/profile', 'Profile'],
+    ['home', 'Home'], ['time', 'Activities'], ['settings/general', 'General'], ['settings/profile', 'Profile'],
   ])('marks exactly one current page on %s', (route, name) => {
     expect(current(render(route))).toEqual([name]);
     expect(current(render(route, { open: { settings: true } }))).toEqual([name]);
@@ -170,24 +186,68 @@ describe('Desktop sidebar', () => {
     expect(render('home', { collapsed: true })).toContain('class="web-side-avatar__dot"');
   });
 
-  it('signed out, the profile is this device', () => {
-    state.signedIn = false;
-    expect(render('home')).toContain('aria-label="Account: This device. Local only"');
+  describe.each(['signedOut', 'notConfigured', 'loading', 'failed'] as const)('without an account (%s)', (account) => {
+    beforeEach(() => { state.account = account; });
+
+    it('has no profile and no team', () => {
+      for (const collapsed of [false, true]) {
+        const html = render('home', { collapsed });
+        expect(groups(html)).toEqual([MAIN]);
+        expect(html).not.toMatch(/aria-label="Account|This device|Team|Workspace links/);
+        // Only the line after the heatmap: there is no second group to set apart.
+        expect(html.match(/role="separator"/g)).toHaveLength(1);
+      }
+    });
+
+    it('finds neither in the page search', () => {
+      expect(found()).toEqual(expect.arrayContaining(['Activities · This device', 'General · Settings']));
+      expect(found().filter((entry) => /^(Team|Profile) ·|Team workspace$/.test(entry))).toEqual([]);
+    });
+  });
+
+  it('signed out, asks to sign in where the profile will be, and in Settings', () => {
+    state.account = 'signedOut';
+    const footer = (controls = {}) => render('home', controls).split('<footer')[1] ?? '';
+    expect(text(footer())).toMatch(/Paused.*Resume.*Sign in$/s);
+    expect(text(footer({ collapsed: true }))).toMatch(/Sign in$/);
+    expect(footer()).not.toContain('aria-haspopup="menu" aria-label="Account');
+    expect(groups(render('settings/profile'))[0]).toEqual([...MAIN, ...DEVICE_SETTINGS, 'Sign in']);
+    expect(current(render('settings/profile'))).toEqual(['Sign in']);
+    expect(found()).toContain('Sign in · Settings');
+  });
+
+  it('offers no sign-in button before it knows, or when there is nothing to sign in to', () => {
+    for (const account of ['loading', 'failed', 'notConfigured'] as const) {
+      state.account = account;
+      expect(render('home'), account).not.toContain('Sign in');
+    }
+  });
+
+  it('can ask again when the account could not be read', () => {
+    state.account = 'failed';
+    expect(render('home')).toContain('Retry account status');
+    state.account = 'loading';
+    expect(render('home')).not.toContain('Retry account status');
+  });
+
+  it('keeps the profile and the team when the session expired: it is still that account', () => {
+    state.account = 'sessionExpired';
+    expect(groups(render('home'))).toEqual([MAIN, TEAM]);
+    expect(render('home')).toContain('aria-label="Account: Sam Park. Sync paused — sign in"');
   });
 
   it('without a workspace link, disables the team pages and says why', () => {
     state.linked = false;
     const html = render('home');
     expect(html.match(/disabled=""/g)).toHaveLength(6);
-    expect(html).toContain('Workspace links are unavailable in this build.');
+    expect(html).toContain('The team workspace isn’t available in this build.');
     expect(render('home', { collapsed: true })).toContain('title="Overview isn’t available in this build"');
   });
 
-  it.each([false, true])('announces a workspace that failed to open, where it cannot scroll away (collapsed: %s)', (collapsed) => {
-    const [scrolling = '', footer = ''] = render('home', { collapsed }, 'No browser found.').split('<footer');
-    const [alert = ''] = /<p[^>]*role="alert".*?<\/p>/s.exec(footer) ?? [];
-    expect(text(alert)).toBe('No browser found.');
-    expect(scrolling).not.toContain('role="alert"');
+  it.each([false, true])('marks the team page that is showing, and no page of the app (collapsed: %s)', (collapsed) => {
+    expect(current(render('home', { collapsed }, false, { page: 'tasks' }))).toEqual(['Tasks']);
+    // A page of the workspace that isn't listed, such as its settings.
+    expect(current(render('home', { collapsed }, false, { page: null }))).toEqual([]);
   });
 
   it('the heatmap always shows the last seven days, with nothing to choose', () => {
@@ -221,29 +281,25 @@ describe('Desktop profile menu', () => {
     profileItems(...args).map(({ label, hint, disabled }) => [label, hint, disabled]);
 
   it('has exactly Notifications, Account and Log out', () => {
-    expect(summary('signedIn', props)).toEqual([
+    expect(summary(false, props)).toEqual([
       ['Notifications', undefined, false], ['Account', undefined, undefined], ['Log out', undefined, undefined],
     ]);
-    expect(profileItems('signedIn', props).map((item) => item.separated)).toEqual([undefined, undefined, true]);
-  });
-
-  it('signed out, offers to sign in instead of logging out', () => {
-    expect(summary('signedOut', props).map(([label, hint]) => [label, hint])).toEqual([['Notifications', undefined], ['Account', 'Sign in']]);
+    expect(profileItems(false, props).map((item) => item.separated)).toEqual([undefined, undefined, true]);
   });
 
   it('an expired session can sign in again or log out', () => {
-    expect(summary('sessionExpired', props).map(([label, hint]) => [label, hint]))
+    expect(summary(true, props).map(([label, hint]) => [label, hint]))
       .toEqual([['Notifications', undefined], ['Account', 'Sign in'], ['Log out', undefined]]);
   });
 
   it('says why notifications are unavailable, once that is known', () => {
-    expect(summary('signedIn', { ...props, linked: false })[0]).toEqual(['Notifications', undefined, true]);
-    expect(summary('signedIn', { ...props, linked: false, unlinked: true })[0]).toEqual(['Notifications', 'Not in this build', true]);
+    expect(summary(false, { ...props, linked: false })[0]).toEqual(['Notifications', undefined, true]);
+    expect(summary(false, { ...props, linked: false, unlinked: true })[0]).toEqual(['Notifications', 'Not in this build', true]);
   });
 
   it('opens the team notifications, the account page and the confirmation', () => {
     const go = { onNavigate: vi.fn(), onOpenWorkspace: vi.fn(), onLogOut: vi.fn() };
-    for (const item of profileItems('signedIn', { ...props, ...go })) item.onSelect();
+    for (const item of profileItems(false, { ...props, ...go })) item.onSelect();
     expect(go.onOpenWorkspace.mock.calls).toEqual([['notifications']]);
     expect(go.onNavigate.mock.calls).toEqual([['settings/profile']]);
     expect(go.onLogOut).toHaveBeenCalledOnce();
@@ -257,42 +313,59 @@ describe('Desktop profile menu', () => {
   });
 });
 
-describe('Team page links', () => {
-  const page = (linkError: string | null = null) =>
-    renderToStaticMarkup(createElement(WorkspaceSettings, { onNavigate: noop, onOpenWorkspace: noop, linkError }));
+describe('Settings tabs', () => {
+  const tabs = () => [...renderToStaticMarkup(createElement(SettingsView, {
+    tab: 'profile', onNavigate: noop,
+  })).matchAll(/<button[^>]*role="tab".*?<\/button>/gs)].map(([tab]) => text(tab));
 
-  beforeEach(() => { state.linked = state.signedIn = true; });
-
-  it.each([true, false])('lead to the browser, Automation and the workspace settings (signed in: %s)', (signedIn) => {
-    state.signedIn = signedIn;
-    expect(page()).toMatch(/Open workspace in browser<.*>Automation<.*>Workspace settings</s);
-    expect(page()).not.toContain('role="alert"');
-  });
-
-  it('say beside them why one did not open', () => {
-    expect(page('No browser found.')).toMatch(/Workspace settings<.*role="alert">No browser found\.</s);
-  });
-
-  it('are left out of a build without a workspace link', () => {
-    state.linked = false;
-    expect(page()).not.toMatch(/Open workspace in browser|Automation|Workspace settings/);
+  it('have Profile only with an account; signed out, Sign in takes its place', () => {
+    state.account = 'signedIn';
+    expect(tabs()).toEqual(SETTINGS);
+    state.account = 'signedOut';
+    expect(tabs()).toEqual([...DEVICE_SETTINGS, 'Sign in']);
   });
 });
 
-describe('Settings › Profile link to the password', () => {
-  const page = (linkError: string | null = null) =>
-    renderToStaticMarkup(createElement(ProfileSettings, { onNavigate: noop, onOpenWorkspace: noop, linkError }));
+describe('Settings › Profile', () => {
+  const page = () => renderToStaticMarkup(createElement(ProfileSettings));
 
-  beforeEach(() => { state.linked = state.signedIn = true; });
-
-  it('is beside the account, with the reason if it did not open', () => {
-    expect(page()).toMatch(/Account<.*Password and security<.*Log out</s);
-    expect(page()).not.toContain('role="alert"');
-    expect(page('No browser found.')).toMatch(/sam@studio\.example<.*role="alert">No browser found\.<.*Show my time in</s);
+  beforeEach(() => {
+    state.linked = state.chosen = true;
+    state.account = 'signedIn';
+    state.unclaimed = state.pending = 0;
   });
 
-  it.each(['linked', 'signedIn'] as const)('is left out unless %s', (needed) => {
-    state[needed] = false;
-    expect(page()).not.toContain('Password and security');
+  it('has the account, the workspace and adding one, with nothing to decide about earlier history', () => {
+    state.unclaimed = 1070;
+    const html = page();
+    expect(html).toMatch(/Account<.*sam@studio\.example<.*Show my time in<.*Add a workspace</s);
+    expect(html).not.toMatch(/Password and security|earlier history|Keep local|Team page|1,070/i);
+  });
+
+  it('takes an invitation code from the number keys, with room for how it was written', () => {
+    const [field = ''] = /<input[^>]*autoComplete="one-time-code"[^>]*>/i.exec(page()) ?? [];
+    expect(field).toContain('inputMode="numeric"');
+    expect(field).not.toMatch(/maxlength|type="number"/i);
+  });
+
+  it('without a chosen workspace, says that what was recorded uploads once there is one', () => {
+    state.chosen = false;
+    state.unclaimed = 1070;
+    state.pending = 2;
+    expect(page()).toContain('Nothing leaves this device until you choose a workspace. 1,072 intervals recorded on this device will upload once you choose a workspace.');
+    state.unclaimed = state.pending = 0;
+    expect(page()).not.toContain('recorded on this device');
+  });
+
+  it('signed out, says so before anyone signs in', () => {
+    state.account = 'signedOut';
+    state.unclaimed = 1;
+    expect(page()).toContain('1 interval recorded on this device will upload once you sign in and a workspace is chosen.');
+  });
+
+  it('without an account to connect to, says it plainly', () => {
+    state.account = 'notConfigured';
+    expect(text(page())).toMatch(/Signing in isn’t available/);
+    expect(page()).not.toMatch(/configur|server|<code/i);
   });
 });

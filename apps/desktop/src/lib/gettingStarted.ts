@@ -48,13 +48,18 @@ export function gettingStartedTasks(facts: SetupFacts, go: (route: Route) => voi
   }
   if (startup) {
     tasks.push({
-      id: 'startup', title: 'Start with Windows', done: startup.enabled,
+      id: 'startup', title: 'Start with Windows', done: startup.enabled, optional: true,
       detail: startup.enabled ? 'Studio Pulse opens when you sign in to Windows' : 'Time is only tracked while Studio Pulse is running',
       action: { label: 'Open settings', onSelect: () => go('settings/general') },
     });
   }
   if (account) tasks.push(...accountTasks(account, go));
   return tasks.every((task) => task.done) ? [] : tasks;
+}
+
+/** Skipping the sign-in leaves the workspace out as well, until there is an account to choose one for. */
+export function skippedSteps(skipped: readonly string[], account: Loaded<Pick<AccountStatus, 'state'>>): readonly string[] {
+  return account?.state === 'signedOut' && skipped.includes('account') ? [...skipped, 'workspace'] : skipped;
 }
 
 /**
@@ -69,12 +74,12 @@ function accountTasks(account: AccountStatus, go: (route: Route) => void): Setup
   const profile = (label: string) => ({ label, onSelect: () => go('settings/profile') });
   return [
     {
-      id: 'account', title: 'Sign in', done: signedIn,
+      id: 'account', title: 'Sign in', done: signedIn, optional: true,
       detail: signedIn ? accountName(account) : 'Only needed to share your time with a workspace',
       action: profile('Sign in'),
     },
     {
-      id: 'workspace', title: 'Choose a workspace', done: chosen,
+      id: 'workspace', title: 'Choose a workspace', done: chosen, optional: true,
       detail: chosen ? workspace?.name ?? 'Chosen in your profile'
         : signedIn ? 'Nothing is uploaded until you choose one' : 'After you sign in',
       action: signedIn ? profile('Choose workspace') : undefined,

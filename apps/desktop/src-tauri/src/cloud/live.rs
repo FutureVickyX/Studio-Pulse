@@ -87,8 +87,8 @@ impl Live {
         if self.refused_until_ms.is_some_and(|until| on.now_ms < until) {
             return ShareOutcome::Skipped;
         }
-        // Only what would be uploaded: an interval that began while signed out, or as somebody
-        // else, isn't this account's to show.
+        // Only what this account will upload: not an interval that began as somebody else, nor one
+        // that began while signed out until the upload pass has given it to this account.
         let interval = self.current.clone().filter(|interval| {
             on.ledger
                 .interval_owner(&interval.entry_id)
