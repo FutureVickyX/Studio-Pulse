@@ -28,10 +28,13 @@ interface WorkspacePaneProps {
   appearance: Appearance;
   onPage: (page: WorkspaceSection | null) => void;
   onKey: (key: ForwardedKey) => void;
+  /** False while the sign-in is expired. */
+  signedIn: boolean;
   onSignIn: () => void;
+  onProfile: () => void;
 }
 
-export function WorkspacePane({ base, view, workspaceId, appearance, onPage, onKey, onSignIn }: WorkspacePaneProps) {
+export function WorkspacePane({ base, view, workspaceId, appearance, onPage, onKey, signedIn, onSignIn, onProfile }: WorkspacePaneProps) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [attempt, setAttempt] = useState(0);
   const [phase, setPhase] = useState<Phase>('loading');
@@ -94,14 +97,14 @@ export function WorkspacePane({ base, view, workspaceId, appearance, onPage, onK
     setLoaded(false);
     setAttempt((n) => n + 1);
   }, []);
-  // Asking for a team page again, after signing in for example, is also a new try.
+  // Asking for a team page again, or signing in again, is also a new try.
   const failed = typeof phase === 'object';
-  const answered = useRef(request);
+  const answered = useRef({ request, signedIn });
   useEffect(() => {
-    if (answered.current === request) return;
-    answered.current = request;
-    if (failed) retry();
-  }, [request, failed, retry]);
+    const before = answered.current;
+    answered.current = { request, signedIn };
+    if (failed && (before.request !== request || (signedIn && !before.signedIn))) retry();
+  }, [request, signedIn, failed, retry]);
 
   const open = phase === 'open';
   useEffect(() => { if (open) send({ type: 'go', section: target }); }, [open, target, request, send]);
@@ -125,9 +128,9 @@ export function WorkspacePane({ base, view, workspaceId, appearance, onPage, onK
           {failed ? (
             <EmptyState
               title="Couldn’t open your workspace"
-              action={phase.signIn
-                ? <Button variant="primary" onClick={onSignIn}>Sign in</Button>
-                : <Button variant="primary" onClick={retry}>Try again</Button>}
+              action={<Button variant="primary" onClick={{ signIn: onSignIn, profile: onProfile, retry }[phase.next]}>
+                {{ signIn: 'Sign in', profile: 'Open Profile', retry: 'Try again' }[phase.next]}
+              </Button>}
             >
               {phase.problem}
             </EmptyState>

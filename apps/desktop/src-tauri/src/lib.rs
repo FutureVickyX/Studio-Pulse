@@ -404,6 +404,7 @@ pub fn run() {
             commands::hide_indicator,
             commands::quit_app,
             commands::get_account_status,
+            commands::open_sign_in_window,
             commands::sign_in,
             commands::sign_up,
             commands::sign_out,

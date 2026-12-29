@@ -182,7 +182,7 @@ Have the target apps installed. Use `npm run probe` side by side when something 
 | 17 | Signing out closes the workspace | With Tasks showing, log out of the desktop app. Sign in as somebody else and click Tasks. | The team pages go away. Tasks shows the second account, never the first. |
 | 17a | Links from the workspace | In the workspace, click **Open on the website**, then a project resource | Both open in the default browser. No new Studio Pulse window appears. |
 | 17b | Workspace offline | Disconnect the network, start the app and click Tasks. Reconnect and click **Try again**. | Within half a minute a message says the workspace isn't answering. It opens after reconnecting. |
-| 18 | Signed out | Log out | No Team workspace group and no profile: **Sign in** stands at the bottom of the sidebar. |
+| 18 | Signed out | Log out | No Team workspace group and no profile: **Sign in** stands at the bottom of the sidebar. It opens a small window over the app, which closes by itself after signing in. No page of the app shows a sign-in form, also while the team pages load. |
 | 19 | Signed-out history uploads | Signed out, use a tracked app for a minute. Sign in to an account whose only workspace is its own. | Settings › Profile shows it waiting and then uploaded, without asking. With somebody else's workspace, or several, it waits until one is chosen there. |
 
 Record results (pass/fail, Windows build, app versions) in the release notes for each build.

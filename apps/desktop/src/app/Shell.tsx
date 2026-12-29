@@ -8,7 +8,7 @@ import { useAppInfo, useSettings, useTrackerActions } from '../hooks/useLive';
 import { ShortcutsDialog } from './ShortcutsDialog';
 import { Sidebar } from './Sidebar';
 import { hasAccount } from '../lib/account';
-import { subscribe } from '../lib/api';
+import { openSignIn, subscribe } from '../lib/api';
 import { matchShortcut } from '../lib/keyboard';
 import type { ShortcutAction } from '../lib/keyboard';
 import { isRoute, resolveNavigation, sectionOf, settingsTabOf, visibleRoute } from '../lib/routes';
@@ -52,6 +52,9 @@ export function Shell() {
     setTeam((current) => current && { ...current, shown: false });
     setRoute((current) => resolveNavigation(current, requested));
   }, []);
+
+  // In a window of its own. If that fails, the page's button tries again and says what is wrong.
+  const signIn = useCallback(() => { void openSignIn().catch(() => navigate('settings/profile')); }, [navigate]);
 
   // A new section starts at the top of the page.
   const section = sectionOf(route);
@@ -125,6 +128,7 @@ export function Shell() {
         controls={sidebar}
         route={route}
         onNavigate={navigate}
+        onSignIn={signIn}
         workspacePage={teamShown ? team.page : null}
         workspaceShown={teamShown}
         onOpenWorkspace={openWorkspace}
@@ -136,7 +140,7 @@ export function Shell() {
       <main className="app-main" ref={mainRef} tabIndex={-1} hidden={teamShown}>
         {teamShown ? null : (
           <ErrorBoundary key={section} label="This page">
-            {section === 'home' ? <HomeView onNavigate={navigate} /> : null}
+            {section === 'home' ? <HomeView onNavigate={navigate} onSignIn={signIn} /> : null}
             {section === 'time' ? <TimeView /> : null}
             {section === 'settings' && settingsTab ? <SettingsView tab={settingsTab} onNavigate={navigate} /> : null}
           </ErrorBoundary>
@@ -151,7 +155,9 @@ export function Shell() {
           appearance={look}
           onPage={(page) => setTeam((current) => current && { ...current, page })}
           onKey={onWorkspaceKey}
-          onSignIn={() => navigate('settings/profile')}
+          signedIn={accountState === 'signedIn'}
+          onSignIn={signIn}
+          onProfile={() => navigate('settings/profile')}
         />
       ) : null}
       {shortcutsOpen ? <ShortcutsDialog team={teamAvailable} onClose={() => setShortcutsOpen(false)} /> : null}

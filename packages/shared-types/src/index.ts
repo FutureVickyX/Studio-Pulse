@@ -539,6 +539,7 @@ export interface CommandMap {
   create_workspace_pass: { args: Record<string, never>; result: WorkspacePass };
   // Phase 2A — account, workspaces and sync (main window only)
   get_account_status: { args: Record<string, never>; result: AccountStatus };
+  open_sign_in_window: { args: Record<string, never>; result: null };
   sign_in: { args: { input: SignInInput }; result: AccountStatus };
   sign_up: { args: { input: SignUpInput }; result: SignUpResult };
   sign_out: { args: Record<string, never>; result: AccountStatus };

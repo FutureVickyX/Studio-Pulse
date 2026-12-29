@@ -133,7 +133,8 @@ There (`lib/embed.ts`, `app/InApp.tsx`):
   notifications and **Open on the website**, which opens the same page of the same workspace in the browser.
 - **Settings** and **Automation** are on the website only. Links to them show where they are.
 - The app decides the appearance, and its own shortcuts keep working while the workspace has focus.
-- There is no sign-in form. If signing in fails, the app says so and offers to try again.
+- There is no sign-in form, and nothing that looks like the sign-in page: while the workspace loads, only
+  grey lines show. If signing in fails, the app says so and offers to try again.
 
 ## 4. Security model
 

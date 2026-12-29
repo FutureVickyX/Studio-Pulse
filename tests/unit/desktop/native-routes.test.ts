@@ -28,15 +28,27 @@ describe('who may call native commands', () => {
   const folder = new URL('../../../apps/desktop/src-tauri/capabilities/', import.meta.url);
   const capabilities = readdirSync(folder).map((file) => JSON.parse(readFileSync(new URL(file, folder), 'utf8')));
 
-  it('only the app’s own pages in its two windows', () => {
-    expect(capabilities.map(({ windows }) => windows).sort()).toEqual([['indicator'], ['main']]);
+  const mayCall = (permission: string) => capabilities.filter(({ permissions }) => permissions.includes(permission)).map(({ windows }) => windows);
+
+  it('only the app’s own pages in its three windows', () => {
+    expect(capabilities.map(({ windows }) => windows).sort()).toEqual([['indicator'], ['main'], ['sign-in']]);
     for (const { identifier, remote, webviews } of capabilities) {
       expect([remote, webviews], identifier).toEqual([undefined, undefined]);
     }
   });
 
   it('and only the main window can ask for a sign-in to the workspace', () => {
-    const allowed = capabilities.filter(({ permissions }) => permissions.includes('allow-create-workspace-pass'));
-    expect(allowed.map(({ windows }) => windows)).toEqual([['main']]);
+    expect(mayCall('allow-create-workspace-pass')).toEqual([['main']]);
+  });
+
+  it('a password is typed only in the sign-in window, which can do nothing else', () => {
+    expect(mayCall('allow-sign-in')).toEqual([['sign-in']]);
+    expect(mayCall('allow-sign-up')).toEqual([['sign-in']]);
+    expect(mayCall('allow-open-sign-in-window')).toEqual([['main']]);
+    const signIn = capabilities.find(({ windows }) => windows.includes('sign-in'));
+    expect([...signIn.permissions].sort()).toEqual([
+      'allow-get-account-status', 'allow-get-settings', 'allow-sign-in', 'allow-sign-up',
+      'core:event:allow-listen', 'core:event:allow-unlisten',
+    ]);
   });
 });

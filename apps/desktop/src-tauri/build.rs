@@ -30,6 +30,7 @@ const COMMANDS: &[&str] = &[
     "quit_app",
     // Phase 2A: account, workspaces and sync.
     "get_account_status",
+    "open_sign_in_window",
     "sign_in",
     "sign_up",
     "sign_out",

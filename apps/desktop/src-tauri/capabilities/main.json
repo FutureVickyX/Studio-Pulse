@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-window",
-  "description": "Main window: every Studio Pulse command except hide_indicator. Core access is limited to event listen/unlisten; no tray, menu, image, path, shell, fs or http APIs.",
+  "description": "Main window: every Studio Pulse command except hide_indicator, sign_in and sign_up. Core access is limited to event listen/unlisten; no tray, menu, image, path, shell, fs or http APIs.",
   "windows": [
     "main"
   ],
@@ -30,8 +30,7 @@
     "allow-show-main-window",
     "allow-quit-app",
     "allow-get-account-status",
-    "allow-sign-in",
-    "allow-sign-up",
+    "allow-open-sign-in-window",
     "allow-sign-out",
     "allow-refresh-workspaces",
     "allow-create-workspace",

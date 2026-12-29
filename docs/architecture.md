@@ -42,7 +42,7 @@ invitations are managed in the web app. No page shows fabricated data.
 studio-pulse/
 ├── apps/
 │   ├── desktop/                 Tauri 2 + React + TypeScript (Phase 1)
-│   │   ├── src/                 React UI (main window + compact indicator window)
+│   │   ├── src/                 React UI (main, compact indicator and sign-in windows)
 │   │   ├── src-tauri/           Rust: tracker, Win32 probes, SQLite, tray, startup
 │   │   │   ├── tauri.conf.json  (see note below)
 │   │   │   ├── capabilities/    Tauri ACL — per-window command allowlist
@@ -387,7 +387,7 @@ the pre-delete page images. A test scans the database and WAL bytes for a delete
 ## 7. Native command surface (allowlist)
 
 The webview can call **only** these commands. `build.rs` declares them in the Tauri app manifest,
-and `capabilities/*.json` grants them per window. The indicator window gets a smaller set. No shell
+and `capabilities/*.json` grants them per window. The indicator and sign-in windows get smaller sets. No shell
 plugin, no fs plugin, no HTTP plugin. No command accepts a file path, SQL or a process to run from
 the UI. Export and executable picking open native dialogs **from Rust**.
 
@@ -396,45 +396,47 @@ From Tauri's own core API the webviews get only `core:event:allow-listen` and
 region. `core:default` is deliberately not granted: it would let a script hide or relabel the tray
 icon, emit fake tracker events, or read image files by path.
 
-| Command | Args (JS) | Returns | main | indicator |
-| --- | --- | --- | :-: | :-: |
-| `get_tracker_status` | – | `TrackerStatus` | ✓ | ✓ |
-| `pause_tracking` | `{ minutes: number \| null }` | `TrackerStatus` | ✓ | ✓ |
-| `resume_tracking` | – | `TrackerStatus` | ✓ | ✓ |
-| `list_tracking_events` | `{ range: { fromMs, toMs } }` | `TrackingEvent[]` (live open interval overlaid) | ✓ | ✓ |
-| `get_settings` | – | `Settings` | ✓ | ✓ |
-| `update_settings` | `{ patch: SettingsPatch }` | `Settings` | ✓ | |
-| `complete_onboarding` | `{ enabledApplicationIds: string[] }` | `Settings` | ✓ | |
-| `get_startup_status` | – | `StartupStatus` | ✓ | |
-| `set_launch_at_login` | `{ enabled: boolean }` | `StartupStatus` | ✓ | |
-| `list_applications` | – | `ApplicationDefinition[]` | ✓ | ✓ |
-| `save_application` | `{ input: ApplicationInput }` | `ApplicationDefinition` | ✓ | |
-| `delete_application` | `{ id: string }` | `void` | ✓ | |
-| `reset_applications` | `{ removeCustom: boolean }` | `ApplicationDefinition[]` | ✓ | |
-| `list_running_applications` | – | `RunningApplication[]` | ✓ | |
-| `pick_executable` | – | `RunningApplication \| null` | ✓ | |
-| `get_data_summary` | – | `DataSummary` | ✓ | |
-| `export_tracking_events` | `{ format: 'json' \| 'csv' }` | `ExportResult \| null` | ✓ | |
-| `delete_tracking_events` | `{ beforeMs: number \| null }` | `{ deleted: number }` | ✓ | |
-| `get_app_info` | – | `AppInfo` | ✓ | ✓ |
-| `show_main_window` | `{ route: string \| null }` | `void` | ✓ | ✓ |
-| `hide_indicator` | – | `void` | | ✓ |
-| `quit_app` | – | `void` | ✓ | ✓ |
-| `get_account_status` | – | `AccountStatus` | ✓ | |
-| `sign_in` | `{ input: SignInInput }` | `AccountStatus` | ✓ | |
-| `sign_up` | `{ input: SignUpInput }` | `SignUpResult` | ✓ | |
-| `sign_out` | – | `AccountStatus` | ✓ | |
-| `refresh_workspaces` | – | `AccountStatus` | ✓ | |
-| `create_workspace` | `{ name: string }` | `AccountStatus` | ✓ | |
-| `select_sync_workspace` | `{ workspaceId: string \| null }` | `AccountStatus` | ✓ | |
-| `accept_invitation` | `{ token: string }` | `AccountStatus` | ✓ | |
-| `create_invitation` | `{ workspaceId, email, role }` | `InvitationCreated` | ✓ | |
-| `create_workspace_pass` | – | `WorkspacePass` | ✓ | |
-| `get_sync_status` | – | `SyncOverview` | ✓ | |
-| `sync_now` | – | `SyncOverview` | ✓ | |
+| Command | Args (JS) | Returns | main | indicator | sign-in |
+| --- | --- | --- | :-: | :-: | :-: |
+| `get_tracker_status` | – | `TrackerStatus` | ✓ | ✓ | |
+| `pause_tracking` | `{ minutes: number \| null }` | `TrackerStatus` | ✓ | ✓ | |
+| `resume_tracking` | – | `TrackerStatus` | ✓ | ✓ | |
+| `list_tracking_events` | `{ range: { fromMs, toMs } }` | `TrackingEvent[]` (live open interval overlaid) | ✓ | ✓ | |
+| `get_settings` | – | `Settings` | ✓ | ✓ | ✓ |
+| `update_settings` | `{ patch: SettingsPatch }` | `Settings` | ✓ | | |
+| `complete_onboarding` | `{ enabledApplicationIds: string[] }` | `Settings` | ✓ | | |
+| `get_startup_status` | – | `StartupStatus` | ✓ | | |
+| `set_launch_at_login` | `{ enabled: boolean }` | `StartupStatus` | ✓ | | |
+| `list_applications` | – | `ApplicationDefinition[]` | ✓ | ✓ | |
+| `save_application` | `{ input: ApplicationInput }` | `ApplicationDefinition` | ✓ | | |
+| `delete_application` | `{ id: string }` | `void` | ✓ | | |
+| `reset_applications` | `{ removeCustom: boolean }` | `ApplicationDefinition[]` | ✓ | | |
+| `list_running_applications` | – | `RunningApplication[]` | ✓ | | |
+| `pick_executable` | – | `RunningApplication \| null` | ✓ | | |
+| `get_data_summary` | – | `DataSummary` | ✓ | | |
+| `export_tracking_events` | `{ format: 'json' \| 'csv' }` | `ExportResult \| null` | ✓ | | |
+| `delete_tracking_events` | `{ beforeMs: number \| null }` | `{ deleted: number }` | ✓ | | |
+| `get_app_info` | – | `AppInfo` | ✓ | ✓ | |
+| `show_main_window` | `{ route: string \| null }` | `void` | ✓ | ✓ | |
+| `hide_indicator` | – | `void` | | ✓ | |
+| `quit_app` | – | `void` | ✓ | ✓ | |
+| `get_account_status` | – | `AccountStatus` | ✓ | | ✓ |
+| `open_sign_in_window` | – | `void` | ✓ | | |
+| `sign_in` | `{ input: SignInInput }` | `AccountStatus` | | | ✓ |
+| `sign_up` | `{ input: SignUpInput }` | `SignUpResult` | | | ✓ |
+| `sign_out` | – | `AccountStatus` | ✓ | | |
+| `refresh_workspaces` | – | `AccountStatus` | ✓ | | |
+| `create_workspace` | `{ name: string }` | `AccountStatus` | ✓ | | |
+| `select_sync_workspace` | `{ workspaceId: string \| null }` | `AccountStatus` | ✓ | | |
+| `accept_invitation` | `{ token: string }` | `AccountStatus` | ✓ | | |
+| `create_invitation` | `{ workspaceId, email, role }` | `InvitationCreated` | ✓ | | |
+| `create_workspace_pass` | – | `WorkspacePass` | ✓ | | |
+| `get_sync_status` | – | `SyncOverview` | ✓ | | |
+| `sync_now` | – | `SyncOverview` | ✓ | | |
 
 The account and sync commands are Phase 2A ([supabase.md](supabase.md)); passwords pass through
-`sign_in` / `sign_up` to Rust and never come back. `create_workspace_pass` returns a one-time
+`sign_in` / `sign_up` to Rust and never come back. Only the sign-in window may call those two, and it
+can do nothing else: the main window, which holds the team's website in a frame, never handles a password. `create_workspace_pass` returns a one-time
 sign-in for the team workspace, never the account's own tokens.
 
 **The team workspace** is a website shown in a frame of the main window (`WorkspacePane.tsx`), at
@@ -502,6 +504,9 @@ or surface Windows' StartupApproved state. Both are explicit requirements here.
 - **Indicator window** (`indicator`): frameless, 320×200, always on top, no taskbar entry. It
   appears above the tray icon on left-click and hides when it loses focus. It shows the current
   app, session duration, status, pause/resume and "Open Studio Pulse".
+- **Sign-in window** (`sign-in`): 400×560, over the middle of the main window and always above it. Every
+  **Sign in** in the app opens it, once. It closes by itself as soon as somebody is signed in, and with
+  the main window. It stays when a new account's address must be confirmed first.
 - **Tray**: the icon colour reflects state (tracking / idle / paused or off). The tooltip names the
   app. The menu has a status line, Pause 15 min, Pause 1 hour, Pause until resumed / Resume,
   Open Studio Pulse, and Quit.
@@ -562,7 +567,7 @@ its own settings page and deletion is under General. See `docs/privacy.md`.
 ## 12. Frontend
 
 - `apps/desktop/src/main.tsx` picks the view from the window label: `main` loads the workspace
-  shell, `indicator` loads the compact indicator.
+  shell, `indicator` loads the compact indicator, `sign-in` the sign-in form (`signIn/SignInApp.tsx`).
 - `lib/api.ts` is the typed `invoke` wrapper over the `CommandMap` in shared-types, plus event
   subscriptions. It is the only file that imports `@tauri-apps/api`.
 - Reports are computed in the UI by `@studio-pulse/time-engine` from raw intervals. Range
@@ -577,8 +582,8 @@ its own settings page and deletion is under General. See `docs/privacy.md`.
   **Team workspace** lists the team's pages, which open in the same window: Overview, Projects, Tasks, Notes,
   Time (synced entries) and Analytics. Tracking status, pause and the profile stay at the bottom while
   the navigation scrolls; the profile menu has Notifications, Account and Log out. Signed out, there is
-  no Team workspace and no profile: **Sign in** takes the profile's place and names the settings page.
-  Account opens Settings › Profile, where you sign in and choose the workspace. The version is at the end
+  no Team workspace and no profile: **Sign in** takes the profile's place, opens the sign-in window and names the settings page.
+  Account opens Settings › Profile, where you choose the workspace. No page has a sign-in form. The version is at the end
   of Settings › General, and `?` lists the shortcuts. Both apps share the sidebar
   (`sidebar.tsx` in the UI package): Ctrl+B collapses it to icons. Ctrl+K finds pages and settings. Ctrl+1 to
   Ctrl+5 and Ctrl+7 keep the original section shortcuts (Ctrl+6 was Team). Ctrl+Shift+P pauses or resumes.

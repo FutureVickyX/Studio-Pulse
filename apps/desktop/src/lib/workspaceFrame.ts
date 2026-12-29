@@ -23,28 +23,28 @@ export function frameMessage(
   return readWorkspaceMessage(event.data);
 }
 
-/** Why the workspace isn't open, in place of it. `signIn`: trying again won't help before that. */
+/** Why the workspace isn't open, in place of it, and what helps. */
 export interface FrameProblem {
   readonly problem: string;
-  readonly signIn: boolean;
+  readonly next: 'retry' | 'signIn' | 'profile';
 }
 
-export const NO_ANSWER: FrameProblem = { problem: 'It isn’t answering. Check your internet connection and try again.', signIn: false };
-export const CLOSED: FrameProblem = { problem: 'You’re no longer signed in to it. Try again.', signIn: false };
+export const NO_ANSWER: FrameProblem = { problem: 'It isn’t answering. Check your internet connection and try again.', next: 'retry' };
+export const CLOSED: FrameProblem = { problem: 'You’re no longer signed in to it. Try again.', next: 'retry' };
 
 /** The server wouldn't sign the workspace in. */
 export function passProblem(code: CommandErrorCode): FrameProblem {
   switch (code) {
     case 'unauthenticated':
-      return { problem: 'Your sign-in has expired.', signIn: true };
+      return { problem: 'Your sign-in has expired.', next: 'signIn' };
     case 'forbidden':
-      return { problem: 'Log out in Settings › Profile, then sign in again with your password.', signIn: true };
+      return { problem: 'Log out in Settings › Profile, then sign in again with your password.', next: 'profile' };
     case 'network':
       return NO_ANSWER;
     case 'rate_limited':
-      return { problem: 'Too many tries. Wait a minute, then try again.', signIn: false };
+      return { problem: 'Too many tries. Wait a minute, then try again.', next: 'retry' };
     default:
-      return { problem: 'Something went wrong. Try again in a moment.', signIn: false };
+      return { problem: 'Something went wrong. Try again in a moment.', next: 'retry' };
   }
 }
 

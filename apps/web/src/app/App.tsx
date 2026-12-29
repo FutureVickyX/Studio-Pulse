@@ -12,10 +12,9 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import type { ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import type { StudioPulseClient } from '@studio-pulse/database';
-import { Banner, BrandMark, SkeletonLines } from '@studio-pulse/ui';
+import { Banner } from '@studio-pulse/ui';
 
 import * as api from '../lib/api';
 import { watchSession } from '../lib/desktopSession';
@@ -30,7 +29,7 @@ import type { ClientSetup, WorkspaceEnv } from '../lib/supabase';
 import { SharedReportPage } from '../views/project/SharedReportPage';
 import { ProblemBanner } from '../components/common';
 import { Notices } from '../components/notices';
-import { AuthLayout } from './AuthLayout';
+import { AuthLayout, Boot, OutsideCard } from './AuthLayout';
 import { Onboarding } from './Onboarding';
 import { Shell } from './Shell';
 import { SignIn } from './SignIn';
@@ -91,22 +90,6 @@ function NotConfigured() {
   );
 }
 
-/** The sign-in card's frame (logo, heading) around a message, for the other outside screens. */
-function OutsideCard({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="web-entry">
-      <section className="web-entry__card" aria-label={title}>
-        <div className="web-entry__top" />
-        <div className="web-entry__body">
-          <BrandMark size={77.2158} title="Studio Pulse" />
-          <h1 className="web-entry__title">{title}</h1>
-          <div className="web-entry__content">{children}</div>
-        </div>
-      </section>
-    </div>
-  );
-}
-
 type SessionState = { status: 'loading' } | { status: 'signedOut' } | { status: 'signedIn'; session: Session };
 
 /**
@@ -143,16 +126,6 @@ function SessionGate({ client }: { client: StudioPulseClient }) {
   // Never ask for a password inside another page: the desktop app says what happened and tries again.
   if (state.status === 'signedOut') return embedded ? <Boot /> : <SignIn client={client} />;
   return <WorkspaceGate client={client} session={state.session} />;
-}
-
-function Boot() {
-  return (
-    <AuthLayout>
-      <OutsideCard title="Loading your workspace">
-        <SkeletonLines lines={2} label="Loading your workspace" />
-      </OutsideCard>
-    </AuthLayout>
-  );
 }
 
 function WorkspaceGate({ client, session }: { client: StudioPulseClient; session: Session }) {

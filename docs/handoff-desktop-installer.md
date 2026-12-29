@@ -12,6 +12,13 @@ branch: it is `release/desktop-installer` plus those two. Where this document sa
 second sign-in in the workspace window. That window is gone, too: the team pages now show inside the main
 one.
 
+**Update, 29 December, evening:** 0.3.5 is built, installed and in use, and the team pages signed in by
+themselves. The steps below are done. The next installer brings one change, asked for by the owner: signing
+in has a small window of its own, which closes by itself. Build it from `origin/main` once
+`feat/sign-in-window` is merged there, as **0.3.6** unless the owner picks another number. Back up from 0.3.5
+and run checks 16 to 18 of [testing.md §3](testing.md#3-manual-windows-verification-checklist). Leave check
+18's sign-in to the owner.
+
 **Update, 29 December:** steps 1 to 3 are done, with the owner's go-ahead. Don't repeat them. Start at step 4.
 
 1. Done: `20261228150000_invitation_codes.sql` is applied to studio-pulse-dev and frozen. A fix needs a new
@@ -242,7 +249,7 @@ signing in:
 
 These need the owner's account, so leave them to the owner and never ask for the password:
 
-9. Signing in on Settings › Profile, then choosing the workspace.
+9. Signing in (**Sign in** at the bottom of the sidebar), then choosing the workspace on Settings › Profile.
 10. Tasks, Notes and Projects (Ctrl+2, 3 and 4) show the live site inside the app's window, and the
     profile menu's Notifications opens the panel over it, all without a second sign-in or window.
 11. While a tracked app is in front, the web app's Overview shows it under "Right now", with the

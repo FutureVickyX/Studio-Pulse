@@ -549,7 +549,7 @@ pub fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
-// ---- Phase 2A: account, workspaces and sync (main window only) -------------------------------
+// ---- Phase 2A: account, workspaces and sync (main window; signing in: its own window) ---------
 //
 // Network calls run on Tauri's async pool, never on the main thread. Passwords and tokens are
 // passed straight to the account manager and never logged; only the one-time invitation code is
@@ -604,22 +604,40 @@ pub async fn get_account_status(state: State<'_, AppState>) -> CommandResult<Acc
     Ok(state.account.status())
 }
 
+/// Async, so that the window isn't made on the main thread.
+#[tauri::command]
+pub async fn open_sign_in_window(app: AppHandle) -> CommandResult<()> {
+    window_manager::open_sign_in(&app)
+        .map_err(|err| CommandError::internal(format!("The sign-in window did not open: {err}")))
+}
+
 #[tauri::command]
 pub async fn sign_in(
+    app: AppHandle,
     state: State<'_, AppState>,
     input: SignInInput,
 ) -> CommandResult<AccountStatus> {
     let account = Arc::clone(&state.account);
-    run_blocking(move || account.sign_in(&input.email, &input.password)).await
+    let status = run_blocking(move || account.sign_in(&input.email, &input.password)).await?;
+    window_manager::finish_sign_in(&app);
+    Ok(status)
 }
 
+/// The window stays when the address must be confirmed first: it says so, and signs in afterwards.
 #[tauri::command]
 pub async fn sign_up(
+    app: AppHandle,
     state: State<'_, AppState>,
     input: SignUpInput,
 ) -> CommandResult<SignUpResult> {
     let account = Arc::clone(&state.account);
-    run_blocking(move || account.sign_up(&input.email, &input.password, &input.display_name)).await
+    let result =
+        run_blocking(move || account.sign_up(&input.email, &input.password, &input.display_name))
+            .await?;
+    if result.status == "signedIn" {
+        window_manager::finish_sign_in(&app);
+    }
+    Ok(result)
 }
 
 #[tauri::command]

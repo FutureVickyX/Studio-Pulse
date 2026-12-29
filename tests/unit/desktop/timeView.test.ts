@@ -101,7 +101,7 @@ describe('Activities', () => {
 
 describe('Colours of Home and Activities', () => {
   const page = (view: 'home' | 'activities') =>
-    renderToStaticMarkup(view === 'home' ? createElement(HomeView, { onNavigate: () => {} }) : createElement(TimeView));
+    renderToStaticMarkup(view === 'home' ? createElement(HomeView, { onNavigate: () => {}, onSignIn: () => {} }) : createElement(TimeView));
 
   it('are the same for the same day', () => {
     for (const view of ['home', 'activities'] as const) {

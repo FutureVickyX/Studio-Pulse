@@ -22,7 +22,7 @@ import { GettingStarted } from './GettingStarted';
 
 const HOME_APP_LIMIT = 4;
 
-export function HomeView({ onNavigate }: { onNavigate: (route: Route) => void }) {
+export function HomeView({ onNavigate, onSignIn }: { onNavigate: (route: Route) => void; onSignIn: () => void }) {
   const report = useReport('today');
   const applications = useApplications();
   const settings = useSettings();
@@ -46,7 +46,7 @@ export function HomeView({ onNavigate }: { onNavigate: (route: Route) => void })
 
       <StatusHero />
 
-      <GettingStarted onNavigate={onNavigate} recordedToday={summary !== null && !empty} />
+      <GettingStarted onNavigate={onNavigate} onSignIn={onSignIn} recordedToday={summary !== null && !empty} />
 
       {report.error ? (
         <ErrorBanner title="Today’s activity could not be loaded" error={report.error} onRetry={report.reload} />
