@@ -5,17 +5,11 @@ import {
   accountName,
   addedWorkspaces,
   describeSharing,
-  displayNameError,
-  emailError,
   INVITE_CODE_LENGTH,
   inviteCodeError,
   NAME_MAX_LENGTH,
-  normalizeEmail,
   normalizeInviteCode,
   normalizeName,
-  PASSWORD_MAX_BYTES,
-  PASSWORD_MIN_LENGTH,
-  passwordError,
   ROLE_LABELS,
   selectedWorkspace,
   workspaceNameError,
@@ -40,83 +34,16 @@ function account(overrides: Partial<AccountStatus> = {}): AccountStatus {
   };
 }
 
-describe('email', () => {
-  it.each(['ada@studio.com', 'a.b+tag@sub.studio.co.uk', 'x@localhost', '  ada@studio.com  ', 'ADA@STUDIO.COM'])(
-    'accepts %s',
-    (value) => {
-      expect(emailError(value)).toBeNull();
-    },
-  );
-
-  it('asks for an address when empty or blank', () => {
-    expect(emailError('')).toBe('Enter an email address.');
-    expect(emailError('   ')).toBe('Enter an email address.');
-  });
-
-  it.each(['ada', '@studio.com', 'ada@', 'ada@@studio.com', 'a da@studio.com', 'ada@.studio.com', 'ada@studio.', 'ada@studio..com'])(
-    'rejects %s',
-    (value) => {
-      expect(emailError(value)).toMatch(/valid email address/);
-    },
-  );
-
-  it('rejects addresses longer than 254 characters', () => {
-    const long = `${'a'.repeat(250)}@b.co`;
-    expect(emailError(long)).toMatch(/at most 254/);
-  });
-
-  it('trims surrounding whitespace and changes nothing else', () => {
-    expect(normalizeEmail('  Ada@Studio.com \n')).toBe('Ada@Studio.com');
-  });
-});
-
-describe('password', () => {
-  it('only requires something for sign-in (the server decides)', () => {
-    expect(passwordError('', 'signIn')).toBe('Enter your password.');
-    expect(passwordError('x', 'signIn')).toBeNull();
-    expect(passwordError('   ', 'signIn')).toBeNull();
-  });
-
-  it(`requires at least ${PASSWORD_MIN_LENGTH} characters for a new account`, () => {
-    expect(passwordError('', 'signUp')).toBe('Enter your password.');
-    expect(passwordError('a'.repeat(PASSWORD_MIN_LENGTH - 1), 'signUp')).toMatch(/at least 8/);
-    expect(passwordError('a'.repeat(PASSWORD_MIN_LENGTH), 'signUp')).toBeNull();
-  });
-
-  it('counts characters, not UTF-16 units, for the minimum', () => {
-    // 7 emoji are 14 UTF-16 units but still only 7 characters.
-    expect(passwordError('🎨'.repeat(7), 'signUp')).toMatch(/at least 8/);
-    expect(passwordError('🎨'.repeat(8), 'signUp')).toBeNull();
-  });
-
-  it('rejects an all-space password for a new account', () => {
-    expect(passwordError(' '.repeat(12), 'signUp')).toMatch(/only spaces/);
-  });
-
-  it(`rejects new passwords over ${PASSWORD_MAX_BYTES} UTF-8 bytes (Supabase Auth limit)`, () => {
-    expect(passwordError('a'.repeat(PASSWORD_MAX_BYTES), 'signUp')).toBeNull();
-    expect(passwordError('a'.repeat(PASSWORD_MAX_BYTES + 1), 'signUp')).toMatch(/at most 72/);
-    // 19 four-byte characters = 76 bytes.
-    expect(passwordError('🎨'.repeat(19), 'signUp')).toMatch(/at most 72/);
-  });
-
-  it('never trims: surrounding spaces are part of the password', () => {
-    expect(passwordError('  secret  ', 'signUp')).toBeNull();
-  });
-});
-
 describe('names', () => {
-  it('requires a display name and a workspace name', () => {
-    expect(displayNameError('  ')).toMatch(/Enter your name/);
-    expect(workspaceNameError('')).toBe('Enter a workspace name.');
-    expect(displayNameError('Ada Lovelace')).toBeNull();
+  it('requires a workspace name', () => {
+    expect(workspaceNameError('  ')).toBe('Enter a workspace name.');
     expect(workspaceNameError('Motion Team')).toBeNull();
   });
 
   it(`allows at most ${NAME_MAX_LENGTH} characters after trimming (the database checks)`, () => {
     expect(workspaceNameError(`  ${'x'.repeat(NAME_MAX_LENGTH)}  `)).toBeNull();
     expect(workspaceNameError('x'.repeat(NAME_MAX_LENGTH + 1))).toMatch(/at most 80/);
-    expect(displayNameError('é'.repeat(NAME_MAX_LENGTH + 1))).toMatch(/at most 80/);
+    expect(workspaceNameError('é'.repeat(NAME_MAX_LENGTH + 1))).toMatch(/at most 80/);
   });
 
   it('trims names before they are sent', () => {

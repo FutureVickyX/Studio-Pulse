@@ -14,7 +14,7 @@ use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 
 use crate::app_state::AppState;
-use crate::cloud::account::{AccountError, AccountStatus, SignUpResult};
+use crate::cloud::account::{AccountError, AccountStatus};
 use crate::cloud::api::{InvitationCreated, WorkspaceRole, WorkspaceSession};
 use crate::cloud::sync::{SyncCommand, SyncOverview};
 use crate::error::{CommandError, CommandResult, ErrorCode};
@@ -25,6 +25,7 @@ use crate::startup::{self, StartupStatus};
 use crate::store::{self, DataSummary, TrackingEventRecord};
 use crate::tracker::service::{TrackerCommand, TrackerStatus};
 use crate::window_manager;
+use crate::workspace_link;
 
 pub const EVENT_TRACKER_STATUS: &str = "tracker://status";
 pub const EVENT_EVENTS_CHANGED: &str = "tracker://events-changed";
@@ -549,9 +550,9 @@ pub fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
-// ---- Phase 2A: account, workspaces and sync (main window only) -------------------------------
+// ---- Phase 2A: account, workspaces and sync (main window) ---------------------------------
 //
-// Network calls run on Tauri's async pool, never on the main thread. Passwords and tokens are
+// Network calls run on Tauri's async pool, never on the main thread. Tokens are
 // passed straight to the account manager and never logged; only the one-time invitation code is
 // returned to the UI (to the inviter, to share).
 
@@ -560,33 +561,6 @@ pub const EVENT_SYNC_STATUS: &str = "sync://status";
 
 /// How long `sync_now` waits for the sync thread to finish a pass.
 const SYNC_NOW_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(90);
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SignInInput {
-    pub email: String,
-    pub password: String,
-}
-
-impl std::fmt::Debug for SignInInput {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SignInInput").finish_non_exhaustive()
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct SignUpInput {
-    pub email: String,
-    pub password: String,
-    pub display_name: String,
-}
-
-impl std::fmt::Debug for SignUpInput {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("SignUpInput").finish_non_exhaustive()
-    }
-}
 
 /// Run a blocking account operation (it may wait on the network for up to the request timeout)
 /// on Tauri's blocking pool instead of an async worker.
@@ -604,22 +578,35 @@ pub async fn get_account_status(state: State<'_, AppState>) -> CommandResult<Acc
     Ok(state.account.status())
 }
 
+/// Opens the website in the browser, where signing in happens, and waits for its answer. The result
+/// only says that the browser opened; the account's change is announced like any other.
 #[tauri::command]
-pub async fn sign_in(
-    state: State<'_, AppState>,
-    input: SignInInput,
-) -> CommandResult<AccountStatus> {
+pub async fn start_sign_in(app: AppHandle, state: State<'_, AppState>) -> CommandResult<()> {
+    let problem =
+        || CommandError::internal("Your browser didn't open. Try again, or restart Studio Pulse.");
+    let Some(site) = workspace_link::configured_base() else {
+        log::error!("signing in: this build has no website address");
+        return Err(problem());
+    };
     let account = Arc::clone(&state.account);
-    run_blocking(move || account.sign_in(&input.email, &input.password)).await
-}
-
-#[tauri::command]
-pub async fn sign_up(
-    state: State<'_, AppState>,
-    input: SignUpInput,
-) -> CommandResult<SignUpResult> {
-    let account = Arc::clone(&state.account);
-    run_blocking(move || account.sign_up(&input.email, &input.password, &input.display_name)).await
+    let finish = move |token: &str| match account.sign_in_from_browser(token) {
+        Ok(_) => {
+            window_manager::show_main(&app);
+            true
+        }
+        Err(err) => {
+            log::warn!("signing in from the browser: {err}");
+            false
+        }
+    };
+    let link = state.browser_sign_in.begin(&site, finish).map_err(|err| {
+        log::error!("signing in: could not wait for the browser: {err}");
+        problem()
+    })?;
+    workspace_link::open_page(&link).map_err(|err| {
+        log::error!("signing in: {err}");
+        problem()
+    })
 }
 
 #[tauri::command]

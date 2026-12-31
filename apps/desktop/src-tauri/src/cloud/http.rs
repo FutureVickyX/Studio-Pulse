@@ -23,8 +23,8 @@ use serde_json::{json, Value};
 
 use super::api::{
     AuthSession, AuthUser, EntryOutcome, EntryResult, InvitationCreated, LiveInterval, RemoteApi,
-    RemoteError, RemoteTimeEntry, SignUpOutcome, TimeEntryVisibility, WorkspaceRole,
-    WorkspaceSession, WorkspaceSummary,
+    RemoteError, RemoteTimeEntry, TimeEntryVisibility, WorkspaceRole, WorkspaceSession,
+    WorkspaceSummary,
 };
 use super::config::SupabaseConfig;
 
@@ -125,15 +125,6 @@ impl SupabaseHttp {
         })
     }
 
-    fn auth(&self, call: AuthCall, path: &str, body: &Value) -> Result<Reply, RemoteError> {
-        let reply = self.post(path, None, body)?;
-        if reply.is_success() {
-            Ok(reply)
-        } else {
-            Err(auth_error(call, &reply))
-        }
-    }
-
     /// `POST /rest/v1/rpc/<function>` as the user; the parsed JSON result (`Null` when empty).
     fn rpc(&self, function: &str, access_token: &str, args: &Value) -> Result<Value, RemoteError> {
         let reply = self.post(
@@ -163,14 +154,6 @@ impl Reply {
     fn is_success(&self) -> bool {
         (200..300).contains(&self.status)
     }
-}
-
-/// Which Auth endpoint failed (the same status means different things on each).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum AuthCall {
-    Password,
-    SignUp,
-    Refresh,
 }
 
 /// Run blocking reqwest work where reqwest allows it: in place on a plain thread, or on a
@@ -258,8 +241,6 @@ fn sanitize_message(message: &str) -> Option<String> {
 struct ErrorBody {
     /// PostgREST SQLSTATE / `PGRSTnnn`, or GoTrue's numeric HTTP code (as text).
     code: Option<String>,
-    /// GoTrue `error_code`, or the OAuth-style `error` (`invalid_grant`).
-    error_code: Option<String>,
     /// `message` / `msg` / `error_description`, sanitized.
     message: Option<String>,
 }
@@ -276,7 +257,6 @@ fn error_body(bytes: &[u8]) -> Option<ErrorBody> {
     };
     Some(ErrorBody {
         code: text("code"),
-        error_code: text("error_code").or_else(|| text("error")),
         message: text("message")
             .or_else(|| text("msg"))
             .or_else(|| text("error_description"))
@@ -284,8 +264,8 @@ fn error_body(bytes: &[u8]) -> Option<ErrorBody> {
     })
 }
 
-/// Map a failed Auth response.
-fn auth_error(call: AuthCall, reply: &Reply) -> RemoteError {
+/// Map a failed answer to a refresh, the only Auth request that can fail with a reason here.
+fn auth_error(reply: &Reply) -> RemoteError {
     let status = reply.status;
     if status == 429 {
         return RemoteError::RateLimited {
@@ -303,71 +283,12 @@ fn auth_error(call: AuthCall, reply: &Reply) -> RemoteError {
     if is_api_key_rejection(status, &body) {
         return api_key_rejected();
     }
-    let code = body
-        .error_code
-        .as_deref()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    let mentions = |needle: &str| {
-        body.message
-            .as_deref()
-            .is_some_and(|m| m.to_ascii_lowercase().contains(needle))
-    };
-    match call {
-        AuthCall::Password => match code.as_str() {
-            "email_not_confirmed" => return RemoteError::EmailNotConfirmed,
-            "invalid_credentials" | "invalid_grant" if mentions("email not confirmed") => {
-                return RemoteError::EmailNotConfirmed
-            }
-            "invalid_credentials" | "invalid_grant" => return RemoteError::InvalidCredentials,
-            "user_banned" => {
-                return RemoteError::Forbidden("This account has been suspended.".into())
-            }
-            "validation_failed" | "email_address_invalid" => {
-                return RemoteError::Rejected("Enter a valid email address and password.".into())
-            }
-            _ => {}
-        },
-        AuthCall::SignUp => match code.as_str() {
-            "user_already_exists" | "email_exists" => {
-                return RemoteError::Rejected(
-                    "An account with this email address already exists. Sign in instead.".into(),
-                )
-            }
-            "weak_password" => {
-                return RemoteError::Rejected(
-                    body.message
-                        .unwrap_or_else(|| "Choose a stronger password.".into()),
-                )
-            }
-            "email_address_invalid" | "validation_failed" => {
-                return RemoteError::Rejected("Enter a valid email address.".into())
-            }
-            "signup_disabled" | "email_provider_disabled" => {
-                return RemoteError::Rejected(
-                    "New accounts can't be created for this Supabase project.".into(),
-                )
-            }
-            "email_address_not_authorized" => {
-                return RemoteError::Rejected("This email address can't be used to sign up.".into())
-            }
-            "over_email_send_rate_limit" | "over_request_rate_limit" => {
-                return RemoteError::RateLimited {
-                    retry_after_ms: reply.retry_after_ms,
-                }
-            }
-            _ => {}
-        },
-        AuthCall::Refresh => {
-            // GoTrue answers an unusable refresh token (not found, already used, session
-            // expired or revoked) with 400 or 401.
-            if status == 400 || status == 401 {
-                return RemoteError::Unauthorized;
-            }
-        }
+    // GoTrue answers an unusable refresh token (not found, already used, session expired or revoked)
+    // with 400 or 401.
+    if status == 400 || status == 401 {
+        return RemoteError::Unauthorized;
     }
     match status {
-        401 => api_key_rejected(),
         403 => RemoteError::Forbidden(
             body.message
                 .unwrap_or_else(|| "Supabase refused the request.".into()),
@@ -582,49 +503,15 @@ fn parse_sync_results(value: Value) -> Result<Vec<EntryResult>, RemoteError> {
 }
 
 impl RemoteApi for SupabaseHttp {
-    fn sign_in_with_password(
-        &self,
-        email: &str,
-        password: &str,
-    ) -> Result<AuthSession, RemoteError> {
-        let reply = self.auth(
-            AuthCall::Password,
-            "/auth/v1/token?grant_type=password",
-            &json!({ "email": email, "password": password }),
-        )?;
-        parse_session(&parse_json(&reply.body)?, now_ms())
-    }
-
-    fn sign_up(
-        &self,
-        email: &str,
-        password: &str,
-        display_name: &str,
-    ) -> Result<SignUpOutcome, RemoteError> {
-        let reply = self.auth(
-            AuthCall::SignUp,
-            "/auth/v1/signup",
-            &json!({
-                "email": email,
-                "password": password,
-                "data": { "display_name": display_name },
-            }),
-        )?;
-        let value = parse_json(&reply.body)?;
-        // With email confirmation on, GoTrue answers with the user object and no session.
-        if non_empty_str(value.get("access_token")).is_some() {
-            Ok(SignUpOutcome::SignedIn(parse_session(&value, now_ms())?))
-        } else {
-            Ok(SignUpOutcome::ConfirmationRequired)
-        }
-    }
-
     fn refresh_session(&self, refresh_token: &str) -> Result<AuthSession, RemoteError> {
-        let reply = self.auth(
-            AuthCall::Refresh,
+        let reply = self.post(
             "/auth/v1/token?grant_type=refresh_token",
+            None,
             &json!({ "refresh_token": refresh_token }),
         )?;
+        if !reply.is_success() {
+            return Err(auth_error(&reply));
+        }
         parse_session(&parse_json(&reply.body)?, now_ms())
     }
 
@@ -813,55 +700,16 @@ mod tests {
     }
 
     #[test]
-    fn password_grant_errors() {
-        let r = reply(
-            400,
-            r#"{"code":400,"error_code":"invalid_credentials","msg":"Invalid login credentials"}"#,
-        );
-        assert_eq!(
-            auth_error(AuthCall::Password, &r),
-            RemoteError::InvalidCredentials
-        );
-        let r = reply(
-            400,
-            r#"{"error":"invalid_grant","error_description":"Invalid login credentials"}"#,
-        );
-        assert_eq!(
-            auth_error(AuthCall::Password, &r),
-            RemoteError::InvalidCredentials
-        );
-        let r = reply(
-            400,
-            r#"{"code":400,"error_code":"email_not_confirmed","msg":"Email not confirmed"}"#,
-        );
-        assert_eq!(
-            auth_error(AuthCall::Password, &r),
-            RemoteError::EmailNotConfirmed
-        );
-        let r = reply(
-            400,
-            r#"{"error":"invalid_grant","error_description":"Email not confirmed"}"#,
-        );
-        assert_eq!(
-            auth_error(AuthCall::Password, &r),
-            RemoteError::EmailNotConfirmed
-        );
-    }
-
-    #[test]
     fn refresh_grant_rejections_are_unauthorized() {
         for body in [
             r#"{"code":400,"error_code":"refresh_token_not_found","msg":"Invalid Refresh Token: Refresh Token Not Found"}"#,
             r#"{"code":400,"error_code":"refresh_token_already_used","msg":"Invalid Refresh Token: Already Used"}"#,
             r#"{"error":"invalid_grant","error_description":"Invalid Refresh Token"}"#,
         ] {
-            assert_eq!(
-                auth_error(AuthCall::Refresh, &reply(400, body)),
-                RemoteError::Unauthorized
-            );
+            assert_eq!(auth_error(&reply(400, body)), RemoteError::Unauthorized);
         }
         assert_eq!(
-            auth_error(AuthCall::Refresh, &reply(401, r#"{"message":"Invalid"}"#)),
+            auth_error(&reply(401, r#"{"message":"Invalid"}"#)),
             RemoteError::Unauthorized
         );
     }
@@ -870,7 +718,7 @@ mod tests {
     fn a_rejected_api_key_never_ends_the_session() {
         // The gateway's answer to a bad apikey must not look like a dead refresh token.
         let r = reply(401, r#"{"message":"Invalid API key"}"#);
-        let err = auth_error(AuthCall::Refresh, &r);
+        let err = auth_error(&r);
         assert_eq!(
             err,
             RemoteError::Rejected("Supabase didn't accept this app's API key.".into())
@@ -881,8 +729,8 @@ mod tests {
     #[test]
     fn non_json_auth_errors_are_transient_and_never_end_the_session() {
         let r = reply(400, "<html>captive portal</html>");
-        assert_eq!(auth_error(AuthCall::Refresh, &r), RemoteError::Server(400));
-        assert!(auth_error(AuthCall::Refresh, &r).is_transient());
+        assert_eq!(auth_error(&r), RemoteError::Server(400));
+        assert!(auth_error(&r).is_transient());
     }
 
     #[test]
@@ -890,47 +738,12 @@ mod tests {
         let mut r = reply(429, r#"{"error_code":"over_request_rate_limit"}"#);
         r.retry_after_ms = Some(3_000);
         assert_eq!(
-            auth_error(AuthCall::Password, &r),
+            auth_error(&r),
             RemoteError::RateLimited {
                 retry_after_ms: Some(3_000)
             }
         );
-        assert_eq!(
-            auth_error(AuthCall::Refresh, &reply(503, "")),
-            RemoteError::Server(503)
-        );
-    }
-
-    #[test]
-    fn sign_up_errors_have_actionable_messages() {
-        let r = reply(
-            422,
-            r#"{"code":422,"error_code":"user_already_exists","msg":"User already registered"}"#,
-        );
-        assert!(
-            matches!(auth_error(AuthCall::SignUp, &r), RemoteError::Rejected(m) if m.contains("already exists"))
-        );
-        let r = reply(
-            422,
-            r#"{"code":422,"error_code":"weak_password","msg":"Password should be at least 8 characters."}"#,
-        );
-        assert_eq!(
-            auth_error(AuthCall::SignUp, &r),
-            RemoteError::Rejected("Password should be at least 8 characters.".into())
-        );
-        let r = reply(
-            422,
-            r#"{"error_code":"signup_disabled","msg":"Signups not allowed"}"#,
-        );
-        assert!(matches!(
-            auth_error(AuthCall::SignUp, &r),
-            RemoteError::Rejected(_)
-        ));
-        let r = reply(429, r#"{"error_code":"over_email_send_rate_limit"}"#);
-        assert!(matches!(
-            auth_error(AuthCall::SignUp, &r),
-            RemoteError::RateLimited { .. }
-        ));
+        assert_eq!(auth_error(&reply(503, "")), RemoteError::Server(503));
     }
 
     #[test]
@@ -1153,12 +966,10 @@ mod tests {
             listener.local_addr().unwrap().port()
         };
         let http = SupabaseHttp::new(local_config(port)).unwrap();
-        let err = http
-            .sign_in_with_password("a@b.co", "hunter22")
-            .unwrap_err();
+        let err = http.refresh_session("a-refresh-token").unwrap_err();
         assert!(matches!(err, RemoteError::Network(_)), "{err:?}");
         let text = err.to_string();
         assert!(!text.contains("127.0.0.1"));
-        assert!(!text.contains("hunter22"));
+        assert!(!text.contains("a-refresh-token"));
     }
 }

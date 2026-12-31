@@ -55,7 +55,7 @@ const noop = () => {};
 function render(route: Route, controls: Partial<SidebarControls> = {}, searchOpen = false, team: { page: WorkspaceSection | null } | null = null) {
   return renderToStaticMarkup(createElement(Sidebar, {
     controls: { collapsed: false, sliding: false, open: {}, toggle: noop, setOpen: noop, ...controls },
-    route, onNavigate: noop, onOpenWorkspace: noop, onSearch: noop, searchOpen,
+    route, onNavigate: noop, onSignIn: noop, onOpenWorkspace: noop, onSearch: noop, searchOpen,
     workspaceShown: team !== null, workspacePage: team?.page ?? null, onShowShortcuts: noop, shortcutError: null,
   }));
 }
@@ -361,6 +361,13 @@ describe('Settings › Profile', () => {
     state.account = 'signedOut';
     state.unclaimed = 1;
     expect(page()).toContain('1 interval recorded on this device will upload once you sign in and a workspace is chosen.');
+  });
+
+  it.each(['signedOut', 'sessionExpired'] as const)('has no login form, only a button that opens the browser (%s)', (account) => {
+    state.account = account;
+    const html = page();
+    expect(html).not.toMatch(/<input|<form/);
+    expect(html).toMatch(/<button[^>]*>(<[^>]+>)*Sign in</);
   });
 
   it('without an account to connect to, says it plainly', () => {

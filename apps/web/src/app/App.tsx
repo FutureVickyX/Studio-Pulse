@@ -4,7 +4,7 @@
  *
  * A client report's share link (anything under `#/r/`, malformed or not) is answered before all of
  * them, by a page with its own session-less client: the workspace client (and with it any stored
- * sign-in) is not even created for it.
+ * sign-in) is not even created for it. So is signing in to the desktop app (`#/app/`).
  *
  * The query cache outlives these gates, so it is cleared whenever its rows might not be the
  * signed-in user's or might be out of date: on sign-out, on a session for another user, and when a
@@ -12,12 +12,12 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import type { ReactNode } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import type { StudioPulseClient } from '@studio-pulse/database';
-import { Banner, BrandMark, SkeletonLines } from '@studio-pulse/ui';
+import { Banner } from '@studio-pulse/ui';
 
 import * as api from '../lib/api';
+import { useAppSignIn } from '../lib/appSignIn';
 import { watchSession } from '../lib/desktopSession';
 import { embedded, onAppMessage } from '../lib/embed';
 import { pickWorkspace } from '../lib/model';
@@ -30,7 +30,8 @@ import type { ClientSetup, WorkspaceEnv } from '../lib/supabase';
 import { SharedReportPage } from '../views/project/SharedReportPage';
 import { ProblemBanner } from '../components/common';
 import { Notices } from '../components/notices';
-import { AuthLayout } from './AuthLayout';
+import { AppSignIn } from './AppSignIn';
+import { AuthLayout, Boot, OutsideCard } from './AuthLayout';
 import { Onboarding } from './Onboarding';
 import { Shell } from './Shell';
 import { SignIn } from './SignIn';
@@ -47,9 +48,12 @@ const env: WorkspaceEnv = {
 // Each client is created the first time it is needed, once.
 let workspaceSetup: ClientSetup | null = null;
 let publicSetup: ClientSetup | null = null;
+// Not the public one: this one holds a session for as long as the page is open.
+let appSetup: ClientSetup | null = null;
 
 export function App() {
   const shareLink = useShareLink();
+  const appSignIn = useAppSignIn();
   const sharing = shareLink !== null;
   // The share page reads no cached query; back in the workspace, everything is read afresh.
   useEffect(() => {
@@ -68,6 +72,10 @@ export function App() {
         <Notices />
       </>
     );
+  }
+  if (appSignIn !== null && !embedded) {
+    appSetup ??= setUpPublicClient(env);
+    return appSetup.ok ? <AppSignIn client={appSetup.client} link={appSignIn} /> : <NotConfigured />;
   }
   workspaceSetup ??= setUpClient(env);
   return (
@@ -88,22 +96,6 @@ function NotConfigured() {
         </Banner>
       </OutsideCard>
     </AuthLayout>
-  );
-}
-
-/** The sign-in card's frame (logo, heading) around a message, for the other outside screens. */
-function OutsideCard({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <div className="web-entry">
-      <section className="web-entry__card" aria-label={title}>
-        <div className="web-entry__top" />
-        <div className="web-entry__body">
-          <BrandMark size={77.2158} title="Studio Pulse" />
-          <h1 className="web-entry__title">{title}</h1>
-          <div className="web-entry__content">{children}</div>
-        </div>
-      </section>
-    </div>
   );
 }
 
@@ -143,16 +135,6 @@ function SessionGate({ client }: { client: StudioPulseClient }) {
   // Never ask for a password inside another page: the desktop app says what happened and tries again.
   if (state.status === 'signedOut') return embedded ? <Boot /> : <SignIn client={client} />;
   return <WorkspaceGate client={client} session={state.session} />;
-}
-
-function Boot() {
-  return (
-    <AuthLayout>
-      <OutsideCard title="Loading your workspace">
-        <SkeletonLines lines={2} label="Loading your workspace" />
-      </OutsideCard>
-    </AuthLayout>
-  );
 }
 
 function WorkspaceGate({ client, session }: { client: StudioPulseClient; session: Session }) {

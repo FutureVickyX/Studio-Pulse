@@ -17,7 +17,8 @@ const fresh: SetupFacts = {
 };
 const complete: SetupFacts = { applications: [{ enabled: true }], recorded: true, startup: { enabled: true }, account: signedIn };
 
-const tasks = (facts: Partial<SetupFacts>, from = fresh, go = () => {}) => gettingStartedTasks({ ...from, ...facts }, go);
+const tasks = (facts: Partial<SetupFacts>, from = fresh, go = () => {}, signIn = () => {}) =>
+  gettingStartedTasks({ ...from, ...facts }, go, signIn);
 const state = (facts: Partial<SetupFacts>, from = fresh) => tasks(facts, from).map(({ id, done }) => [id, done]);
 const task = (id: string, facts: Partial<SetupFacts>, from = fresh) => tasks(facts, from).find((item) => item.id === id);
 
@@ -34,6 +35,12 @@ describe('getting started', () => {
   it('lets people skip starting with Windows and the account, not the apps or the first activity', () => {
     const optional = (facts: Partial<SetupFacts>) => tasks(facts).filter((item) => item.optional).map((item) => item.id);
     expect(optional({})).toEqual(['startup', 'account', 'workspace']);
+  });
+
+  it('signs in from the browser, without leaving the page', () => {
+    const go = vi.fn(), signIn = vi.fn();
+    tasks({}, fresh, go, signIn).find(({ id }) => id === 'account')?.action?.onSelect();
+    expect([go.mock.calls.length, signIn.mock.calls.length]).toEqual([0, 1]);
   });
 
   it('is empty once everything is done', () => {
@@ -84,7 +91,7 @@ describe('getting started', () => {
     const all = tasks({ account: signedIn }, fresh, go);
     expect(all.filter((item) => !item.action).map((item) => item.id)).toEqual(['activity']);
     for (const item of all) item.action?.onSelect();
-    expect(go.mock.calls).toEqual([['settings/applications'], ['settings/general'], ['settings/profile'], ['settings/profile']]);
+    expect(go.mock.calls).toEqual([['settings/applications'], ['settings/general'], ['settings/profile']]);
     expect(nextSetupTask(all)?.id).toBe('startup');
   });
 });

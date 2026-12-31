@@ -26,8 +26,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use serde::Serialize;
 
 use super::api::{
-    AuthSession, InvitationCreated, RemoteApi, RemoteError, SignUpOutcome, WorkspaceRole,
-    WorkspaceSession, WorkspaceSummary,
+    AuthSession, InvitationCreated, RemoteApi, RemoteError, WorkspaceRole, WorkspaceSession,
+    WorkspaceSummary,
 };
 use super::config::{ConfigError, SupabaseConfig};
 use super::credentials::{CredentialStore, StoredSession};
@@ -37,9 +37,7 @@ use crate::tracker::EpochMs;
 /// Refresh the access token when it expires within this window.
 pub const REFRESH_MARGIN_MS: i64 = 60_000;
 
-/// For new accounts, as in the web app (the server may require more, and says so).
-const MIN_PASSWORD_CHARS: usize = 8;
-/// Display names and workspace names: 1..=80 characters after trimming (same as the schema).
+/// Workspace names: 1..=80 characters after trimming (same as the schema).
 const MAX_NAME_CHARS: usize = 80;
 const MAX_EMAIL_CHARS: usize = 254;
 
@@ -66,22 +64,13 @@ pub struct AccountStatus {
     pub sync_workspace_id: Option<String>,
 }
 
-/// Serialized shape = `SignUpResult` in shared-types.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SignUpResult {
-    /// `signedIn` | `confirmationRequired`.
-    pub status: String,
-    pub account: AccountStatus,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AccountError {
     #[error("{0}")]
     NotConfigured(String),
     #[error("Sign in first.")]
     NotSignedIn,
-    /// Input the user can fix (empty email, short password, unknown workspace id…).
+    /// Input the user can fix (empty name, unknown workspace id…).
     #[error("{0}")]
     Invalid(String),
     #[error(transparent)]
@@ -396,44 +385,16 @@ impl AccountManager {
         }
     }
 
-    pub fn sign_in(&self, email: &str, password: &str) -> Result<AccountStatus, AccountError> {
+    /// Take over the session that signing in on the website began for this app
+    /// (`browser_sign_in`). Refreshing it proves it, says whose it is, and spends the token that
+    /// travelled through the browser.
+    pub fn sign_in_from_browser(&self, refresh_token: &str) -> Result<AccountStatus, AccountError> {
         let api = self.api()?;
-        let email = validate_email(email)?;
-        if password.is_empty() {
-            return Err(AccountError::Invalid("Enter your password.".into()));
-        }
-        let session = api.sign_in_with_password(&email, password)?;
+        let session = api.refresh_session(refresh_token)?;
         let (ctx, selection) = self.establish_session(api.as_ref(), session)?;
         self.after_sign_in(&ctx, selection);
         self.notify();
         Ok(self.status())
-    }
-
-    pub fn sign_up(
-        &self,
-        email: &str,
-        password: &str,
-        display_name: &str,
-    ) -> Result<SignUpResult, AccountError> {
-        let api = self.api()?;
-        let email = validate_email(email)?;
-        validate_new_password(password)?;
-        let display_name = validate_name(display_name, "Enter a display name")?;
-        match api.sign_up(&email, password, &display_name)? {
-            SignUpOutcome::SignedIn(session) => {
-                let (ctx, selection) = self.establish_session(api.as_ref(), session)?;
-                self.after_sign_in(&ctx, selection);
-                self.notify();
-                Ok(SignUpResult {
-                    status: "signedIn".into(),
-                    account: self.status(),
-                })
-            }
-            SignUpOutcome::ConfirmationRequired => Ok(SignUpResult {
-                status: "confirmationRequired".into(),
-                account: self.status(),
-            }),
-        }
     }
 
     /// Clear the stored session and the account stamp, then a best-effort server sign-out. Local
@@ -1087,15 +1048,6 @@ fn validate_email(email: &str) -> Result<String, AccountError> {
     Ok(email.to_owned())
 }
 
-fn validate_new_password(password: &str) -> Result<(), AccountError> {
-    if password.chars().count() < MIN_PASSWORD_CHARS {
-        return Err(AccountError::Invalid(format!(
-            "Use a password of at least {MIN_PASSWORD_CHARS} characters."
-        )));
-    }
-    Ok(())
-}
-
 /// 1..=80 characters after trimming, no control characters. Returns it trimmed.
 fn validate_name(name: &str, what: &str) -> Result<String, AccountError> {
     let name = name.trim();
@@ -1151,15 +1103,6 @@ mod tests {
             assert!(validate_email(bad).is_err(), "{bad:?} should be rejected");
         }
         assert!(validate_email(&format!("{}@example.com", "a".repeat(250))).is_err());
-    }
-
-    #[test]
-    fn new_passwords_have_at_least_eight_characters_and_are_not_trimmed() {
-        assert!(validate_new_password("1234567").is_err());
-        assert!(validate_new_password("12345678").is_ok());
-        assert!(validate_new_password("       8").is_ok());
-        // Counted in characters, not bytes.
-        assert!(validate_new_password("ééééééé").is_err());
     }
 
     #[test]

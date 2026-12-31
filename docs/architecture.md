@@ -421,8 +421,7 @@ icon, emit fake tracker events, or read image files by path.
 | `hide_indicator` | – | `void` | | ✓ |
 | `quit_app` | – | `void` | ✓ | ✓ |
 | `get_account_status` | – | `AccountStatus` | ✓ | |
-| `sign_in` | `{ input: SignInInput }` | `AccountStatus` | ✓ | |
-| `sign_up` | `{ input: SignUpInput }` | `SignUpResult` | ✓ | |
+| `start_sign_in` | – | `void` (the browser opened) | ✓ | |
 | `sign_out` | – | `AccountStatus` | ✓ | |
 | `refresh_workspaces` | – | `AccountStatus` | ✓ | |
 | `create_workspace` | `{ name: string }` | `AccountStatus` | ✓ | |
@@ -433,9 +432,29 @@ icon, emit fake tracker events, or read image files by path.
 | `get_sync_status` | – | `SyncOverview` | ✓ | |
 | `sync_now` | – | `SyncOverview` | ✓ | |
 
-The account and sync commands are Phase 2A ([supabase.md](supabase.md)); passwords pass through
-`sign_in` / `sign_up` to Rust and never come back. `create_workspace_pass` returns a one-time
+The account and sync commands are Phase 2A ([supabase.md](supabase.md)). `create_workspace_pass` returns a one-time
 sign-in for the team workspace, never the account's own tokens.
+
+**Signing in** happens on the website, in the default browser: the app has no form for it, and never
+sees a password. It is the loopback flow of RFC 8252 (`browser_sign_in.rs`; the website's side is in
+[workspace.md §3.4](workspace.md)):
+
+1. `start_sign_in` listens on a free port of 127.0.0.1 and opens `<website>/#/app/<port>/<secret>/<until>`.
+   The secret is 244 random bits, `until` the time the app stops waiting. What follows `#` is never sent to
+   a server.
+2. The person signs in there or creates an account, and the page posts the new session's refresh token to
+   that port, with the secret. After `until`, it asks for nothing and sends nothing: another program could
+   have the port by then.
+3. The app takes one answer, and only a form post to `127.0.0.1:<port>` with the right secret, not from
+   another website. It refreshes the session at once, which replaces the token that travelled, then comes to
+   the front and sends the tab to a page that says it can be closed.
+
+It stops listening after the answer, or after 15 minutes. Asking again meanwhile keeps the port and the
+secret, and the 15 minutes start over.
+
+The secret keeps other websites from signing the app in as somebody else. The page can't tell who wrote the
+link it was opened with, so this way of signing in trusts every program on the computer, including those of
+other people signed in to Windows there. Nothing on another computer can receive the answer.
 
 **The team workspace** is a website shown in a frame of the main window (`WorkspacePane.tsx`), at
 the build-time `STUDIO_PULSE_WORKSPACE_URL`. It is another origin, and stays one:
@@ -577,8 +596,8 @@ its own settings page and deletion is under General. See `docs/privacy.md`.
   **Team workspace** lists the team's pages, which open in the same window: Overview, Projects, Tasks, Notes,
   Time (synced entries) and Analytics. Tracking status, pause and the profile stay at the bottom while
   the navigation scrolls; the profile menu has Notifications, Account and Log out. Signed out, there is
-  no Team workspace and no profile: **Sign in** takes the profile's place and names the settings page.
-  Account opens Settings › Profile, where you sign in and choose the workspace. The version is at the end
+  no Team workspace and no profile: **Sign in** takes the profile's place, opens the website to sign in there and names the settings page.
+  Account opens Settings › Profile, where you choose the workspace. No page has a sign-in form. The version is at the end
   of Settings › General, and `?` lists the shortcuts. Both apps share the sidebar
   (`sidebar.tsx` in the UI package): Ctrl+B collapses it to icons. Ctrl+K finds pages and settings. Ctrl+1 to
   Ctrl+5 and Ctrl+7 keep the original section shortcuts (Ctrl+6 was Team). Ctrl+Shift+P pauses or resumes.

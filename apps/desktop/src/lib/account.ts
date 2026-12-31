@@ -6,69 +6,13 @@
 
 import type { AccountStatus, WorkspaceRole, WorkspaceSummary } from '@studio-pulse/shared-types';
 
-/** RFC 5321 path limit. */
-export const EMAIL_MAX_LENGTH = 254;
-/** Minimum for a new account. Supabase may require more; its message is shown then. */
-export const PASSWORD_MIN_LENGTH = 8;
-/** Supabase Auth (bcrypt) rejects passwords longer than 72 bytes. */
-export const PASSWORD_MAX_BYTES = 72;
-/** `profiles.display_name` and `workspaces.name`: 1–80 characters after trimming. */
+/** `workspaces.name`: 1–80 characters after trimming. */
 export const NAME_MAX_LENGTH = 80;
 /** An invitation code is this many digits. It is text: it can start with a zero. */
 export const INVITE_CODE_LENGTH = 6;
 
 function characterCount(value: string): number {
   return Array.from(value).length;
-}
-
-function utf8Length(value: string): number {
-  return new TextEncoder().encode(value).length;
-}
-
-// ---------------------------------------------------------------------------------------------
-// Email
-// ---------------------------------------------------------------------------------------------
-
-/** What is sent for an email field: surrounding whitespace removed, nothing else changed. */
-export function normalizeEmail(raw: string): string {
-  return raw.trim();
-}
-
-/**
- * A deliberately lenient shape check (`local@domain`, no spaces). Supabase Auth has the final
- * word; this only catches typos such as a missing `@`.
- */
-export function emailError(raw: string): string | null {
-  const email = normalizeEmail(raw);
-  if (email === '') return 'Enter an email address.';
-  if (email.length > EMAIL_MAX_LENGTH) return `Email addresses can be at most ${EMAIL_MAX_LENGTH} characters.`;
-  const at = email.lastIndexOf('@');
-  const local = email.slice(0, at);
-  const domain = email.slice(at + 1);
-  const valid =
-    at > 0 &&
-    !/\s/.test(email) &&
-    !local.includes('@') &&
-    domain.length > 0 &&
-    !domain.startsWith('.') &&
-    !domain.endsWith('.') &&
-    !domain.includes('..');
-  return valid ? null : 'Enter a valid email address, like name@studio.com.';
-}
-
-// ---------------------------------------------------------------------------------------------
-// Password (never trimmed: spaces are legitimate characters)
-// ---------------------------------------------------------------------------------------------
-
-export type PasswordPurpose = 'signIn' | 'signUp';
-
-export function passwordError(password: string, purpose: PasswordPurpose): string | null {
-  if (password === '') return 'Enter your password.';
-  if (purpose === 'signIn') return null;
-  if (password.trim() === '') return 'A password can’t be only spaces.';
-  if (characterCount(password) < PASSWORD_MIN_LENGTH) return `Use at least ${PASSWORD_MIN_LENGTH} characters.`;
-  if (utf8Length(password) > PASSWORD_MAX_BYTES) return `Use at most ${PASSWORD_MAX_BYTES} characters.`;
-  return null;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -79,19 +23,11 @@ export function normalizeName(raw: string): string {
   return raw.trim();
 }
 
-function nameError(raw: string, empty: string): string | null {
+export function workspaceNameError(raw: string): string | null {
   const name = normalizeName(raw);
-  if (name === '') return empty;
+  if (name === '') return 'Enter a workspace name.';
   if (characterCount(name) > NAME_MAX_LENGTH) return `Use at most ${NAME_MAX_LENGTH} characters.`;
   return null;
-}
-
-export function displayNameError(raw: string): string | null {
-  return nameError(raw, 'Enter your name as teammates should see it.');
-}
-
-export function workspaceNameError(raw: string): string | null {
-  return nameError(raw, 'Enter a workspace name.');
 }
 
 // ---------------------------------------------------------------------------------------------

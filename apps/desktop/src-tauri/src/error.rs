@@ -87,9 +87,7 @@ impl From<AccountError> for CommandError {
             AccountError::Remote(remote) => match remote {
                 RemoteError::Network(_) | RemoteError::Server(_) => ErrorCode::Network,
                 RemoteError::Unauthorized => ErrorCode::Unauthenticated,
-                RemoteError::InvalidCredentials
-                | RemoteError::EmailNotConfirmed
-                | RemoteError::Rejected(_) => ErrorCode::Validation,
+                RemoteError::Rejected(_) => ErrorCode::Validation,
                 RemoteError::Forbidden(_) => ErrorCode::Forbidden,
                 RemoteError::NotFound(_) => ErrorCode::NotFound,
                 RemoteError::RateLimited { .. } => ErrorCode::RateLimited,

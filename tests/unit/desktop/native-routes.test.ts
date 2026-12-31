@@ -28,6 +28,8 @@ describe('who may call native commands', () => {
   const folder = new URL('../../../apps/desktop/src-tauri/capabilities/', import.meta.url);
   const capabilities = readdirSync(folder).map((file) => JSON.parse(readFileSync(new URL(file, folder), 'utf8')));
 
+  const mayCall = (permission: string) => capabilities.filter(({ permissions }) => permissions.includes(permission)).map(({ windows }) => windows);
+
   it('only the app’s own pages in its two windows', () => {
     expect(capabilities.map(({ windows }) => windows).sort()).toEqual([['indicator'], ['main']]);
     for (const { identifier, remote, webviews } of capabilities) {
@@ -36,7 +38,14 @@ describe('who may call native commands', () => {
   });
 
   it('and only the main window can ask for a sign-in to the workspace', () => {
-    const allowed = capabilities.filter(({ permissions }) => permissions.includes('allow-create-workspace-pass'));
-    expect(allowed.map(({ windows }) => windows)).toEqual([['main']]);
+    expect(mayCall('allow-create-workspace-pass')).toEqual([['main']]);
+  });
+
+  it('no window can hand over a password: signing in only opens the browser', () => {
+    expect(mayCall('allow-start-sign-in')).toEqual([['main']]);
+    const names = [...rust('lib.rs').matchAll(/commands::(\w+),/g)].map(([, name]) => name);
+    expect(names).toContain('start_sign_in');
+    expect(names.filter((name) => /^(sign_in|sign_up|open_sign_in_window)$/.test(name!))).toEqual([]);
+    expect(rust('commands.rs')).not.toMatch(/password/i);
   });
 });

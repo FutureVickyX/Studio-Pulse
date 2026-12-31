@@ -1421,33 +1421,6 @@
 /* Account and workspace (Settings › Profile, Team)                                           */
 /* ------------------------------------------------------------------------------------------ */
 
-.app-auth {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  max-width: 380px;
-}
-
-.app-auth__notice {
-  margin-bottom: 14px;
-}
-
-.app-auth__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 16px;
-}
-
-.app-auth__switch {
-  font-size: var(--sp-text-md);
-  color: var(--sp-text-muted);
-}
-
-.app-auth .app-footnote {
-  margin-top: -2px;
-}
-
 .app-account {
   display: flex;
   align-items: center;

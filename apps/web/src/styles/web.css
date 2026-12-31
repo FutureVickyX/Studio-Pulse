@@ -77,6 +77,13 @@
   grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
 }
 
+/* There, before the workspace is on screen: where the app itself showed it loading. */
+.web-in-app {
+  height: 100%;
+  overflow-y: auto;
+  padding: 28px;
+}
+
 .web-bar {
   display: flex;
   align-items: center;

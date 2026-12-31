@@ -32,7 +32,7 @@ import {
 import { call } from '../../lib/api';
 import { count, plural } from '../../lib/format';
 import { uploadProblem, waitingNote } from '../../lib/sync';
-import { AuthCard, SignOutButton } from './accountForms';
+import { SignInButton, SignOutButton } from './accountForms';
 
 /**
  * Settings › Profile: your account, the workspace your time goes to, and creating or joining one.
@@ -58,11 +58,9 @@ export function ProfileSettings() {
       const waiting = waitingNote(status.state, sync.data, { formatCount: count });
       return (
         <>
-          <AuthCard
-            key="sign-in"
-            title="Sign in"
-            description="Sign in to show your time in a workspace. Until then, nothing leaves this device."
-          />
+          <Card title="Your account" description="Sign in or create an account in your browser to show your time in a workspace. Until then, nothing leaves this device.">
+            <SignInButton />
+          </Card>
           {waiting ? <p className="app-footnote">{waiting}</p> : null}
         </>
       );
@@ -73,7 +71,7 @@ export function ProfileSettings() {
           <Banner
             tone="warning"
             title="Your session expired"
-            action={<SignOutButton label="Use another account" variant="ghost" />}
+            action={<><SignInButton /><SignOutButton label="Use another account" variant="ghost" /></>}
           >
             Sign in again to update your workspace. Nothing was deleted: everything recorded meanwhile stays on this device
             {sync.data && sync.data.pendingCount > 0
@@ -81,13 +79,6 @@ export function ProfileSettings() {
               : ''}
             .
           </Banner>
-          {/* Keyed by email: the form always starts prefilled with the expired session's address. */}
-          <AuthCard
-            key={`sign-in-again:${status.email ?? ''}`}
-            title="Sign in again"
-            initialEmail={status.email ?? ''}
-            allowSignUp={false}
-          />
         </>
       );
     case 'signedIn':

@@ -26,7 +26,7 @@ describe('the workspace’s frame', () => {
 describe('when the server won’t sign it in', () => {
   it('sends people to sign in only when that helps, and never shows a technical message', () => {
     const codes = ['unauthenticated', 'forbidden', 'network', 'rate_limited', 'not_found', 'remote', 'internal', 'not_configured'] as const;
-    expect(codes.filter((code) => passProblem(code).signIn)).toEqual(['unauthenticated', 'forbidden']);
+    expect(codes.map((code) => passProblem(code).next)).toEqual(['signIn', 'profile', 'retry', 'retry', 'retry', 'retry', 'retry', 'retry']);
     for (const code of codes) expect(passProblem(code).problem).not.toMatch(/HTTP|function|Supabase|token|_/i);
   });
 });

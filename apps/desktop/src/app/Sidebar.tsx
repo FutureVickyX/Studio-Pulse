@@ -36,6 +36,7 @@ interface SidebarProps {
   controls: SidebarControls;
   route: Route;
   onNavigate: (route: Route) => void;
+  onSignIn: () => void;
   /** The team workspace is showing, on this page (null: one that isn't listed here). */
   workspaceShown: boolean;
   workspacePage: WorkspaceSection | null;
@@ -55,7 +56,7 @@ interface Destination {
 }
 
 export function Sidebar({
-  controls, route, onNavigate, workspaceShown, workspacePage, onOpenWorkspace, searchOpen, onSearch, onShowShortcuts, shortcutError,
+  controls, route, onNavigate, onSignIn, workspaceShown, workspacePage, onOpenWorkspace, searchOpen, onSearch, onShowShortcuts, shortcutError,
 }: SidebarProps) {
   const [loggingOut, setLoggingOut] = useState(false);
   const { collapsed } = controls;
@@ -111,7 +112,7 @@ export function Sidebar({
             {user
               ? <Profile user={user} error={account.error} linked={linked} unlinked={Boolean(info.data) && !linked}
                   onNavigate={onNavigate} onOpenWorkspace={onOpenWorkspace} onLogOut={() => setLoggingOut(true)} />
-              : account.data?.state === 'signedOut' ? <SignIn collapsed={collapsed} onClick={() => onNavigate('settings/profile')} />
+              : account.data?.state === 'signedOut' ? <SignIn collapsed={collapsed} onClick={onSignIn} />
                 : !account.data && account.error ? <SidebarRetry label="Retry account status" onClick={() => void account.reload()} />
                   : null}
           </>

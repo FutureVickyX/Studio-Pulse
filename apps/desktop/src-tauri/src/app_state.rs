@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 use std::sync::{Arc, RwLock};
 
+use crate::browser_sign_in::BrowserSignIn;
 use crate::cloud::account::AccountManager;
 use crate::cloud::sync::SyncHandle;
 use crate::registry::Registry;
@@ -22,6 +23,7 @@ pub struct AppState {
     pub data_dir: PathBuf,
     /// Phase 2A: the Supabase account (sign-in state, memberships, sync workspace).
     pub account: Arc<AccountManager>,
+    pub browser_sign_in: BrowserSignIn,
     /// Phase 2A: the background uploader.
     pub sync: SyncHandle,
 }

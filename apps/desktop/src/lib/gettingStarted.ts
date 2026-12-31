@@ -27,7 +27,7 @@ export function loaded<T>(value: T | null | undefined, error: unknown): Loaded<T
  * The steps to show, or none: while anything still loads (so nothing flashes) and once all are done.
  * A step whose facts couldn't be read is left out rather than guessed.
  */
-export function gettingStartedTasks(facts: SetupFacts, go: (route: Route) => void): SetupTask[] {
+export function gettingStartedTasks(facts: SetupFacts, go: (route: Route) => void, signIn: () => void): SetupTask[] {
   const { applications, recorded, startup, account } = facts;
   if ([applications, recorded, startup, account].includes(undefined)) return [];
 
@@ -53,7 +53,7 @@ export function gettingStartedTasks(facts: SetupFacts, go: (route: Route) => voi
       action: { label: 'Open settings', onSelect: () => go('settings/general') },
     });
   }
-  if (account) tasks.push(...accountTasks(account, go));
+  if (account) tasks.push(...accountTasks(account, go, signIn));
   return tasks.every((task) => task.done) ? [] : tasks;
 }
 
@@ -66,23 +66,22 @@ export function skippedSteps(skipped: readonly string[], account: Loaded<Pick<Ac
  * None without a sync server. None for an expired session either: that account was set up before, and
  * the sidebar already asks to sign in again.
  */
-function accountTasks(account: AccountStatus, go: (route: Route) => void): SetupTask[] {
+function accountTasks(account: AccountStatus, go: (route: Route) => void, signIn: () => void): SetupTask[] {
   if (account.state !== 'signedIn' && account.state !== 'signedOut') return [];
   const signedIn = account.state === 'signedIn';
   const chosen = signedIn && account.syncWorkspaceId !== null;
   const workspace = selectedWorkspace(account);
-  const profile = (label: string) => ({ label, onSelect: () => go('settings/profile') });
   return [
     {
       id: 'account', title: 'Sign in', done: signedIn, optional: true,
       detail: signedIn ? accountName(account) : 'Only needed to share your time with a workspace',
-      action: profile('Sign in'),
+      action: { label: 'Sign in', onSelect: signIn },
     },
     {
       id: 'workspace', title: 'Choose a workspace', done: chosen, optional: true,
       detail: chosen ? workspace?.name ?? 'Chosen in your profile'
         : signedIn ? 'Nothing is uploaded until you choose one' : 'After you sign in',
-      action: signedIn ? profile('Choose workspace') : undefined,
+      action: signedIn ? { label: 'Choose workspace', onSelect: () => go('settings/profile') } : undefined,
     },
   ];
 }

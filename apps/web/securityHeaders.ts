@@ -5,7 +5,8 @@ import { APP_ORIGIN } from '../../packages/shared-types/src/embed';
  * is kept in the browser, so the policy is what stops injected code from running or sending it away.
  *
  * Styles allow inline ones because the animation library adds its own. The desktop app shows the
- * site in a frame in its window; no website can.
+ * site in a frame in its window; no website can. The one form that leaves the site hands a new sign-in
+ * to the desktop app, which waits for it on the same computer (src/lib/appSignIn.ts).
  */
 export function securityHeaders(supabaseUrl: string | undefined): string {
   const policy = [
@@ -17,7 +18,7 @@ export function securityHeaders(supabaseUrl: string | undefined): string {
     `connect-src ${["'self'", ...server(supabaseUrl)].join(' ')}`,
     `object-src 'none'`,
     `base-uri 'none'`,
-    `form-action 'self'`,
+    `form-action 'self' http://127.0.0.1:*`,
     `frame-ancestors ${APP_ORIGIN}`,
   ];
   return `/*

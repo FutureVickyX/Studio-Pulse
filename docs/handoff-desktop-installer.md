@@ -10,15 +10,26 @@ branch: it is `release/desktop-installer` plus those two. Where this document sa
 
 **Update, 28 December:** 0.3.0 was built and installed. It links to the site's old address and asks for a
 second sign-in in the workspace window. That window is gone, too: the team pages now show inside the main
-one. The order matters, and each of the first three steps needs the owner's go-ahead:
+one.
 
-1. Apply `20261228150000_invitation_codes.sql`. The new site and app need it.
-2. Build and deploy the Edge function `workspace-session`, with JWT verification on
-   ([supabase.md](supabase.md)). Without it the team pages can't open in the app.
-3. Merge `fix/desktop-signed-out` into `main`, right after step 1: that publishes the site, and the old
-   one can't take the 6-digit codes made in between.
-4. Build the installer from `origin/main` with a new version number (0.4.0 fits), back up from 0.3.0
-   instead of 0.2.1, and run checks 16 to 19 of
+**Update, 29 December, evening:** 0.3.5 is built, installed and in use, and the team pages signed in by
+themselves. The steps below are done. The next installer brings one change, asked for by the owner: signing
+in and creating an account happen on the website, in the browser, and the app has no form for it. The website
+must have its part first, so build from `origin/main` once `feat/sign-in-window` is merged there, as **0.3.6**
+unless the owner picks another number. Back up from 0.3.5 and run checks 16 to 18 of [testing.md §3](testing.md#3-manual-windows-verification-checklist). Leave check
+18's sign-in to the owner.
+
+**Update, 29 December:** steps 1 to 3 are done, with the owner's go-ahead. Don't repeat them. Start at step 4.
+
+1. Done: `20261228150000_invitation_codes.sql` is applied to studio-pulse-dev and frozen. A fix needs a new
+   migration.
+2. Done: the Edge function `workspace-session` is deployed, with JWT verification on. It refuses callers who
+   aren't signed in. No real sign-in has gone through it yet: check 16 (step 4) is the first.
+3. Done: `fix/desktop-signed-out` is merged into `main` as `5e265b5`, and the site is live.
+4. Build the installer from `origin/main` as version **0.3.5** (the owner's choice). `main` still says 0.2.1,
+   because the 0.3.0 number was never merged: set it in `apps/desktop/package.json`,
+   `apps/desktop/src-tauri/tauri.conf.json`, `Cargo.toml`, `Cargo.lock` and the root `package-lock.json`. Back up from 0.3.0 instead of
+   0.2.1, and run checks 16 to 19 of
    [testing.md §3](testing.md#3-manual-windows-verification-checklist).
 5. After installing over 0.3.0, have the owner use **Sign out everywhere else** on the website once
    (Settings › Security), then sign in to the desktop again. The old workspace window kept its own sign-in
@@ -117,7 +128,7 @@ wrong quietly:
 
 | Variable | If it is missing |
 | --- | --- |
-| `STUDIO_PULSE_WORKSPACE_URL` | The team pages are greyed out ("The team workspace isn't available in this build") |
+| `STUDIO_PULSE_WORKSPACE_URL` | From 0.3.6, signing in isn't available: it happens on that website |
 | `STUDIO_PULSE_SUPABASE_URL`, `STUDIO_PULSE_SUPABASE_PUBLISHABLE_KEY` | Signing in isn't available |
 | `CARGO_TARGET_DIR` | Several GB are written into the OneDrive folder |
 
@@ -238,7 +249,7 @@ signing in:
 
 These need the owner's account, so leave them to the owner and never ask for the password:
 
-9. Signing in on Settings › Profile, then choosing the workspace.
+9. Signing in (**Sign in** at the bottom of the sidebar; it opens the website in the browser), then choosing the workspace on Settings › Profile.
 10. Tasks, Notes and Projects (Ctrl+2, 3 and 4) show the live site inside the app's window, and the
     profile menu's Notifications opens the panel over it, all without a second sign-in or window.
 11. While a tracked app is in front, the web app's Overview shows it under "Right now", with the

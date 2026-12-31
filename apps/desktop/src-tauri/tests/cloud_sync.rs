@@ -13,7 +13,7 @@ use cloud_common::*;
 use studio_pulse_lib::cloud::account::{AccountManager, AccountState};
 use studio_pulse_lib::cloud::api::{
     AuthSession, EntryOutcome, EntryResult, InvitationCreated, LiveInterval, RemoteApi,
-    RemoteError, RemoteTimeEntry, SignUpOutcome, WorkspaceRole, WorkspaceSession, WorkspaceSummary,
+    RemoteError, RemoteTimeEntry, WorkspaceRole, WorkspaceSession, WorkspaceSummary,
 };
 use studio_pulse_lib::cloud::config::ConfigError;
 use studio_pulse_lib::cloud::credentials::{CredentialStore, MemoryCredentialStore};
@@ -298,12 +298,6 @@ fn results_for_ids_that_were_not_sent_are_ignored() {
     // A server answering for the wrong ids confirms nothing: everything stays pending.
     struct WrongIds(Arc<FakeRemote>);
     impl RemoteApi for WrongIds {
-        fn sign_in_with_password(&self, e: &str, p: &str) -> Result<AuthSession, RemoteError> {
-            self.0.sign_in_with_password(e, p)
-        }
-        fn sign_up(&self, e: &str, p: &str, d: &str) -> Result<SignUpOutcome, RemoteError> {
-            self.0.sign_up(e, p, d)
-        }
         fn refresh_session(&self, r: &str) -> Result<AuthSession, RemoteError> {
             self.0.refresh_session(r)
         }
@@ -398,12 +392,6 @@ impl AfterUpload {
 }
 
 impl RemoteApi for AfterUpload {
-    fn sign_in_with_password(&self, e: &str, p: &str) -> Result<AuthSession, RemoteError> {
-        self.inner.sign_in_with_password(e, p)
-    }
-    fn sign_up(&self, e: &str, p: &str, d: &str) -> Result<SignUpOutcome, RemoteError> {
-        self.inner.sign_up(e, p, d)
-    }
     fn refresh_session(&self, r: &str) -> Result<AuthSession, RemoteError> {
         self.inner.refresh_session(r)
     }
@@ -606,11 +594,12 @@ fn unauthorized_refreshes_the_session_once_and_retries() {
     let old_refresh = w.stored().unwrap().refresh_token;
     // The server stopped accepting the access token although it has not expired locally.
     w.remote.invalidate_access_tokens();
+    let before = w.remote.refresh_calls();
     let mut core = w.core(settings(100));
 
     assert_eq!(core.run_once(), PassOutcome::Idle);
     assert_eq!(w.ledger.ids_with(RowStatus::Synced), ids);
-    assert_eq!(w.remote.refresh_calls(), 1);
+    assert_eq!(w.remote.refresh_calls(), before + 1);
     let tokens: Vec<String> = w
         .remote
         .sync_calls()
@@ -668,7 +657,7 @@ fn a_rejected_refresh_expires_the_session_and_keeps_entries_pending() {
     );
 
     // Signing in again resumes the upload of the same entries.
-    w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    w.sign_in(EMAIL).unwrap();
     assert_eq!(core.run_once(), PassOutcome::Idle);
     assert_eq!(w.ledger.ids_with(RowStatus::Synced), ids);
 }
@@ -787,7 +776,7 @@ fn history_recorded_while_signed_out_uploads_once_there_is_a_workspace_for_it() 
     assert_eq!(core.run_once(), PassOutcome::Blocked);
 
     // Signing in alone sends nothing, and the history isn't the account's yet.
-    w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    w.sign_in(EMAIL).unwrap();
     w.remote
         .add_membership(&w.user_id, WS_A, "Studio A", WorkspaceRole::Owner);
     w.account.refresh_workspaces().unwrap();
@@ -810,7 +799,7 @@ fn history_recorded_while_signed_out_uploads_once_there_is_a_workspace_for_it() 
     assert!(later
         .iter()
         .all(|id| w.ledger.status_of(id) == RowStatus::Pending));
-    w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    w.sign_in(EMAIL).unwrap();
     w.account.select_sync_workspace(Some(WS_A)).unwrap();
     assert_eq!(core.run_once(), PassOutcome::Idle);
     assert!(later
@@ -887,7 +876,7 @@ fn signed_out_needs_sign_in_only_when_history_is_waiting() {
 #[test]
 fn signed_in_without_a_workspace_needs_one() {
     let w = World::new();
-    w.account.sign_in(EMAIL, PASSWORD).unwrap();
+    w.sign_in(EMAIL).unwrap();
     w.ledger.record(2);
     let mut core = w.core(settings(10));
     assert_eq!(core.run_once(), PassOutcome::Blocked);
@@ -1226,7 +1215,7 @@ fn an_account_change_runs_a_pass_soon() {
         .add_membership(&w.user_id, WS_A, "Studio A", WorkspaceRole::Owner);
     w.remote
         .add_membership(&w.user_id, WS_B, "Studio B", WorkspaceRole::Member);
-    w.account.sign_in(EMAIL, PASSWORD).unwrap(); // two memberships: none selected
+    w.sign_in(EMAIL).unwrap(); // two memberships: none selected
     let ids = w.ledger.record(2);
     let running = start(&w, settings(100));
     sync_now(&running.handle);

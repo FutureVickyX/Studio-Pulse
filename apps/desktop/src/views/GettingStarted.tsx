@@ -9,6 +9,7 @@ import { GETTING_STARTED_KEY, SKIPPED_STEPS_KEY } from '../lib/preferences';
 
 interface GettingStartedProps {
   onNavigate: (route: Route) => void;
+  onSignIn: () => void;
   /** Today's report has something in it. It is live, unlike the data summary. */
   recordedToday: boolean;
 }
@@ -20,7 +21,7 @@ export function GettingStarted(props: GettingStartedProps) {
 }
 
 /** Apart, so that nothing is read for a hidden list. */
-function Checklist({ onNavigate, recordedToday, onHide }: GettingStartedProps & { onHide: () => void }) {
+function Checklist({ onNavigate, onSignIn, recordedToday, onHide }: GettingStartedProps & { onHide: () => void }) {
   const applications = useApplications();
   const data = useDataSummary();
   const startup = useStartupStatus();
@@ -31,7 +32,7 @@ function Checklist({ onNavigate, recordedToday, onHide }: GettingStartedProps & 
     recorded: recordedToday || loaded(data.summary && data.summary.eventCount > 0, data.error),
     startup: loaded(startup.status, startup.error),
     account: loaded(account.data, account.error),
-  }, onNavigate), skippedSteps(skipped, account.data));
+  }, onNavigate, onSignIn), skippedSteps(skipped, account.data));
   const skip = (id: string) => setSkipped((ids) => [...ids, id]);
   return tasks.length > 0 ? <SetupChecklist title="Getting started" tasks={tasks} onHide={onHide} onSkip={skip} /> : null;
 }

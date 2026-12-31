@@ -176,6 +176,12 @@
   font-variation-settings: 'wdth' 100;
 }
 
+.web-entry__note {
+  color: var(--sp-text-muted);
+  font-size: var(--sp-text-md);
+  text-align: center;
+}
+
 .web-entry__content {
   display: flex;
   flex-direction: column;

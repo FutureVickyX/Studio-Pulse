@@ -60,9 +60,10 @@ export function setUpClient(env: WorkspaceEnv): ClientSetup {
 }
 
 /**
- * A client for the public client-report page: the publishable key and no session, ever. It never
- * reads or stores a sign-in, so a share link is opened as the anonymous role even in a browser
- * that is signed in to the workspace, and the viewer's identity never travels with the request.
+ * A client for the public client-report page and for signing in to the desktop app: the publishable
+ * key, and nothing read from or written to the browser. So a share link is opened as the anonymous
+ * role even in a browser that is signed in to the workspace, and the viewer's identity never travels
+ * with the request.
  */
 export function setUpPublicClient(env: WorkspaceEnv): ClientSetup {
   try {

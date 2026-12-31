@@ -71,6 +71,11 @@ export function hideIndicator(): Promise<null> {
   return call('hide_indicator');
 }
 
+/** Open the website to sign in there. The account's change is announced like any other. */
+export function openSignIn(): Promise<null> {
+  return call('start_sign_in');
+}
+
 /** Bring up the main window, optionally on a route. */
 export function openMainWindow(route: Route | null = null): Promise<null> {
   return call('show_main_window', { route });
